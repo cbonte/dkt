@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 544" width="320" height="544">
+<title>A service: a client, a gateway, a queue, a worker and a store</title>
+<style>
+.region { fill: var(--surface, #f6f7f9); stroke: var(--line, #c9ced6); stroke-width: 1.5; }
+.label { fill: var(--fg, #16181d); font: 600 15px system-ui, sans-serif; text-anchor: middle; }
+.link { fill: none; stroke: var(--muted, #5b6370); stroke-width: 2.2; }
+.head { fill: var(--muted, #5b6370); }
+.beat { fill: var(--accent, #c2410c); animation: beat 2.4s ease-in-out infinite; }
+@keyframes beat { 50% { opacity: .3; } }
+</style>
+<defs>
+<marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="head" d="M0 0L10 5L0 10z"/></marker>
+</defs>
+<g id="client"><rect class="region" x="80" y="16" width="160" height="64" rx="12"/><text class="label" x="160" y="53">Client</text></g>
+<g id="gateway"><rect class="region" x="80" y="128" width="160" height="64" rx="12"/><text class="label" x="160" y="165">Gateway</text></g>
+<g id="queue"><rect class="region" x="80" y="240" width="160" height="64" rx="12"/><text class="label" x="160" y="277">Queue</text></g>
+<g id="worker"><rect class="region" x="80" y="352" width="160" height="64" rx="12"/><text class="label" x="160" y="389">Worker</text></g>
+<g id="store"><rect class="region" x="80" y="464" width="160" height="64" rx="12"/><text class="label" x="160" y="501">Store</text><circle class="beat" cx="222" cy="480" r="5"/></g>
+<path id="to-gateway" class="link" d="M130 80V124" marker-end="url(#head)"/>
+<path id="reply" class="link" d="M190 128V84" marker-end="url(#head)"/>
+<path id="to-queue" class="link" d="M160 192V236" marker-end="url(#head)"/>
+<path id="to-worker" class="link" d="M160 304V348" marker-end="url(#head)"/>
+<path id="to-store" class="link" d="M160 416V460" marker-end="url(#head)"/>
+</svg>
