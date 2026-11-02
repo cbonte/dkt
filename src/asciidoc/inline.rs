@@ -13,6 +13,8 @@ pub struct Refs {
     /// The footnotes in the order they are met, and the number of each named one.
     pub notes: RefCell<Vec<String>>,
     pub named: RefCell<HashMap<String, usize>>,
+    /// The level of the last heading, which the tabs that follow sit under.
+    pub level: usize,
 }
 
 /// How deep markup may nest.

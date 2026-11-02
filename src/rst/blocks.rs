@@ -84,6 +84,16 @@ pub enum Block {
     Options(Vec<(String, String)>),
     /// Blocks that stand together, from a directive that only holds them.
     Group(Vec<Block>),
+    /// A tab of a set of tabs, with its title.
+    Tab {
+        title: String,
+        body: Vec<Block>,
+    },
+    /// The tabs of a set, with the name that links the sets that share it.
+    Tabs {
+        group: Option<String>,
+        tabs: Vec<(String, Vec<Block>)>,
+    },
     /// A title that belongs to no section.
     Rubric(String),
     /// A transition between 2 parts of a section.
@@ -934,10 +944,46 @@ fn directive_block(name: &str, args: &str, body: &[Line], raw: &[Line], st: &mut
             Block::Quote(blocks(after_options, st))
         }
         "only" if !only_html(args) => Block::Raw(Vec::new()),
-        "only" | "container" | "class" | "compound" | "hlist" | "glossary" | "tab" | "tabs"
-        | "tab-set" | "tab-item" | "grid" | "grid-item-card" | "dropdown" | "ifconfig" => {
-            Block::Group(blocks(after_options, st))
+        "tab" | "tab-item" | "group-tab" => Block::Tab {
+            title: args.to_string(),
+            body: blocks(after_options, st),
+        },
+        "code-tab" => {
+            // `.. code-tab:: lang Title`: the code is the tab.
+            let (lang, title) = args.split_once(' ').unwrap_or((args, args));
+            Block::Tab {
+                title: title.trim().to_string(),
+                body: vec![Block::Literal {
+                    lang: lang.to_string(),
+                    lines: trim_blank(after_options)
+                        .iter()
+                        .map(|l| format!("{}{}", " ".repeat(l.indent), l.text))
+                        .collect(),
+                }],
+            }
         }
+        "tabs" | "tab-set" | "tab-set-code" => {
+            let mut tabs: Vec<(String, Vec<Block>)> = Vec::new();
+            let mut around: Vec<Block> = Vec::new();
+            for block in blocks(after_options, st) {
+                match block {
+                    Block::Tab { title, body } => tabs.push((title, body)),
+                    other => around.push(other),
+                }
+            }
+            let set = Block::Tabs {
+                group: option(body, "sync-group"),
+                tabs,
+            };
+            if around.is_empty() {
+                set
+            } else {
+                around.push(set);
+                Block::Group(around)
+            }
+        }
+        "only" | "container" | "class" | "compound" | "hlist" | "glossary" | "grid"
+        | "grid-item-card" | "dropdown" | "ifconfig" => Block::Group(blocks(after_options, st)),
         "parsed-literal" | "productionlist" => Block::Literal {
             lang: "text".to_string(),
             lines: trim_blank(after_options)

@@ -11,6 +11,9 @@
 - rst: read the file of a literalinclude and of a csv-table.
 - rst: link a doc role and the entries of a toctree to their documents.
 - html: draw a formula as MathML, from a math block and from dollar signs.
+- formats: pick a table widget for a long table.
+- rst: read the tabs of Sphinx as a tabs widget.
+- asciidoc: read the tabs block as a tabs widget.
 
 ## Changed
 

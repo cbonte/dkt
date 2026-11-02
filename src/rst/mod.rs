@@ -38,7 +38,7 @@ pub fn convert_in(source: &str, dir: Option<&std::path::Path>) -> Converted {
     let mut parsed = blocks::parse(&lines);
     let title = blocks::promote_title(&mut parsed);
     Converted {
-        markdown: render::render(&parsed, title.as_deref()),
+        markdown: crate::autowidget::wrap_tables(&render::render(&parsed, title.as_deref())),
         title,
     }
 }
@@ -342,5 +342,30 @@ mod tests {
     fn a_backslash_before_a_space_joins_the_markup_to_the_word() {
         let out = md("x\\ :sup:`2` and H\\ :sub:`2`\\ O.\n");
         assert!(out.contains("x<sup>2</sup> and H<sub>2</sub>O."), "{out}");
+    }
+
+    #[test]
+    fn the_tabs_of_sphinx_are_a_tabs_widget() {
+        let out = md(
+            "Top\n===\n\n.. tabs::\n\n   .. tab:: Linux\n\n      Run it.\n\n   .. code-tab:: sh Shell\n\n      dkt\n\n.. tab-set::\n   :sync-group: lang\n\n   .. tab-item:: Rust\n\n      Cargo.\n",
+        );
+        assert!(out.contains("<!-- site: widget tabs -->\n\n## Linux\n\nRun it.\n\n## Shell\n\n```sh\ndkt\n```\n\n<!-- site: end -->"), "{out}");
+        assert!(
+            out.contains("<!-- site: widget tabs group=lang -->\n\n## Rust"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn a_long_table_is_a_table_widget() {
+        let rows: String = (1..=11).map(|n| format!("   k{n}, v{n}\n")).collect();
+        let out = md(&format!(
+            ".. csv-table::\n   :header: \"a\", \"b\"\n\n{rows}"
+        ));
+        assert!(
+            out.starts_with("<!-- site: widget table -->\n\n| a | b |"),
+            "{out}"
+        );
+        assert!(out.trim_end().ends_with("<!-- site: end -->"), "{out}");
     }
 }

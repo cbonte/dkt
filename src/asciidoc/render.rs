@@ -29,6 +29,7 @@ fn walk<'a>(blocks: &'a [Block], visit: &mut dyn FnMut(&'a Block)) {
             | Block::Quote { body, .. }
             | Block::Boxed { body, .. }
             | Block::Group(body) => walk(body, visit),
+            Block::Tabs(tabs) => tabs.iter().for_each(|(_, body)| walk(body, visit)),
             Block::List { items, .. } => items.iter().for_each(|i| walk(&i.blocks, visit)),
             Block::Defs(items) => items.iter().for_each(|(_, body)| walk(body, visit)),
             _ => {}
@@ -186,7 +187,24 @@ fn block_md(block: &Block, refs: &mut Refs) -> String {
             String::new()
         }
         Block::Heading { level, text, .. } => {
+            refs.level = *level;
             format!("{} {}", "#".repeat(*level), paragraph(text, refs))
+        }
+        Block::Tabs(tabs) => {
+            if tabs.is_empty() {
+                return String::new();
+            }
+            let hashes = "#".repeat((refs.level + 1).clamp(2, 6));
+            let mut md = String::from("<!-- site: widget tabs -->\n\n");
+            for (title, body) in tabs {
+                md.push_str(&format!(
+                    "{hashes} {}\n\n{}\n\n",
+                    inline(title, refs),
+                    blocks_md(body, refs)
+                ));
+            }
+            md.push_str("<!-- site: end -->");
+            md
         }
         Block::Para(text) => paragraph(text, refs),
         Block::Caption(text) => format!("**{}**", inline(text, refs)),

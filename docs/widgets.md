@@ -26,6 +26,16 @@ spaces goes in double quotes. A flag is a word with no value.
 place on the page, as `w1`, `w2` and so on. Give an `id` to any widget whose state matters, because
 an edit that adds a widget above it would rename it.
 
+## What a conversion picks
+
+A conversion picks a widget when the source has the construct.
+
+| Source                                                 | Widget  |
+| ------------------------------------------------------ | ------- |
+| a table of more than 10 rows, in any format            | `table` |
+| `.. tabs::` and `.. tab-set::` of reStructuredText     | `tabs`  |
+| `[tabs]` of AsciiDoc                                   | `tabs`  |
+
 ## Rules
 
 - A widget is closed by an `end`, and cannot hold another widget, except `tabs`, which may hold

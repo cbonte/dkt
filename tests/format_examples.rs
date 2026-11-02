@@ -14,10 +14,27 @@ fn examples(page: &str) -> Vec<(String, String, String)> {
     let mut found = Vec::new();
     for chunk in text.split("<!-- site: widget tabs id=").skip(1) {
         let (id, rest) = chunk.split_once(" -->").expect("the end of the comment");
-        if !id.contains("example") {
+        let widgets = id.contains("widgets");
+        if !id.contains("example") && !widgets {
             continue;
         }
-        let body = rest.split_once("<!-- site: end -->").expect("the end").0;
+        // The end of the widget is the first closing comment outside a code block: the Markdown of an
+        // example may hold the comments of other widgets.
+        let mut fence = 0;
+        let mut kept: Vec<&str> = Vec::new();
+        for line in rest.lines() {
+            let ticks = line.chars().take_while(|&c| c == '`').count();
+            if fence == 0 && ticks >= 3 {
+                fence = ticks;
+            } else if fence > 0 && ticks == fence && line.trim() == "`".repeat(fence) {
+                fence = 0;
+            } else if fence == 0 && line.starts_with("<!-- site: end -->") {
+                break;
+            }
+            kept.push(line);
+        }
+        let body = kept.join("\n");
+        let body = body.as_str();
         let mut blocks: Vec<String> = Vec::new();
         let mut open: Option<(usize, Vec<&str>)> = None;
         for line in body.lines() {
@@ -36,12 +53,16 @@ fn examples(page: &str) -> Vec<(String, String, String)> {
             }
         }
         assert_eq!(blocks.len(), 2, "{page}, {id}: a source and its Markdown");
-        let result = body
-            .split_once("\n### Result\n")
-            .expect("a Result tab")
-            .1
-            .trim()
-            .to_string();
+        // A widget cannot hold another one, so the examples of widgets have no Result tab.
+        let result = if widgets {
+            String::new()
+        } else {
+            body.split_once("\n### Result\n")
+                .expect("a Result tab")
+                .1
+                .trim()
+                .to_string()
+        };
         found.push((blocks.remove(0), blocks.remove(0), result));
     }
     assert!(!found.is_empty(), "{page} holds an example");
@@ -93,7 +114,9 @@ fn check(page: &str, convert: fn(&str) -> String) {
     for (source, markdown, result) in examples(page) {
         let converted = convert(&source);
         assert_eq!(converted.trim_end(), markdown, "{page}: the Markdown tab");
-        assert_eq!(demoted(&markdown), result, "{page}: the Result tab");
+        if !result.is_empty() {
+            assert_eq!(demoted(&markdown), result, "{page}: the Result tab");
+        }
     }
 }
 

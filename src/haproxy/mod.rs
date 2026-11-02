@@ -25,7 +25,7 @@ pub fn convert(source: &str) -> Converted {
     let (banner, used) = blocks::banner(&lines);
     let parsed = blocks::parse(&lines[used..]);
     Converted {
-        markdown: render::render(&banner, &parsed) + "\n",
+        markdown: crate::autowidget::wrap_tables(&(render::render(&banner, &parsed) + "\n")),
         title: banner.title,
         version: banner.version,
         date: banner.date,

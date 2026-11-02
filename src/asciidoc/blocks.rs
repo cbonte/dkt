@@ -36,6 +36,8 @@ pub enum Block {
         by: Option<String>,
     },
     Verse(String),
+    /// Tabs, each with its title and what it holds, from `[tabs]` on an example block.
+    Tabs(Vec<(String, Vec<Block>)>),
     /// An example or a sidebar, with its title.
     Boxed {
         title: Option<String>,
@@ -725,6 +727,13 @@ impl<'a> Parser<'a> {
                     });
                 }
                 match delim {
+                    Delim::Example if style == "tabs" => {
+                        let mut parts = compound(&inner);
+                        match parts.as_mut_slice() {
+                            [Block::Defs(items)] => Some(Block::Tabs(std::mem::take(items))),
+                            _ => Some(Block::Group(parts)),
+                        }
+                    }
                     Delim::Quote if style == "verse" => Some(Block::Verse(inner.join("\n"))),
                     Delim::Quote => Some(Block::Quote {
                         body: compound(&inner),

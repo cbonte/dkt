@@ -11,7 +11,10 @@ fn walk<'a>(blocks: &'a [Block], visit: &mut dyn FnMut(&'a Block)) {
     for block in blocks {
         visit(block);
         match block {
-            Block::Quote(inner) | Block::Group(inner) => walk(inner, visit),
+            Block::Quote(inner) | Block::Group(inner) | Block::Tab { body: inner, .. } => {
+                walk(inner, visit)
+            }
+            Block::Tabs { tabs, .. } => tabs.iter().for_each(|(_, body)| walk(body, visit)),
             Block::Admonition { body, .. }
             | Block::Object { body, .. }
             | Block::Footnote { body, .. } => walk(body, visit),
@@ -286,6 +289,32 @@ fn block(b: &Block, ctx: &mut Context<'_>) -> Option<String> {
             })
             .collect::<Vec<_>>()
             .join("\n"),
+        Block::Tab { body, .. } => {
+            let md = blocks_md(body, ctx);
+            if md.is_empty() {
+                return None;
+            }
+            md
+        }
+        Block::Tabs { group, tabs } => {
+            if tabs.is_empty() {
+                return None;
+            }
+            let hashes = "#".repeat((ctx.level + 1).clamp(2, 6));
+            let mut md = match group {
+                Some(group) => format!("<!-- site: widget tabs group={group} -->\n\n"),
+                None => "<!-- site: widget tabs -->\n\n".to_string(),
+            };
+            for (title, body) in tabs {
+                md.push_str(&format!(
+                    "{hashes} {}\n\n{}\n\n",
+                    inline(title, ctx.refs),
+                    blocks_md(body, ctx)
+                ));
+            }
+            md.push_str("<!-- site: end -->");
+            md
+        }
         Block::Group(inner) => {
             let md = blocks_md(inner, ctx);
             if md.is_empty() {

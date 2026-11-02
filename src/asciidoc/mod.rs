@@ -38,7 +38,7 @@ pub fn convert_in(source: &str, dir: Option<&std::path::Path>) -> Converted {
         _ => None,
     });
     Converted {
-        markdown: render::render(&parsed),
+        markdown: crate::autowidget::wrap_tables(&render::render(&parsed)),
         title,
     }
 }
@@ -262,5 +262,13 @@ mod tests {
             out.contains("\u{2022} one<br>\u{2022} two | text |"),
             "{out}"
         );
+    }
+
+    #[test]
+    fn a_tabs_block_is_a_tabs_widget_under_the_last_heading() {
+        let out = md(
+            "= Install\n\n== Steps\n\n[tabs]\n====\nLinux::\n+\nRun it.\n\nmacOS::\n+\nBrew.\n====\n",
+        );
+        assert!(out.contains("<!-- site: widget tabs -->\n\n### Linux\n\nRun it.\n\n### macOS\n\nBrew.\n\n<!-- site: end -->"), "{out}");
     }
 }
