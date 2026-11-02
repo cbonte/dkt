@@ -14,6 +14,8 @@ dkt convert --format rst < api.txt
 | `--format NAME`  | from the extension | `markdown`, `rst`, `asciidoc`, `openapi` or `haproxy`     |
 | `--output`, `-o` | stdout             | write to a file                                           |
 | `--width N`      | none               | wrap the prose at N columns, 0 for one line per paragraph |
+| `--to TARGET`    | `markdown`         | `markdown` or `man`                                       |
+| `--section N`    | `1`                | manual section of the page, with `--to man`               |
 
 The format comes from the extension, `.md` giving Markdown, `.rst` giving reStructuredText and
 `.adoc` giving AsciiDoc, and it is Markdown for the standard input.
@@ -53,3 +55,22 @@ An answer that is not a success stops the command, with the address in the messa
 A page of a site at an address takes its `url` from that last part.  
 Give it a `title`.
 
+## Manual page
+
+`--to man` writes the document as a manual page in roff.
+
+| In the document      | In the page                         |
+| -------------------- | ----------------------------------- |
+| the level 1 heading  | the title, in capitals              |
+| a level 2 heading    | a section                           |
+| a level 3 heading    | a subsection                        |
+| a table              | a `tbl` table with a bold header    |
+| a link               | its text, then its address          |
+| a code block         | text that is not filled             |
+
+`--width` does not go with `--to man`.
+
+```
+dkt convert --to man --section 1 dkt.md -o dkt.1
+man ./dkt.1
+```

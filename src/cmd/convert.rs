@@ -2,7 +2,7 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use clap::Args as ClapArgs;
 
 use crate::cmd::fmt::{self, FmtOptions};
@@ -27,6 +27,14 @@ pub struct Args {
     /// it, the text is written as the conversion gives it.
     #[arg(short, long, value_name = "N")]
     width: Option<usize>,
+
+    /// What to write: markdown, or man for a manual page in roff.
+    #[arg(long, value_name = "TARGET", default_value = "markdown")]
+    to: String,
+
+    /// Manual section of the page written with `--to man`.
+    #[arg(long, value_name = "SECTION", default_value = "1")]
+    section: String,
 }
 
 fn read_input(path: Option<&Path>) -> Result<String> {
@@ -62,6 +70,12 @@ pub fn convert(args: &Args, text: &str) -> Result<String> {
         .filter(|p| p.as_os_str() != "-")
         .and_then(|p| p.parent());
     let markdown = format.markdown_in(text, dir);
+    match args.to.as_str() {
+        "markdown" => {}
+        "man" if args.width.is_some() => bail!("--width goes with --to markdown"),
+        "man" => return Ok(crate::man::render(&markdown, &args.section)),
+        other => bail!("unknown target '{other}', expected markdown or man"),
+    }
     Ok(match args.width {
         Some(width) => fmt::format(&markdown, &FmtOptions::with_width(width)),
         None => markdown,

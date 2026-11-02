@@ -15,6 +15,7 @@ pub mod haproxy;
 pub mod highlight;
 pub mod html;
 pub mod layout;
+pub mod man;
 pub mod math;
 pub mod mermaid;
 pub mod model;
