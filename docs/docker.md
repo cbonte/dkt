@@ -1,13 +1,14 @@
 # dkt in a container
 
-An image holds dkt and a shell, and nothing else.
-It is made for the CI of a site, and for a machine that has no Rust.
+An image holds dkt and a shell.  
+Use it in the CI of a site, or on a machine with no Rust.
 
 ```
 docker run --rm -v "$PWD":/work ghcr.io/cbonte/dkt site dkt.toml -o public
 ```
 
-The entrypoint is `dkt`, so the arguments are the ones of the command.
+The entrypoint is `dkt`.  
+The arguments are those of the command.  
 The working folder is `/work`.
 
 ## Tags
@@ -19,13 +20,12 @@ The working folder is `/work`.
 | `latest` | the last release                   |
 
 An image is built for `linux/amd64` and `linux/arm64`.
-It weighs about 17 MB.
 
 ## Files
 
-The image runs as root.
-Files written to a mounted folder belong to root.
-`--user` gives them to a user:
+- The image runs as root.
+- Files written to a mounted folder belong to root.
+- `--user` gives them to a user:
 
 ```
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/work \
@@ -85,5 +85,5 @@ docs:
 docker build -t dkt .
 ```
 
-The `Dockerfile` builds dkt on Alpine, in a static binary.
+The `Dockerfile` builds dkt on Alpine, in a static binary.  
 The image is that binary on Alpine, with the licences under `/usr/share/licenses/dkt`.

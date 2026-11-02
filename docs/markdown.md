@@ -1,8 +1,8 @@
 # The markdown format
 
-Markdown is read as it is.
-The extensions `.md` and `.markdown` give the format.
-Markdown is the default for the standard input.
+Markdown is read as it is.  
+The extensions `.md` and `.markdown` give the format.  
+Markdown is the default for the standard input.  
 A page of a site that is Markdown needs no `format`.
 
 ```
@@ -12,12 +12,13 @@ title = "Guide"
 section = "guide"
 ```
 
-The page keeps what GitHub shows.
+The page keeps what GitHub shows.  
 The site adds what GitHub has no mark for, in HTML comments that GitHub does not show.
 
-Each example below has 2 tabs.
-`Source` is the text.
-`Result` is the page.
+Each example has 2 tabs:
+
+- `Source`: the text
+- `Result`: the page
 
 ## Text
 
@@ -53,8 +54,11 @@ Some *emphasis*, some **strong text**, ~~a deletion~~ and `code`.
 
 ## Alerts
 
-An alert is a block quote that starts with a kind.
-The kinds are `NOTE`, `TIP`, `IMPORTANT`, `WARNING` and `CAUTION`.
+| In the Markdown                                      | On the page           |
+| ---------------------------------------------------- | --------------------- |
+| a block quote that starts with `[!NOTE]`             | a note                |
+| `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]` | an alert of that kind |
+
 GitHub draws it the same way.
 
 <!-- site: widget tabs id=markdown-alerts-example frame=Result -->
@@ -159,9 +163,13 @@ fn main() {
 
 ## Formulas
 
-A formula between `$` is drawn in the line.
-A `math` block, or `$$` on 2 lines, is drawn on its own line.
-The page holds MathML, which a browser draws with no script.
+| In the Markdown                 | On the page               |
+| ------------------------------- | ------------------------- |
+| `$...$`                         | a formula in the line     |
+| a `math` block, `$$` on 2 lines | a formula on its own line |
+
+The page holds MathML.  
+A browser draws it with no script.
 
 <!-- site: widget tabs id=markdown-formulas-example frame=Result -->
 
@@ -187,7 +195,10 @@ The sum $a^2 + b^2$ in a line.
 
 ## Diagrams
 
-A block of the language `diagram` is drawn as an SVG figure, in the colour of the text.
+| In the Markdown   | On the page                              |
+| ----------------- | ---------------------------------------- |
+| a `diagram` block | an SVG figure, in the colour of the text |
+
 It stays plain text on GitHub and in the terminal.
 
 <!-- site: widget tabs id=markdown-diagram-example frame=Result -->
@@ -214,9 +225,16 @@ cmd arg
 
 ## Mermaid
 
-A `mermaid` block is drawn as an SVG figure, as GitHub draws it, with no script on the page.
-The page draws flowcharts, sequence diagrams, state diagrams, class diagrams, entity-relationship
-diagrams and pie charts.
+A `mermaid` block is drawn as an SVG figure, as GitHub draws it, with no script on the page.  
+The page draws these diagrams:
+
+- flowcharts
+- sequence diagrams
+- state diagrams
+- class diagrams
+- entity-relationship diagrams
+- pie charts
+
 A block of another kind stays a code block.
 
 <!-- site: widget tabs id=markdown-mermaid-example frame=Result -->
@@ -259,7 +277,7 @@ pie title Where the time goes
 
 ## Graphviz
 
-A `dot` block holds a Graphviz graph.
+A `dot` block holds a Graphviz graph.  
 It is drawn like a Mermaid flowchart, with its clusters, its labels and its line styles.
 
 <!-- site: widget tabs id=markdown-graphviz-example frame=Result -->
@@ -298,10 +316,11 @@ graph deploy {
 
 ## Links and anchors
 
-A relative link to another document is a link to its page, with its anchor.
-The documents read the same on GitHub and on the site.
-Every heading is a link to itself.
-The search palette finds a page or a section by its title, when `/` is pressed.
+| In the Markdown                     | On the page                         |
+| ----------------------------------- | ----------------------------------- |
+| a relative link to another document | a link to its page, with its anchor |
+| a heading                           | a link to itself                    |
+| `/`                                 | the search palette                  |
 
 <!-- site: widget tabs id=markdown-links-example frame=Result -->
 
@@ -319,8 +338,8 @@ See [the widgets](widgets.md#tabs) and [the themes](../examples/themes.md).
 
 ## Annotations
 
-A comment that starts with `site:` is a note for the site.
-It sets a title, a figure, a widget or a scene.
+A comment that starts with `site:` is a note for the site.  
+It sets a title, a figure, a widget or a scene.  
 [The annotations](html.md#annotations) and [the widgets](widgets.md) list them.
 
 ## Left out

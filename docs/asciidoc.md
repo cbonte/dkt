@@ -1,7 +1,7 @@
 # The asciidoc format
 
-Every command that takes a format reads an AsciiDoc document as Markdown.
-The extensions `.adoc`, `.asciidoc` and `.asc` give the format.
+Every command that takes a format reads an AsciiDoc document as Markdown.  
+The extensions `.adoc`, `.asciidoc` and `.asc` give the format.  
 A page of a site names it with `format = "asciidoc"`.
 
 ```
@@ -11,22 +11,25 @@ title = "Guide"
 section = "guide"
 ```
 
-The text is read as blocks.
+The text is read as blocks.  
 A line that only steers a builder is left out.
 
-Each example below has 3 tabs.
-`Source` is the text.
-`Markdown` is what dkt reads.
-`Result` is the page.
+Each example has 3 tabs:
+
+- `Source`: the text
+- `Markdown`: the conversion
+- `Result`: the page
 
 ## Document and sections
 
-`= Title` is the title of the document.
-The author and revision lines under it are left out.
-`==` to `======` are the headings of level 2 to 6.
-`[[id]]` before a title is the anchor of that title.
-`'''` is a rule.
-`//` and `////` are comments, and are left out.
+| In the text                            | In the Markdown           |
+| -------------------------------------- | ------------------------- |
+| `= Title`                              | the title of the document |
+| the author and revision lines under it | left out                  |
+| `==` to `======`                       | headings of level 2 to 6  |
+| `[[id]]` before a title                | the anchor of that title  |
+| `'''`                               | a rule                    |
+| `//`, `////`                           | a comment, left out       |
 
 <!-- site: widget tabs id=asciidoc-sections-example frame=Result -->
 
@@ -85,13 +88,16 @@ More text.
 
 ## Attributes and conditions
 
-`:name: value` sets an attribute and `:name!:` unsets it.
-`{name}` is its value, from the line that sets it.
-A value that ends with `\` is joined to the next line.
-`{nbsp}`, `{plus}` and `{amp}` stand for a character.
+| In the text                 | In the Markdown                       |
+| --------------------------- | ------------------------------------- |
+| `:name: value`              | sets an attribute                     |
+| `:name!:`                   | unsets it                             |
+| `{name}`                    | the value, from the line that sets it |
+| a value that ends with `\` | joined to the next line               |
+| `{nbsp}`, `{plus}`, `{amp}` | a character                           |
+| `ifdef`, `ifndef`, `ifeval` | keep the lines up to `endif::[]`      |
+| `ifdef::name[text]`         | keeps the text on one line            |
 
-`ifdef`, `ifndef` and `ifeval` keep the lines up to `endif::[]`.
-`ifdef::name[text]` keeps the text on one line.
 `ifeval` reads `==`, `!=`, `<`, `>`, `<=` and `>=`.
 
 <!-- site: widget tabs id=asciidoc-attributes-example frame=Result -->
@@ -143,11 +149,13 @@ The count is above 2.
 
 ## Inline text
 
-`*strong*` and `**strong**` are bold.
-`_emphasis_` and `__emphasis__` are italic.
-`+++html+++` and `pass:[html]` are the HTML.
-`[.line-through]#text#` is struck text.
-`btn:[OK]` is bold text.
+| In the text                  | In the Markdown |
+| ---------------------------- | --------------- |
+| `*strong*`, `**strong**`     | bold            |
+| `_emphasis_`, `__emphasis__` | italic          |
+| `+++html+++`, `pass:[html]`  | the HTML        |
+| `[.line-through]#text#`      | struck text     |
+| `btn:[OK]`                   | bold text       |
 
 <!-- site: widget tabs id=asciidoc-inline-example frame=Result -->
 
@@ -192,10 +200,13 @@ The formula $x^2 + y^2$ and the raw <b>html</b>.
 
 ## Links and notes
 
-`xref:other.adoc[text]` links to that file.
+| In the text             | In the Markdown               |
+| ----------------------- | ----------------------------- |
+| `xref:other.adoc[text]` | a link to that file           |
+| `footnote:name[text]`   | a footnote that can be reused |
+| `image:file[alt]`       | an inline image               |
+
 A site serves the linked file as a page.
-`footnote:name[text]` is a footnote that can be reused.
-`image:file[alt]` is an inline image.
 
 <!-- site: widget tabs id=asciidoc-links-example frame=Result -->
 
@@ -250,16 +261,19 @@ Inline ![Before](../examples/img/before.svg) here.
 
 ## Blocks
 
-`[source,lang]` on `----` is a code block with its language.
+| In the text                      | In the Markdown                      |
+| -------------------------------- | ------------------------------------ |
+| `[source,lang]` on `----`        | a code block with its language       |
+| `....`, an indented paragraph    | a code block                         |
+| `TIP:`, `IMPORTANT:`, `CAUTION:` | an alert, as `NOTE:` and `WARNING:`  |
+| `****`, `====`                   | a quote with its title in bold       |
+| `--`                             | its content                          |
+| `++++`                           | the HTML                             |
+| `video::file[]`, `audio::file[]` | a link to the file                   |
+| `subs="attributes"` on a listing | the attributes replaced in its lines |
+| `[%hardbreaks]` on a paragraph   | the breaks of its lines kept         |
+
 A listing keeps its text.
-`subs="attributes"` replaces the attributes in it.
-`....` and an indented paragraph are code blocks.
-`[%hardbreaks]` on a paragraph keeps the breaks of its lines.
-`TIP:`, `IMPORTANT:` and `CAUTION:` are alerts, as `NOTE:` and `WARNING:` are.
-`****` is a quote with its title in bold, as `====` is.
-`--` is its content.
-`++++` is the HTML.
-`video::file[]` and `audio::file[]` are links to the file.
 
 <!-- site: widget tabs id=asciidoc-blocks-example frame=Result -->
 
@@ -366,12 +380,15 @@ a + b
 
 ## Lists
 
-`*` and `-` items are a list, nested by repeating the marker.
-`.` and `1.` items are a numbered list.
-`* [x]` and `* [ ]` are tasks.
-`term:: text` is a list with the term in bold.
-`+` alone between 2 lines joins the next block to the item.
-A marker of another kind opens a list inside the last item.
+| In the text               | In the Markdown                        |
+| ------------------------- | -------------------------------------- |
+| `*` and `-` items         | a list, nested by repeating the marker |
+| `.` and `1.` items        | a numbered list                        |
+| `* [x]`, `* [ ]`          | a task                                 |
+| `term:: text`             | the term in bold                       |
+| `+` alone between 2 lines | the next block joins the item          |
+
+A marker of another kind opens a list inside the last item.  
 A paragraph between 2 lists keeps them apart.
 
 <!-- site: widget tabs id=asciidoc-lists-example frame=Result -->
@@ -465,13 +482,17 @@ Another paragraph.
 
 ## Tables
 
-`|===` opens a table.
-The header comes from `options="header"`, from `%header` or from a blank line under the first row.
-A table without a header gets an empty one, as Markdown asks for a header row.
-`cols="1,2"` gives the number of columns.
-`2+|` before a cell makes it span 2 columns.
-`,===` and `:===` read a row per line.
-A cell with the style `a`, or `a` in `cols`, keeps its lines, with bullets for a list.
+| In the text                      | In the Markdown                                |
+| -------------------------------- | ---------------------------------------------- |
+| `\|===`                         | opens a table                                  |
+| `options="header"`, `%header`    | the header row                                 |
+| a blank line under the first row | the header row                                 |
+| `cols="1,2"`                     | the number of columns                          |
+| `2+\|` before a cell            | the cell spans 2 columns                       |
+| `,===`, `:===`                   | a row per line                                 |
+| style `a`, or `a` in `cols`      | the lines of the cell, with bullets for a list |
+
+A table without a header gets an empty one.
 
 <!-- site: widget tabs id=asciidoc-tables-example frame=Result -->
 
@@ -534,12 +555,110 @@ x,y
 
 <!-- site: end -->
 
+## Widgets
+
+| In the text                | Widget  |
+| -------------------------- | ------- |
+| `[tabs]` on an example block | `tabs`  |
+| a long table               | `table` |
+
+Each term of the `[tabs]` block is a tab.  
+See [what a conversion picks](widgets.md#what-a-conversion-picks).
+
+<!-- site: widget tabs id=asciidoc-tabs-widgets -->
+
+### Source
+
+```asciidoc
+= Install
+
+[tabs]
+====
+Linux::
++
+Run `apt install dkt`.
+
+macOS::
++
+Run `brew install dkt`.
+====
+```
+
+### Markdown
+
+```markdown
+# Install
+
+<!-- site: widget tabs -->
+
+## Linux
+
+Run `apt install dkt`.
+
+## macOS
+
+Run `brew install dkt`.
+
+<!-- site: end -->
+```
+
+<!-- site: end -->
+
+<!-- site: widget tabs id=asciidoc-table-widgets -->
+
+### Source
+
+```asciidoc
+[%header]
+|===
+|Key |Value
+|k1 |v1
+|k2 |v2
+|k3 |v3
+|k4 |v4
+|k5 |v5
+|k6 |v6
+|k7 |v7
+|k8 |v8
+|k9 |v9
+|k10 |v10
+|k11 |v11
+|===
+```
+
+### Markdown
+
+```markdown
+<!-- site: widget table -->
+
+| Key | Value |
+| --- | --- |
+| k1 | v1 |
+| k2 | v2 |
+| k3 | v3 |
+| k4 | v4 |
+| k5 | v5 |
+| k6 | v6 |
+| k7 | v7 |
+| k8 | v8 |
+| k9 | v9 |
+| k10 | v10 |
+| k11 | v11 |
+
+<!-- site: end -->
+```
+
+<!-- site: end -->
+
 ## Included files
 
 `include::file[]` takes the text of the file.
-The file is found next to the document.
-`dkt html` and `dkt convert` look in the folder of their file.
-`dkt site` looks in the folder of each page.
+
+| Command                   | Looks for the file in   |
+| ------------------------- | ----------------------- |
+| `dkt html`, `dkt convert` | the folder of the file  |
+| `dkt site`                | the folder of each page |
+
 A file that cannot be read leaves the line as it was.
 
 ```
@@ -558,8 +677,8 @@ include::part.adoc[leveloffset=+1]
 
 ## Anchors
 
-The anchors are the ones GitHub gives.
-2 headings with the same text get a number.
+The anchors are the ones GitHub gives.  
+2 headings with the same text get a number.  
 A site with such headings turns off the check with `[lint]` and `disable = ["heading-dup"]`.
 
 ## Limitations
@@ -573,6 +692,6 @@ A site with such headings turns off the check with `[lint]` and `disable = ["hea
 | the role of a block, `[.lead]`              | left out                             |
 | `asciimath`                                 | read by the page as LaTeX            |
 
-The conversion does not run Asciidoctor.
-An extension adds nothing.
+The conversion does not run Asciidoctor.  
+An extension adds nothing.  
 An attribute set on the command line of a build is not set.

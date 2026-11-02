@@ -1,8 +1,8 @@
 # The haproxy format
 
-Every command that takes a format reads a HAProxy documentation text as Markdown.
-A text such as `doc/configuration.txt`, `doc/intro.txt` or `doc/management.txt` is a page of a site.
-The site converts it when it builds and when it checks.
+Every command that takes a format reads a HAProxy documentation text as Markdown.  
+A text such as `doc/configuration.txt`, `doc/intro.txt` or `doc/management.txt` is a page of a site.  
+The site converts it when it builds and when it checks.  
 The text stays as HAProxy writes it.
 
 ```
@@ -12,8 +12,8 @@ format = "haproxy"
 section = "3.4"
 ```
 
-A `.txt` file is not a format of its own, so the `format` has to be written.
-The pages of a site are listed in its properties file.
+Write the `format` of a `.txt` file.  
+The pages of a site are listed in its properties file.  
 A version that has no management guide does not list one.
 
 | Command                       | What it does                          |
@@ -25,32 +25,34 @@ A version that has no management guide does not list one.
 
 Each of them takes `--format haproxy`.
 
-Each example below has 3 tabs.
-`Source` is the text.
-`Markdown` is what dkt reads.
-`Result` is the page.
+Each example has 3 tabs:
+
+- `Source`: the text
+- `Markdown`: the conversion
+- `Result`: the page
 
 ## How the text is read
 
-The text is read in one pass.
-What is not recognised stays as preformatted text.
+The text is read in one pass.  
+What is not recognised stays as preformatted text.  
 No line is lost.
 
-HAProxy wraps its text at 80 columns.
-A line that ends with `.`, `?`, `!`, `:`, `;` or an ellipsis stops there on purpose.
-The conversion writes it as a line break, with 2 spaces at the end of the line.
+HAProxy wraps its text at 80 columns.  
+A line that ends with `.`, `?`, `!`, `:`, `;` or an ellipsis stops there on purpose.  
+The conversion writes it as a line break, with 2 spaces at the end of the line.  
 The other lines join with a space.
 
-A line that ends within 3 columns of the width only wraps.
-So does a line whose next word could not have come in.
-Its punctuation is where the room ran out.
+A line that ends near the width only wraps.  
+A line whose next word could not have come in only wraps.
 
 ## The banner and the chapters
 
-The banner gives the title, with the version after its first word.
-`Summary` gives a list of links.
-A numbered title underlined with dashes is a heading, 1 level per number.
-`section 2` in the text is a link to that heading.
+| In the text                             | In the Markdown                                  |
+| --------------------------------------- | ------------------------------------------------ |
+| the banner                              | the title, with the version after its first word |
+| `Summary`                               | a list of links                                  |
+| a numbered title underlined with dashes | a heading, 1 level per number                    |
+| `section 2`                             | a link to that heading                           |
 
 <!-- site: widget tabs id=haproxy-chapters-example frame=Result -->
 
@@ -129,8 +131,16 @@ A frontend listens.
 
 ## Keywords
 
-A keyword and its syntax lines give a heading with the name, then the syntax as code.
-A keyword defined in several chapters gets its name for the reference, then the chapter title.
+| In the text                           | In the Markdown                                    |
+| ------------------------------------- | -------------------------------------------------- |
+| a keyword                             | a heading with its name                            |
+| its syntax lines                      | a code block                                       |
+| a keyword defined in several chapters | its name for the reference, then the chapter title |
+| `May be used in sections`             | a table of the sections                            |
+| `Usable in`                           | a table of the places                              |
+| `See also`                            | a line                                             |
+| a keyword marked `(deprecated)`       | a warning that says `(deprecated)`                 |
+
 The labels of a keyword keep the words of the text:
 
 - `May be used in the following contexts`
@@ -140,12 +150,13 @@ The labels of a keyword keep the words of the text:
 - `Example` and `Examples`
 - `See also`
 
-`May be used in sections` and `Usable in` are tables.
-`yes` and `no` keep their word, after a sign: `✓` and `✗`.
-Any other mark stays as the text writes it.
+| Mark           | In the Markdown       |
+| -------------- | --------------------- |
+| `yes`          | `✓ yes`          |
+| `no`           | `✗ no`           |
+| any other mark | as the text writes it |
+
 A group written once above its places stays a row on top.
-`See also` becomes a line.
-A keyword marked `(deprecated)` gets a warning that says `(deprecated)`.
 
 <!-- site: widget tabs id=haproxy-keywords-example frame=Result -->
 
@@ -343,9 +354,11 @@ Text.
 
 ## The keyword matrix
 
-The matrix of the keywords is a table.
-A keyword at the start of a row is a link to its definition.
-`(*)` after a keyword stays with it.
+| In the text                     | In the Markdown          |
+| ------------------------------- | ------------------------ |
+| the matrix of the keywords      | a table                  |
+| a keyword at the start of a row | a link to its definition |
+| `(*)` after a keyword           | stays with it            |
 
 <!-- site: widget tabs id=haproxy-matrix-example frame=Result -->
 
@@ -382,8 +395,11 @@ bind                -          X
 
 ## Notes
 
-`Note:` and its hanging text give an alert.
-`Important note:` and `Warning:` give an alert of their kind.
+| In the text                  | In the Markdown      |
+| ---------------------------- | -------------------- |
+| `Note:` and its hanging text | a `NOTE` alert       |
+| `Important note:`            | an `IMPORTANT` alert |
+| `Warning:`                   | a `WARNING` alert    |
 
 <!-- site: widget tabs id=haproxy-notes-example frame=Result -->
 
@@ -430,11 +446,13 @@ Warning: this is risky.
 
 ## Lists and definitions
 
-A list is a list.
+| In the text                                 | In the Markdown                        |
+| ------------------------------------------- | -------------------------------------- |
+| numbered items                              | a numbered list, from the first number |
+| names with descriptions that line up        | a list of definitions                  |
+| a line that ends with a colon before a list | a bold line                            |
+
 What is under an item stays under it.
-Numbered items give a numbered list, from the first number.
-Names with descriptions that line up give a list of definitions.
-A line that ends with a colon before a list is a bold line.
 
 <!-- site: widget tabs id=haproxy-lists-example frame=Result -->
 
@@ -501,11 +519,13 @@ The methods are :
 
 ## Tables
 
-A table drawn as a grid of borders and pipes is a table.
-A table drawn with dashes and pipes is a table.
-Columns lined up with spaces are a table.
-A header that groups columns names each of them.
-A cell on several lines is joined.
+| In the text                  | In the Markdown    |
+| ---------------------------- | ------------------ |
+| a grid of borders and pipes  | a table            |
+| dashes and pipes             | a table            |
+| columns lined up with spaces | a table            |
+| a header that groups columns | names each of them |
+| a cell on several lines      | joined             |
 
 <!-- site: widget tabs id=haproxy-tables-example frame=Result -->
 
@@ -591,10 +611,12 @@ The columns :
 
 ## Links and comments
 
-A quoted keyword is a link to its heading.
-A keyword at the start of an item, or of a row of the keyword matrix, is a link to its definition.
-An address that starts with `http` is a link to itself.
-A comment that opens with a slash and a star in the first column is left out.
+| In the text                                                      | In the Markdown          |
+| ---------------------------------------------------------------- | ------------------------ |
+| a quoted keyword                                                 | a link to its heading    |
+| a keyword at the start of an item or of a row of the matrix      | a link to its definition |
+| an address that starts with `http`                               | a link to itself         |
+| a comment that opens with a slash and a star in the first column | left out                 |
 
 <!-- site: widget tabs id=haproxy-links-example frame=Result -->
 
@@ -654,6 +676,64 @@ bind <address>
 Listens on an address.
 
 Text after the comment.
+
+<!-- site: end -->
+
+## Widgets
+
+| In the text                                     | Widget  |
+| ----------------------------------------------- | ------- |
+| a long table, such as the matrix of the keywords | `table` |
+
+See [what a conversion picks](widgets.md#what-a-conversion-picks).
+
+<!-- site: widget tabs id=haproxy-table-widgets -->
+
+### Source
+
+```text
+The keywords :
+
+  Keyword       | Meaning
+  --------------+----------------
+  key1         | Meaning 1.
+  key2         | Meaning 2.
+  key3         | Meaning 3.
+  key4         | Meaning 4.
+  key5         | Meaning 5.
+  key6         | Meaning 6.
+  key7         | Meaning 7.
+  key8         | Meaning 8.
+  key9         | Meaning 9.
+  key10        | Meaning 10.
+  key11        | Meaning 11.
+```
+
+### Markdown
+
+```markdown
+# HAProxy documentation
+
+The keywords :
+
+<!-- site: widget table -->
+
+| Keyword | Meaning |
+| --- | --- |
+| key1         \| | Meaning 1. |
+| key2         \| | Meaning 2. |
+| key3         \| | Meaning 3. |
+| key4         \| | Meaning 4. |
+| key5         \| | Meaning 5. |
+| key6         \| | Meaning 6. |
+| key7         \| | Meaning 7. |
+| key8         \| | Meaning 8. |
+| key9         \| | Meaning 9. |
+| key10        \| | Meaning 10. |
+| key11        \| | Meaning 11. |
+
+<!-- site: end -->
+```
 
 <!-- site: end -->
 
