@@ -298,4 +298,11 @@ mod tests {
         let out = md(".. note ::\n   Careful.\n");
         assert!(out.contains("> [!NOTE]\n> Careful."), "{out}");
     }
+
+    #[test]
+    fn a_figure_keeps_its_caption_and_an_image_has_none() {
+        let out = md(".. figure:: a.png\n   :alt: Shape\n\n   The caption.\n\n.. image:: b.png\n");
+        assert!(out.contains("![Shape](a.png)\n\nThe caption."), "{out}");
+        assert!(out.contains("![b](b.png)"), "{out}");
+    }
 }

@@ -928,19 +928,29 @@ fn directive_block(name: &str, args: &str, body: &[Line], raw: &[Line], st: &mut
             )
         }
         "raw" => Block::Raw(Vec::new()),
-        "image" | "figure" => Block::Image {
-            src: args.to_string(),
-            // The alternative text is the one given, or else the name of the file.
-            alt: body
-                .iter()
-                .find_map(|l| l.text.strip_prefix(":alt:").map(|a| a.trim().to_string()))
-                .unwrap_or_else(|| {
-                    let name = args.rsplit('/').next().unwrap_or(args);
-                    name.rsplit_once('.')
-                        .map_or(name, |(stem, _)| stem)
-                        .to_string()
-                }),
-        },
+        "image" | "figure" => {
+            let image = Block::Image {
+                src: args.to_string(),
+                // The alternative text is the one given, or else the name of the file.
+                alt: body
+                    .iter()
+                    .find_map(|l| l.text.strip_prefix(":alt:").map(|a| a.trim().to_string()))
+                    .unwrap_or_else(|| {
+                        let name = args.rsplit('/').next().unwrap_or(args);
+                        name.rsplit_once('.')
+                            .map_or(name, |(stem, _)| stem)
+                            .to_string()
+                    }),
+            };
+            // The caption and the legend of a figure follow the picture.
+            if lower == "figure" && !after_options.is_empty() {
+                let mut parts = vec![image];
+                parts.extend(blocks(after_options, st));
+                Block::Group(parts)
+            } else {
+                image
+            }
+        }
         _ if admonition(&lower).is_some() => {
             let mut lines: Vec<Line> = Vec::new();
             if !args.is_empty() {

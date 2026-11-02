@@ -8,6 +8,7 @@
 
 ## Fixed
 
+- rst: keep the caption and the legend of a figure.
 - html: return a back edge of a diagram by the side across the flow.
 
 # 0.3.0 - 2026-11-01
