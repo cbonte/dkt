@@ -7,6 +7,7 @@ pub mod asciidoc;
 pub mod autowidget;
 pub mod cli_extras;
 pub mod cmd;
+pub mod confluence;
 pub mod diagram;
 pub mod escape;
 pub mod fetch;

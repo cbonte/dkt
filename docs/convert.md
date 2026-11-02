@@ -74,3 +74,40 @@ Give it a `title`.
 dkt convert --to man --section 1 dkt.md -o dkt.1
 man ./dkt.1
 ```
+
+## Confluence
+
+`--to confluence` writes the document in the storage format of Confluence.
+
+| In the document                | In the page                             |
+| ------------------------------ | --------------------------------------- |
+| a heading                      | a heading, after an `anchor` macro      |
+| a link to `#heading`           | a link to that anchor                   |
+| a link to an address           | a link                                  |
+| an alert `NOTE` or `IMPORTANT` | an `info` macro, blue                   |
+| an alert `TIP`                 | a `tip` macro, green                    |
+| an alert `WARNING`             | a `note` macro, yellow                  |
+| an alert `CAUTION`             | a `warning` macro, red                  |
+| a code block                   | a `code` macro                          |
+| a task list                    | a task list                             |
+| an image at an address         | an image from that address              |
+| an image of a file             | an image of the attachment of that name |
+| a footnote                     | a number, then the text at the end      |
+
+A code block keeps its language when Confluence knows it.  
+A comment of the document is left out.  
+`--width` does not go with `--to confluence`.
+
+Confluence has no equivalent of a drawing or of a widget, so the page holds a degraded form.
+
+| In the document                       | In the page                                            |
+| ------------------------------------- | ------------------------------------------------------ |
+| a `mermaid`, `diagram` or `dot` block | a `code` macro of the source, titled with the language |
+| an `ansi` block                       | a `code` macro of the text without its colours         |
+| a widget                              | the blocks it holds, in the order of the document      |
+
+A widget that reads its content from a file with `src` holds no block to write.
+
+```
+dkt convert --to confluence dkt.md -o dkt.xhtml
+```

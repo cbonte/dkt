@@ -23,8 +23,8 @@
 | formats      | Read an AsciiDoc document.                                                                                      | 1        | Done    |
 | `convert`    | Write a manual page, in roff, from a document.                                                                  | 2        | Done    |
 | `replay`     | Play a full screen session through a terminal emulator in the browser.                                          | 3        | Planned |
-| `confluence` | Render pages as storage format: blocks, inlines, links, anchors, images and attachments.                        | 1        | Planned |
-| `confluence` | Render widgets, Mermaid, `diagram` and `ansi` blocks, with a degraded form where Confluence has no equivalent.  | 1        | Planned |
+| `confluence` | Render pages as storage format: blocks, inlines, links, anchors, images and attachments.                        | 1        | Done    |
+| `confluence` | Render widgets, Mermaid, `diagram` and `ansi` blocks, with a degraded form where Confluence has no equivalent.  | 1        | Done    |
 | `confluence` | Write the pages, their attachments and a manifest to a directory, with no network, to check them before a push. | 1        | Planned |
 | `http`       | Reach a Cloud site over native HTTPS with proxy, redirects, timeouts, rate limits and redaction of secrets.     | 1        | Planned |
 | `confluence` | Read credentials from the decided sources, prompt without echo, and never write or log a secret.                | 1        | Planned |

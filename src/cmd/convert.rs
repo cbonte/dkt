@@ -28,7 +28,7 @@ pub struct Args {
     #[arg(short, long, value_name = "N")]
     width: Option<usize>,
 
-    /// What to write: markdown, or man for a manual page in roff.
+    /// What to write: markdown, man for a manual page in roff, or confluence for the storage format.
     #[arg(long, value_name = "TARGET", default_value = "markdown")]
     to: String,
 
@@ -74,7 +74,9 @@ pub fn convert(args: &Args, text: &str) -> Result<String> {
         "markdown" => {}
         "man" if args.width.is_some() => bail!("--width goes with --to markdown"),
         "man" => return Ok(crate::man::render(&markdown, &args.section)),
-        other => bail!("unknown target '{other}', expected markdown or man"),
+        "confluence" if args.width.is_some() => bail!("--width goes with --to markdown"),
+        "confluence" => return Ok(crate::confluence::render(&markdown)),
+        other => bail!("unknown target '{other}', expected markdown, man or confluence"),
     }
     Ok(match args.width {
         Some(width) => fmt::format(&markdown, &FmtOptions::with_width(width)),
