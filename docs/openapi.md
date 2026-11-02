@@ -1,4 +1,4 @@
-# The openapi format
+# OpenAPI
 
 Every command that takes a format reads an OpenAPI description as a Markdown reference page.  
 The description is YAML or JSON, in OpenAPI 3.0 or 3.1, or in Swagger 2.0.  

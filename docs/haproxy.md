@@ -1,4 +1,4 @@
-# The haproxy format
+# HAProxy
 
 Every command that takes a format reads a HAProxy documentation text as Markdown.  
 A text such as `doc/configuration.txt`, `doc/intro.txt` or `doc/management.txt` is a page of a site.  

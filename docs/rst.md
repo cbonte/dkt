@@ -1,4 +1,4 @@
-# The rst format
+# reStructuredText
 
 Every command that takes a format reads a reStructuredText document as Markdown.  
 The extension `.rst` gives the format.  

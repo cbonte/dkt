@@ -1,4 +1,4 @@
-# The markdown format
+# Markdown
 
 Markdown is read as it is.  
 The extensions `.md` and `.markdown` give the format.  

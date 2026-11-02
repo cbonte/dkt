@@ -1,4 +1,4 @@
-# The asciidoc format
+# AsciiDoc
 
 Every command that takes a format reads an AsciiDoc document as Markdown.  
 The extensions `.adoc`, `.asciidoc` and `.asc` give the format.  
