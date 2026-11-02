@@ -48,11 +48,15 @@ pub enum Block {
     Sections(Vec<(String, String)>),
     /// What follows `Arguments :`, as `<name>` and its description, or the text after the colon.
     Arguments {
+        /// The word of the label, as the text writes it.
+        word: &'static str,
         text: String,
         items: Vec<(String, String)>,
     },
     /// What follows `Example :`, with the text that came after the colon.
     Example {
+        /// The word of the label, as the text writes it.
+        word: &'static str,
         text: String,
         code: Vec<String>,
     },
@@ -73,8 +77,10 @@ pub enum Block {
         start: u32,
         items: Vec<Item>,
     },
-    /// Where a keyword is usable, from `Usable in:` and its marks.
-    Usable(Vec<(String, String)>),
+    /// Where a keyword is usable, from `Usable in:` and its marks: for each place, the group
+    /// written before it, empty when the text writes it once for several places, its name and its
+    /// mark.
+    Usable(Vec<(String, String, String)>),
     /// A drawing made of characters, kept as it is.
     Figure(Vec<String>),
     /// A table drawn with dashes and pluses, with its header row when it has one.
@@ -304,8 +310,8 @@ fn is_marker(text: &str) -> bool {
 fn label(text: &str) -> Option<(&'static str, &str)> {
     for (name, key) in [
         ("Arguments", "Arguments"),
-        ("Argument", "Arguments"),
-        ("Examples", "Example"),
+        ("Argument", "Argument"),
+        ("Examples", "Examples"),
         ("Example", "Example"),
         ("See also", "See also"),
     ] {
@@ -498,13 +504,20 @@ fn under<'a, 'b>(ls: &'b [Line<'a>], from: usize, indent: usize) -> (&'b [Line<'
     (&ls[from..last], last)
 }
 
-fn labelled(ls: &[Line<'_>], i: usize, key: &str, text: &str, out: &mut Vec<Block>) -> usize {
+fn labelled(
+    ls: &[Line<'_>],
+    i: usize,
+    key: &'static str,
+    text: &str,
+    out: &mut Vec<Block>,
+) -> usize {
     let (body, end) = under(ls, i + 1, ls[i].indent);
     let body = trim_blank(body);
     match key {
-        "Arguments" => {
+        "Arguments" | "Argument" => {
             let items = super::defs::definitions(body, 1);
             out.push(Block::Arguments {
+                word: key,
                 text: text.to_string(),
                 items: items.clone().unwrap_or_default(),
             });
@@ -512,7 +525,7 @@ fn labelled(ls: &[Line<'_>], i: usize, key: &str, text: &str, out: &mut Vec<Bloc
                 region(body, out);
             }
         }
-        "Example" => {
+        "Example" | "Examples" => {
             // What follows the label may go on with the sentence of the label, in lines that are
             // indented more than the example that comes after them.
             let mut sentence = text.to_string();
@@ -546,6 +559,7 @@ fn labelled(ls: &[Line<'_>], i: usize, key: &str, text: &str, out: &mut Vec<Bloc
                 }
             }
             out.push(Block::Example {
+                word: key,
                 text: sentence,
                 code: common_indent(trim_blank(&body[from..])),
             });
@@ -851,24 +865,19 @@ fn table(ls: &[Line<'_>], i: usize) -> Option<(Block, usize)> {
 /// The places a keyword is usable in, from the names and the marks of two lines such as
 /// `QUIC Ini| TCP RqCon| RqSes` over `X | - | X`. A name with one word takes the first word of the
 /// last name that has several.
-fn usable(header: &str, marks: &str) -> Option<Vec<(String, String)>> {
+fn usable(header: &str, marks: &str) -> Option<Vec<(String, String, String)>> {
     let names: Vec<&str> = header.split('|').map(str::trim).collect();
     let marks: Vec<&str> = marks.split('|').map(str::trim).collect();
     if names.len() != marks.len() || names.iter().any(|n| n.is_empty()) {
         return None;
     }
-    let mut group: Option<&str> = None;
     let mut out = Vec::new();
     for (name, mark) in names.iter().zip(&marks) {
-        let shown = if name.contains(' ') {
-            group = name.split(' ').next();
-            name.split_whitespace().collect::<Vec<_>>().join(" ")
-        } else if let Some(g) = group {
-            format!("{g} {name}")
-        } else {
-            name.to_string()
+        let (group, place) = match name.split_once(char::is_whitespace) {
+            Some((group, place)) => (group.to_string(), place.trim().to_string()),
+            None => (String::new(), name.to_string()),
         };
-        out.push((shown, mark.to_string()));
+        out.push((group, place, mark.to_string()));
     }
     Some(out)
 }
@@ -1412,6 +1421,7 @@ mod tests {
         assert_eq!(
             b[4],
             Block::Arguments {
+                word: "Arguments",
                 text: String::new(),
                 items: vec![("<conns>".into(), "is the number of connections.".into())]
             }
@@ -1425,6 +1435,7 @@ mod tests {
         assert_eq!(
             b[6],
             Block::Example {
+                word: "Example",
                 text: String::new(),
                 code: vec!["backlog 10".into()]
             }
@@ -1613,11 +1624,10 @@ mod layout_tests {
         let Some(Block::Usable(rows)) = b.iter().find(|x| matches!(x, Block::Usable(_))) else {
             panic!("{b:?}")
         };
-        let names: Vec<&str> = rows.iter().map(|(n, _)| n.as_str()).collect();
-        assert_eq!(
-            names,
-            ["QUIC Ini", "TCP RqCon", "TCP RqSes", "HTTP Req", "HTTP Res"]
-        );
+        let names: Vec<&str> = rows.iter().map(|(_, n, _)| n.as_str()).collect();
+        let groups: Vec<&str> = rows.iter().map(|(g, _, _)| g.as_str()).collect();
+        assert_eq!(names, ["Ini", "RqCon", "RqSes", "Req", "Res"]);
+        assert_eq!(groups, ["QUIC", "TCP", "", "HTTP", ""]);
     }
 
     #[test]
@@ -1746,7 +1756,7 @@ mod layout_tests {
         let b = blocks(
             "  Example: track the source address by default, or the one advertised\n\n       in the header for the connections that come from the local proxies\n       and the second rule tracks whatever address we decide to keep.\n\n    tcp-request session track-sc0 src\n",
         );
-        let Some(Block::Example { text, code }) =
+        let Some(Block::Example { text, code, .. }) =
             b.iter().find(|x| matches!(x, Block::Example { .. }))
         else {
             panic!("{b:?}")

@@ -14,6 +14,9 @@
 ## Changed
 
 - haproxy: write the sections of a keyword as a table.
+- haproxy: keep the words of the labels of a keyword, such as its contexts.
+- haproxy: write the places that a keyword is usable in as a table.
+- haproxy: put a sign before yes and no in the table of the sections of a keyword.
 
 ## Fixed
 

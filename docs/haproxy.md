@@ -131,11 +131,21 @@ A frontend listens.
 
 A keyword and its syntax lines give a heading with the name, then the syntax as code.
 A keyword defined in several chapters gets its name for the reference, then the chapter title.
-`May be used in sections` is a matrix in the text.
-It becomes a table of the sections and their marks.
-`Usable in:` becomes a line of the places that have a mark.
+The labels of a keyword keep the words of the text:
+
+- `May be used in the following contexts`
+- `May be used in sections`
+- `Usable in`
+- `Arguments`
+- `Example` and `Examples`
+- `See also`
+
+`May be used in sections` and `Usable in` are tables.
+`yes` and `no` keep their word, after a sign: `✓` and `✗`.
+Any other mark stays as the text writes it.
+A group written once above its places stays a row on top.
 `See also` becomes a line.
-A keyword marked `(deprecated)` gets a warning under its heading.
+A keyword marked `(deprecated)` gets a warning that says `(deprecated)`.
 
 <!-- site: widget tabs id=haproxy-keywords-example frame=Result -->
 
@@ -184,13 +194,13 @@ bind <address>
 
 Listens on an address.
 
-**Contexts:** tcp, http
+**May be used in the following contexts:** tcp, http
 
-**Sections:**
+**May be used in sections:**
 
 | defaults | frontend | listen | backend |
 | --- | --- | --- | --- |
-| no | yes | yes | no |
+| ✗ no | ✓ yes | ✓ yes | ✗ no |
 
 **Arguments:**
 
@@ -212,15 +222,15 @@ reqtarpit <search> [{if | unless} <cond>] (deprecated)
 ```
 
 > [!WARNING]
-> This keyword is deprecated.
+> (deprecated)
 
 Tarpits a request.
 
-**Sections:**
+**May be used in sections:**
 
 | defaults | frontend | listen | backend |
 | --- | --- | --- | --- |
-| no | yes | yes | yes |
+| ✗ no | ✓ yes | ✓ yes | ✓ yes |
 ````
 
 ### Result
@@ -237,13 +247,13 @@ bind <address>
 
 Listens on an address.
 
-**Contexts:** tcp, http
+**May be used in the following contexts:** tcp, http
 
-**Sections:**
+**May be used in sections:**
 
 | defaults | frontend | listen | backend |
 | --- | --- | --- | --- |
-| no | yes | yes | no |
+| ✗ no | ✓ yes | ✓ yes | ✗ no |
 
 **Arguments:**
 
@@ -265,15 +275,108 @@ reqtarpit <search> [{if | unless} <cond>] (deprecated)
 ```
 
 > [!WARNING]
-> This keyword is deprecated.
+> (deprecated)
 
 Tarpits a request.
 
-**Sections:**
+**May be used in sections:**
 
 | defaults | frontend | listen | backend |
 | --- | --- | --- | --- |
-| no | yes | yes | yes |
+| ✗ no | ✓ yes | ✓ yes | ✓ yes |
+
+<!-- site: end -->
+
+<!-- site: widget tabs id=haproxy-usable-example frame=Result -->
+
+### Source
+
+```text
+accept
+  Usable in:  QUIC Ini|    TCP RqCon| RqSes|    HTTP Req| Res
+                    X |          X  |   -  |         X |  -
+
+  Text.
+```
+
+### Markdown
+
+````markdown
+# HAProxy documentation
+
+### [`accept`](#accept)
+
+```text
+accept
+```
+
+**Usable in:**
+
+| QUIC | TCP |  | HTTP |  |
+| --- | --- | --- | --- | --- |
+| Ini | RqCon | RqSes | Req | Res |
+| X | X | - | X | - |
+
+Text.
+````
+
+### Result
+
+#### HAProxy documentation
+
+##### [`accept`](#accept)
+
+```text
+accept
+```
+
+**Usable in:**
+
+| QUIC | TCP |  | HTTP |  |
+| --- | --- | --- | --- | --- |
+| Ini | RqCon | RqSes | Req | Res |
+| X | X | - | X | - |
+
+Text.
+
+<!-- site: end -->
+
+## The keyword matrix
+
+The matrix of the keywords is a table.
+A keyword at the start of a row is a link to its definition.
+`(*)` after a keyword stays with it.
+
+<!-- site: widget tabs id=haproxy-matrix-example frame=Result -->
+
+### Source
+
+```text
+ keyword        defaults   frontend
+--------------+----------+---------
+acl                 X          X
+bind                -          X
+```
+
+### Markdown
+
+```markdown
+# HAProxy documentation
+
+| keyword | defaults | frontend |
+| --- | --- | --- |
+| acl | X | X |
+| bind | - | X |
+```
+
+### Result
+
+#### HAProxy documentation
+
+| keyword | defaults | frontend |
+| --- | --- | --- |
+| acl | X | X |
+| bind | - | X |
 
 <!-- site: end -->
 

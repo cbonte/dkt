@@ -544,16 +544,28 @@ fn cell(text: &str, links: &Links) -> String {
     inline(text, links)
 }
 
-fn usable_line(rows: &[(String, String)]) -> String {
-    let named: Vec<&str> = rows
-        .iter()
-        .filter(|(_, mark)| mark.starts_with(['X', 'x']) || mark.starts_with("yes"))
-        .map(|(name, _)| name.as_str())
-        .collect();
-    if named.is_empty() {
-        "none".to_string()
+/// A mark of a matrix with a sign before the word `yes` or `no`. The word stays, and any other
+/// mark, such as `X` and `-`, stays as the text writes it.
+fn signed(mark: &str) -> String {
+    let word = |w: &str| {
+        mark.strip_prefix(w)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with(['(', ' ']))
+    };
+    if word("yes") {
+        format!("\u{2713} {mark}")
+    } else if word("no") {
+        format!("\u{2717} {mark}")
     } else {
-        named.join(", ")
+        mark.to_string()
+    }
+}
+
+/// A mark of the matrix of sections, `-` when the text has none.
+fn mark_cell(mark: &str) -> String {
+    if mark.is_empty() {
+        "-".to_string()
+    } else {
+        signed(mark)
     }
 }
 
@@ -643,7 +655,7 @@ pub fn render(banner: &Banner, blocks: &[Block]) -> String {
                 out.push_str(&format!("{} {shown}\n\n", "#".repeat((level + 1).min(6))));
                 fence(syntax, &mut out);
                 if *deprecated {
-                    out.push_str("> [!WARNING]\n> This keyword is deprecated.\n\n");
+                    out.push_str("> [!WARNING]\n> (deprecated)\n\n");
                 }
             }
             other => content(other, &links, &mut out),
@@ -681,39 +693,39 @@ fn content(block: &Block, links: &Links, out: &mut String) {
             list(items, 0, links, out);
             out.push('\n');
         }
-        Block::Contexts(c) => out.push_str(&format!("**Contexts:** {}\n\n", c.join(", "))),
+        Block::Contexts(c) => out.push_str(&format!(
+            "**May be used in the following contexts:** {}\n\n",
+            c.join(", ")
+        )),
         Block::Sections(rows) => {
             let names: Vec<&str> = rows.iter().map(|(name, _)| name.as_str()).collect();
-            let marks: Vec<&str> = rows
-                .iter()
-                .map(|(_, mark)| if mark.is_empty() { "-" } else { mark.as_str() })
-                .collect();
-            out.push_str("**Sections:**\n\n");
+            let marks: Vec<String> = rows.iter().map(|(_, mark)| mark_cell(mark)).collect();
+            out.push_str("**May be used in sections:**\n\n");
             out.push_str(&format!("| {} |\n", names.join(" | ")));
             out.push_str(&format!("|{}\n", " --- |".repeat(names.len())));
             out.push_str(&format!("| {} |\n\n", marks.join(" | ")));
         }
-        Block::Arguments { text, items } => {
+        Block::Arguments { word, text, items } => {
             if items.is_empty() && !text.is_empty() {
-                out.push_str(&format!("**Arguments:** {}\n\n", inline(text, links)));
+                out.push_str(&format!("**{word}:** {}\n\n", inline(text, links)));
             } else if items.is_empty() {
-                out.push_str("**Arguments:**\n\n");
+                out.push_str(&format!("**{word}:**\n\n"));
             } else {
-                out.push_str("**Arguments:**\n\n");
+                out.push_str(&format!("**{word}:**\n\n"));
                 for (name, description) in items {
                     out.push_str(&format!("- `{name}` {}\n", inline(description, links)));
                 }
                 out.push('\n');
             }
         }
-        Block::Example { text, code } => {
+        Block::Example { word, text, code } => {
             if code.is_empty() {
-                out.push_str(&format!("**Example:** {}\n\n", inline(text, links)));
+                out.push_str(&format!("**{word}:** {}\n\n", inline(text, links)));
             } else {
                 if text.is_empty() {
-                    out.push_str("**Example:**\n\n");
+                    out.push_str(&format!("**{word}:**\n\n"));
                 } else {
-                    out.push_str(&format!("**Example:** {}\n\n", inline(text, links)));
+                    out.push_str(&format!("**{word}:** {}\n\n", inline(text, links)));
                 }
                 // An example may draw a schema as well as show a configuration.
                 if super::blocks::is_figure(code) {
@@ -728,7 +740,25 @@ fn content(block: &Block, links: &Links, out: &mut String) {
             breaks(&inline(text, links), "> ")
         )),
         Block::Subtitle(text) => out.push_str(&format!("**{}**\n\n", inline(text.trim(), links))),
-        Block::Usable(rows) => out.push_str(&format!("**Usable in:** {}\n\n", usable_line(rows))),
+        Block::Usable(rows) => {
+            out.push_str("**Usable in:**\n\n");
+            let line = |cells: Vec<&str>| format!("| {} |\n", cells.join(" | "));
+            let separator = format!("|{}\n", " --- |".repeat(rows.len()));
+            let marks: Vec<String> = rows.iter().map(|(_, _, mark)| mark_cell(mark)).collect();
+            let places: Vec<&str> = rows.iter().map(|(_, place, _)| place.as_str()).collect();
+            // The text writes a group once above the places it holds: it stays a row on top.
+            if rows.iter().any(|(group, _, _)| !group.is_empty()) {
+                let groups: Vec<&str> = rows.iter().map(|(group, _, _)| group.as_str()).collect();
+                out.push_str(&line(groups));
+                out.push_str(&separator);
+                out.push_str(&line(places));
+            } else {
+                out.push_str(&line(places));
+                out.push_str(&separator);
+            }
+            out.push_str(&line(marks.iter().map(String::as_str).collect()));
+            out.push('\n');
+        }
         Block::Label(text) => out.push_str(&format!("**{}:**\n\n", inline(text.trim(), links))),
         Block::Table { header, rows } => {
             let line = |cells: &[String]| {
@@ -772,6 +802,7 @@ fn content(block: &Block, links: &Links, out: &mut String) {
                     row[1] = rest.trim().to_string();
                     row[0].push_str(" (*)");
                 }
+
                 out.push_str(&line(&row));
             }
             out.push('\n');
