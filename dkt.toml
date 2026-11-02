@@ -92,6 +92,10 @@ src = "docs/site.md"
 section = "commands"
 
 [[page]]
+src = "docs/confluence.md"
+section = "commands"
+
+[[page]]
 src = "examples/formats.md"
 url = "/formats/several/"
 section = "formats"

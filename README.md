@@ -4,15 +4,16 @@ Doc Optimized Components kit (dk:t) is a set of tools for documents, in one bina
 
 ## Commands
 
-| Command                        | Purpose                                                  |
-| ------------------------------ | -------------------------------------------------------- |
-| [dkt cat](docs/cat.md)         | render a document as styled text                         |
-| [dkt fmt](docs/fmt.md)         | rewrap prose and normalise block syntax                  |
-| [dkt toc](docs/toc.md)         | insert or refresh a table of contents                    |
-| [dkt lint](docs/lint.md)       | check links, anchors and heading structure               |
-| [dkt convert](docs/convert.md) | convert a document to Markdown                           |
-| [dkt html](docs/html.md)       | render a document as HTML, in a template                 |
-| [dkt site](docs/site.md)       | build a static site from documents and a properties file |
+| Command                              | Purpose                                                     |
+| ------------------------------------ | ----------------------------------------------------------- |
+| [dkt cat](docs/cat.md)               | render a document as styled text                            |
+| [dkt fmt](docs/fmt.md)               | rewrap prose and normalise block syntax                     |
+| [dkt toc](docs/toc.md)               | insert or refresh a table of contents                       |
+| [dkt lint](docs/lint.md)             | check links, anchors and heading structure                  |
+| [dkt convert](docs/convert.md)       | convert a document to Markdown, a manual page or Confluence |
+| [dkt html](docs/html.md)             | render a document as HTML, in a template                    |
+| [dkt site](docs/site.md)             | build a static site from documents and a properties file    |
+| [dkt confluence](docs/confluence.md) | check, plan and push the pages of a site to Confluence      |
 
 The commands share one parser and one model. A command that takes a document reads a file, an address or the
 standard input, and writes to the standard output unless an option says otherwise.
@@ -37,14 +38,14 @@ Every document is read as Markdown first.
 
 A site made by `dkt site` is more than text:
 
-| Feature                                                                                                 | Where                                                     |
-| ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| [16 widgets](docs/widgets.md), such as tabs, a carousel, a quiz, a filterable table and a progress page | comments around ordinary Markdown                         |
-| Mermaid diagrams, drawn as SVG                                                                          | a `mermaid` block, as on GitHub                           |
-| Graphviz graphs, drawn as SVG                                                                           | a `dot` block                                             |
-| the colours of a terminal                                                                               | an `ansi` block                                           |
-| a search palette, cards for the links and pagers                                                        | the [properties file](docs/site.md)                       |
-| several versions of a documentation, with a selector in every page                                      | [versions](docs/versions.md)                              |
+| Feature                                                                                                 | Where                                                    |
+| ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| [16 widgets](docs/widgets.md), such as tabs, a carousel, a quiz, a filterable table and a progress page | comments around ordinary Markdown                        |
+| Mermaid diagrams, drawn as SVG                                                                          | a `mermaid` block, as on GitHub                          |
+| Graphviz graphs, drawn as SVG                                                                           | a `dot` block                                            |
+| the colours of a terminal                                                                               | an `ansi` block                                          |
+| a search palette, cards for the links and pagers                                                        | the [properties file](docs/site.md)                      |
+| several versions of a documentation, with a selector in every page                                      | [versions](docs/versions.md)                             |
 | examples of each                                                                                        | [the site of dkt](https://cbonte.github.io/dkt/formats/) |
 
 The documents stay readable on GitHub and in the terminal, because the widgets are comments.

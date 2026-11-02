@@ -752,6 +752,80 @@ fn refuse_the_repository(text: &str, config: &Path) -> Result<()> {
     Ok(())
 }
 
+/// A document of the site, as an export reads it.
+pub struct Source {
+    /// The path of the document from the properties file, or its address.
+    pub src: String,
+    pub section: Option<String>,
+    pub title: String,
+    pub description: String,
+    /// The place among its siblings, lower first.
+    pub weight: i64,
+    pub markdown: String,
+}
+
+/// A section of the site, as an export reads it.
+pub struct SectionInfo {
+    pub name: String,
+    pub title: String,
+    pub description: String,
+}
+
+/// What an export reads of a site: its title, its sections and its documents.
+pub struct Layout {
+    pub title: String,
+    pub sections: Vec<SectionInfo>,
+    pub sources: Vec<Source>,
+}
+
+/// The documents of the site that a reader sees, in the order of their weight.
+pub fn layout(config: &Path) -> Result<Layout> {
+    let text =
+        fs::read_to_string(config).with_context(|| format!("cannot read {}", config.display()))?;
+    refuse_the_repository(&text, config)?;
+    let cfg: Config = toml::from_str(&text)
+        .with_context(|| format!("cannot read the properties in {}", config.display()))?;
+    let root = config
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."))
+        .to_path_buf();
+    let mut found = entries(&cfg, &root, "")?;
+    if let Some(home) = home_entry(&cfg, "")? {
+        found.insert(0, home);
+    }
+    let mut sources = Vec::new();
+    for entry in &found {
+        let markdown = read_document(&root, entry)?;
+        let meta = meta(entry, &page::render(&markdown, None));
+        if meta.hidden {
+            continue;
+        }
+        sources.push(Source {
+            src: entry.src.clone(),
+            section: entry.section.clone(),
+            title: meta.title,
+            description: meta.description,
+            weight: meta.weight,
+            markdown,
+        });
+    }
+    sources.sort_by(|a, b| (a.weight, &a.title).cmp(&(b.weight, &b.title)));
+    Ok(Layout {
+        title: cfg.site.title.clone(),
+        sections: cfg
+            .section
+            .iter()
+            .map(|s| SectionInfo {
+                name: s.name.clone(),
+                title: s.title.clone().unwrap_or_else(|| s.name.clone()),
+                description: s.description.clone(),
+            })
+            .collect(),
+        sources,
+    })
+}
+
 /// Builds the site described by the properties file and returns what it wrote.
 pub fn build(opts: &Options) -> Result<Report> {
     let text = fs::read_to_string(&opts.config)

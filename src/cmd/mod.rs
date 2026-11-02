@@ -1,6 +1,7 @@
 //! The subcommands of the `dkt` binary.
 
 pub mod cat;
+pub mod confluence;
 pub mod convert;
 pub mod fmt;
 pub mod html;

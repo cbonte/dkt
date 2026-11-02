@@ -18,6 +18,7 @@ Third-party software linked into the dkt binary. Each crate keeps its own licenc
 | bit-set               | Apache-2.0 or MIT                                   |
 | bit-vec               | Apache-2.0 or MIT                                   |
 | bitflags              | MIT or Apache-2.0                                   |
+| block-buffer          | MIT or Apache-2.0                                   |
 | bumpalo               | MIT or Apache-2.0                                   |
 | bytes                 | MIT                                                 |
 | cfg-if                | MIT or Apache-2.0                                   |
@@ -27,11 +28,15 @@ Third-party software linked into the dkt binary. Each crate keeps its own licenc
 | clap_lex              | MIT or Apache-2.0                                   |
 | clap_mangen           | MIT or Apache-2.0                                   |
 | colorchoice           | MIT or Apache-2.0                                   |
+| cpufeatures           | MIT or Apache-2.0                                   |
 | crc32fast             | MIT or Apache-2.0                                   |
+| crypto-common         | MIT or Apache-2.0                                   |
+| digest                | MIT or Apache-2.0                                   |
 | fancy-regex           | MIT                                                 |
 | flate2                | MIT or Apache-2.0                                   |
 | fnv                   | Apache-2.0 or MIT                                   |
 | foldhash              | Zlib                                                |
+| generic-array         | MIT                                                 |
 | getrandom             | MIT or Apache-2.0                                   |
 | hashbrown             | MIT or Apache-2.0                                   |
 | hashlink              | MIT or Apache-2.0                                   |
@@ -64,6 +69,7 @@ Third-party software linked into the dkt binary. Each crate keeps its own licenc
 | serde_core            | MIT or Apache-2.0                                   |
 | serde_json            | MIT or Apache-2.0                                   |
 | serde_spanned         | MIT or Apache-2.0                                   |
+| sha2                  | MIT or Apache-2.0                                   |
 | simd-adler32          | MIT                                                 |
 | strsim                | MIT                                                 |
 | subtle                | BSD-3-Clause                                        |
@@ -74,6 +80,7 @@ Third-party software linked into the dkt binary. Each crate keeps its own licenc
 | toml_datetime         | MIT or Apache-2.0                                   |
 | toml_parser           | MIT or Apache-2.0                                   |
 | toml_writer           | MIT or Apache-2.0                                   |
+| typenum               | MIT or Apache-2.0                                   |
 | unicase               | MIT or Apache-2.0                                   |
 | unicode-width         | MIT or Apache-2.0                                   |
 | untrusted             | ISC                                                 |

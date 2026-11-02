@@ -4,18 +4,67 @@ use std::collections::HashMap;
 
 use pulldown_cmark::{BlockQuoteKind, CodeBlockKind, Event, HeadingLevel, Parser, Tag, TagEnd};
 
+pub mod export;
+
 use crate::escape;
 use crate::parse::parser_options;
 use crate::slug::github_anchor;
 
+/// Where a page sits among the pages of its site, so that its links and images resolve.
+pub struct Context<'a> {
+    /// The path of the document from the properties file.
+    pub from: &'a str,
+    /// The title of each page of the site, by the path of its document.
+    pub titles: &'a HashMap<String, String>,
+}
+
+/// A page in the storage format, with the files its images name.
+pub struct Rendered {
+    pub body: String,
+    /// The paths of the image files from the properties file, each once.
+    pub images: Vec<String>,
+}
+
 /// The storage format of the Markdown `md`.
 pub fn render(md: &str) -> String {
+    render_in(md, None).body
+}
+
+/// The storage format of the Markdown `md`, a page of a site when `context` is given.
+/// A link to another document of the site becomes a link to its page.
+pub fn render_in(md: &str, context: Option<&Context>) -> Rendered {
     let events: Vec<Event> = Parser::new_ext(md, parser_options()).collect();
-    let mut w = Writer::default();
+    let mut w = Writer {
+        context,
+        ..Writer::default()
+    };
     for (i, event) in events.iter().enumerate() {
         w.event(event, events.get(i + 1), events.get(i + 2));
     }
-    w.out
+    Rendered {
+        body: w.out,
+        images: w.images,
+    }
+}
+
+/// The path of the file that `target` names from the document `from`, without `..` and `.`.
+/// A target that leaves the tree has none.
+pub fn resolve(from: &str, target: &str) -> Option<String> {
+    let path = target.split(['?', '#']).next().unwrap_or(target);
+    let mut parts: Vec<&str> = match from.rsplit_once('/') {
+        Some((dir, _)) => dir.split('/').collect(),
+        None => Vec::new(),
+    };
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop()?;
+            }
+            part => parts.push(part),
+        }
+    }
+    Some(parts.join("/"))
 }
 
 /// What a closing tag writes, so that a nested element closes the way it opened.
@@ -28,7 +77,9 @@ enum Open {
 }
 
 #[derive(Default)]
-struct Writer {
+struct Writer<'a> {
+    context: Option<&'a Context<'a>>,
+    images: Vec<String>,
     out: String,
     stack: Vec<Open>,
     seen: HashMap<String, usize>,
@@ -147,7 +198,7 @@ fn is_remote(url: &str) -> bool {
     url.contains("://")
 }
 
-impl Writer {
+impl Writer<'_> {
     fn push(&mut self, text: &str) {
         self.out.push_str(text);
     }
@@ -333,7 +384,17 @@ impl Writer {
                 Open::Plain("</s>")
             }
             Tag::Link { dest_url, .. } => {
-                if let Some(anchor) = dest_url.strip_prefix('#') {
+                let page = self.page_of(dest_url);
+                if let Some((title, anchor)) = page {
+                    let anchor = anchor.map_or(String::new(), |a| {
+                        format!(" ac:anchor=\"{}\"", escape::html(&a))
+                    });
+                    self.push(&format!(
+                        "<ac:link{anchor}><ri:page ri:content-title=\"{}\" /><ac:link-body>",
+                        escape::html(&title)
+                    ));
+                    Open::Link(true)
+                } else if let Some(anchor) = dest_url.strip_prefix('#') {
                     self.push(&format!(
                         "<ac:link ac:anchor=\"{}\"><ac:link-body>",
                         escape::html(anchor)
@@ -382,11 +443,30 @@ impl Writer {
         }
     }
 
+    /// The title of the page that a link names, and the anchor it asks for.
+    fn page_of(&self, url: &str) -> Option<(String, Option<String>)> {
+        let context = self.context?;
+        if url.starts_with('#') || is_remote(url) || url.starts_with("mailto:") {
+            return None;
+        }
+        let path = resolve(context.from, url)?;
+        let title = context.titles.get(&path)?;
+        let anchor = url.split_once('#').map(|(_, a)| a.to_string());
+        Some((title.clone(), anchor.filter(|a| !a.is_empty())))
+    }
+
     fn end_image(&mut self) {
         self.stack.pop();
         let Some((url, alt)) = self.image.take() else {
             return;
         };
+        if let Some(context) = self.context
+            && !is_remote(&url)
+            && let Some(path) = resolve(context.from, &url)
+            && !self.images.contains(&path)
+        {
+            self.images.push(path);
+        }
         let target = if is_remote(&url) {
             format!("<ri:url ri:value=\"{}\" />", escape::html(&url))
         } else {
@@ -539,5 +619,28 @@ mod tests {
         let out = render("<!-- site: widget tabs -->\n### A\n\ntext\n<!-- site: end -->\n");
         assert!(out.contains("<h3>A</h3>\n<p>text</p>\n"));
         assert!(!out.contains("site"));
+    }
+
+    #[test]
+    fn a_target_is_resolved_from_the_document() {
+        assert_eq!(resolve("docs/a.md", "b.md#x").as_deref(), Some("docs/b.md"));
+        assert_eq!(resolve("docs/a.md", "../c/d.md").as_deref(), Some("c/d.md"));
+        assert_eq!(
+            resolve("a.md", "./img/p.png?v=1").as_deref(),
+            Some("img/p.png")
+        );
+        assert_eq!(resolve("a.md", "../out.md"), None);
+    }
+
+    #[test]
+    fn a_link_to_a_page_of_the_site_names_the_page() {
+        let titles = HashMap::from([("docs/b.md".to_string(), "Bee".to_string())]);
+        let context = Context {
+            from: "docs/a.md",
+            titles: &titles,
+        };
+        let out = render_in("[x](b.md) [y](c.md)\n", Some(&context)).body;
+        assert!(out.contains("<ri:page ri:content-title=\"Bee\" /><ac:link-body>x</ac:link-body>"));
+        assert!(out.contains("<a href=\"c.md\">y</a>"));
     }
 }

@@ -1,0 +1,166 @@
+//! End-to-end tests of `dkt confluence export`.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new(name: &str) -> TempDir {
+        let dir = std::env::temp_dir().join(format!("dkt-cf-{}-{name}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+        TempDir(dir)
+    }
+
+    fn file(&self, name: &str, content: &[u8]) {
+        let path = self.0.join(name);
+        std::fs::create_dir_all(path.parent().expect("a parent")).expect("create dirs");
+        std::fs::write(&path, content).expect("write file");
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.0.join(name)
+    }
+
+    fn read(&self, name: &str) -> String {
+        std::fs::read_to_string(self.0.join(name)).unwrap_or_else(|_| panic!("no file {name}"))
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+const CONFIG: &str = r#"
+[site]
+title = "T"
+
+[[section]]
+name = "guide"
+title = "Guide"
+description = "How to use it."
+
+[[page]]
+src = "docs/start.md"
+section = "guide"
+
+[[page]]
+src = "docs/next.md"
+section = "guide"
+
+[[page]]
+src = "docs/alone.md"
+"#;
+
+fn site(dir: &TempDir) {
+    dir.file("dkt.toml", CONFIG.as_bytes());
+    dir.file(
+        "docs/start.md",
+        b"# Start\n\nRead [next](next.md#more) and ![shot](img/shot.png).\n",
+    );
+    dir.file(
+        "docs/next.md",
+        b"# Next\n\n## More\n\nBack to [start](start.md).\n",
+    );
+    dir.file("docs/alone.md", b"# Alone\n\nText.\n");
+    dir.file("docs/img/shot.png", b"png bytes");
+}
+
+fn export(dir: &TempDir, out: &Path) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_dkt"))
+        .args(["confluence", "export"])
+        .arg(dir.path("dkt.toml"))
+        .arg("-o")
+        .arg(out)
+        .output()
+        .expect("run dkt")
+}
+
+fn manifest(out: &Path) -> serde_json::Value {
+    let text = std::fs::read_to_string(out.join("manifest.json")).expect("manifest");
+    serde_json::from_str(&text).expect("json")
+}
+
+#[test]
+fn the_pages_come_with_a_section_and_a_manifest() {
+    let dir = TempDir::new("pages");
+    site(&dir);
+    let out = dir.path("out");
+    let run = export(&dir, &out);
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let manifest = manifest(&out);
+    let pages = manifest["pages"].as_array().expect("pages");
+    let ids: Vec<&str> = pages.iter().map(|p| p["id"].as_str().unwrap()).collect();
+    assert_eq!(
+        ids,
+        [
+            "section:guide",
+            "page:docs/start.md",
+            "page:docs/next.md",
+            "page:docs/alone.md"
+        ]
+    );
+    assert_eq!(pages[1]["parent"], "section:guide");
+    assert!(pages[3]["parent"].is_null());
+    let section =
+        std::fs::read_to_string(out.join(pages[0]["body_file"].as_str().unwrap())).unwrap();
+    assert!(section.contains("<p>How to use it.</p>"));
+    assert!(section.contains("ac:name=\"children\""));
+}
+
+#[test]
+fn a_link_between_documents_names_the_page_and_an_image_is_an_attachment() {
+    let dir = TempDir::new("links");
+    site(&dir);
+    let out = dir.path("out");
+    assert!(export(&dir, &out).status.success());
+    let manifest = manifest(&out);
+    let start = &manifest["pages"][1];
+    let body = std::fs::read_to_string(out.join(start["body_file"].as_str().unwrap())).unwrap();
+    assert!(body.contains(
+        "<ac:link ac:anchor=\"more\"><ri:page ri:content-title=\"Next\" /><ac:link-body>next</ac:link-body></ac:link>"
+    ));
+    assert!(body.contains("<ri:attachment ri:filename=\"shot.png\" />"));
+    let attachment = &start["attachments"][0];
+    assert_eq!(attachment["name"], "shot.png");
+    let copy = std::fs::read(out.join(attachment["file"].as_str().unwrap())).unwrap();
+    assert_eq!(copy, b"png bytes");
+}
+
+#[test]
+fn the_hash_of_a_page_changes_with_its_image() {
+    let dir = TempDir::new("hash");
+    site(&dir);
+    let out = dir.path("out");
+    assert!(export(&dir, &out).status.success());
+    let before = manifest(&out)["pages"][1]["hash"].clone();
+    dir.file("docs/img/shot.png", b"other bytes");
+    assert!(export(&dir, &out).status.success());
+    assert_ne!(manifest(&out)["pages"][1]["hash"], before);
+}
+
+#[test]
+fn two_pages_with_a_title_are_refused() {
+    let dir = TempDir::new("title");
+    site(&dir);
+    dir.file("docs/alone.md", b"# Next\n\nText.\n");
+    let run = export(&dir, &dir.path("out"));
+    assert!(!run.status.success());
+    assert!(String::from_utf8_lossy(&run.stderr).contains("same title 'Next'"));
+}
+
+#[test]
+fn a_directory_that_dkt_did_not_make_is_not_cleared() {
+    let dir = TempDir::new("clear");
+    site(&dir);
+    dir.file("out/keep.txt", b"mine");
+    let run = export(&dir, &dir.path("out"));
+    assert!(!run.status.success());
+    assert_eq!(dir.read("out/keep.txt"), "mine");
+}
