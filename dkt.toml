@@ -61,7 +61,7 @@ pages = ["examples/themes.md", "examples/terminal.md"]
 
 [[section.group]]
 title = "Publishing"
-pages = ["docs/versions.md"]
+pages = ["docs/versions.md", "docs/docker.md"]
 
 [[page]]
 src = "docs/cat.md"
@@ -118,6 +118,10 @@ section = "features"
 
 [[page]]
 src = "docs/versions.md"
+section = "features"
+
+[[page]]
+src = "docs/docker.md"
 section = "features"
 
 [[page]]

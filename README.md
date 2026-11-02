@@ -50,6 +50,8 @@ The documents stay readable on GitHub and in the terminal, because the widgets a
 
 ## Install
 
+An [image](docs/docker.md) holds the binary for CI.
+
 ```
 cargo build --release
 cargo install --path .
