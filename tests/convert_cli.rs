@@ -82,6 +82,29 @@ fn an_asciidoc_file_comes_out_as_markdown() {
 }
 
 #[test]
+fn a_literalinclude_and_the_file_of_a_csv_table_take_the_text_of_their_files() {
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("rst-files");
+    std::fs::create_dir_all(&dir).expect("create dir");
+    std::fs::write(dir.join("code.py"), "def f():\n    return 1\n\nx = 2\n").expect("write code");
+    std::fs::write(dir.join("data.csv"), "a,b\n1,2\n").expect("write csv");
+    std::fs::write(
+        dir.join("main.rst"),
+        "Doc\n===\n\n.. literalinclude:: code.py\n   :lines: 1-2\n\n.. csv-table::\n   :file: data.csv\n   :header-rows: 1\n",
+    )
+    .expect("write main");
+    let out = run(&[dir.join("main.rst").to_str().expect("a path")], "");
+    let text = stdout(&out);
+    assert!(
+        text.contains("```python\ndef f():\n    return 1\n```"),
+        "{text}"
+    );
+    assert!(
+        text.contains("| a | b |\n| --- | --- |\n| 1 | 2 |"),
+        "{text}"
+    );
+}
+
+#[test]
 fn an_included_file_takes_the_place_of_its_directive() {
     let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("rst-include");
     std::fs::create_dir_all(dir.join("part")).expect("create dir");

@@ -113,7 +113,23 @@ fn link(text: &str, anchor: Option<&String>) -> String {
 
 fn role(name: &str, content: &str, refs: &Refs) -> String {
     match name {
-        "ref" | "doc" | "numref" => {
+        "doc" => {
+            let (text, target) = match content
+                .rsplit_once(" <")
+                .and_then(|(t, l)| l.strip_suffix('>').map(|l| (t, l)))
+            {
+                Some((t, l)) => (Some(t.trim().to_string()), l.trim().to_string()),
+                None => (None, content.trim().to_string()),
+            };
+            let shown = text.unwrap_or_else(|| target.clone());
+            let file = if target.rsplit('/').next().is_some_and(|n| n.contains('.')) {
+                target.trim_start_matches('/').to_string()
+            } else {
+                format!("{}.rst", target.trim_start_matches('/'))
+            };
+            format!("[{}]({file})", inline_plain(&shown))
+        }
+        "ref" | "numref" => {
             let (text, label) = match content
                 .rsplit_once(" <")
                 .and_then(|(t, l)| l.strip_suffix('>').map(|l| (t, l)))
@@ -252,7 +268,10 @@ fn inline_at(text: &str, refs: &Refs, depth: usize) -> String {
         let before = i.checked_sub(1).map(|p| chars[p]);
         let after = chars.get(i + 1).copied();
         if c == '\\' && i + 1 < n {
-            escaped(chars[i + 1], None, None, &mut out);
+            // A backslash before a space is no character: it only separates the markup.
+            if chars[i + 1] != ' ' {
+                escaped(chars[i + 1], None, None, &mut out);
+            }
             i += 2;
             continue;
         }

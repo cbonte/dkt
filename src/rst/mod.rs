@@ -289,7 +289,12 @@ mod tests {
         let out = md(
             ".. toctree::\n   :maxdepth: 1\n\n   intro\n   guide/start\n   The tour <tour>\n\n.. toctree::\n   :hidden:\n\n   secret\n",
         );
-        assert!(out.contains("- intro\n- start\n- The tour"), "{out}");
+        assert!(
+            out.contains(
+                "- [intro](intro.rst)\n- [start](guide/start.rst)\n- [The tour](tour.rst)"
+            ),
+            "{out}"
+        );
         assert!(!out.contains("secret"), "{out}");
     }
 
@@ -304,5 +309,38 @@ mod tests {
         let out = md(".. figure:: a.png\n   :alt: Shape\n\n   The caption.\n\n.. image:: b.png\n");
         assert!(out.contains("![Shape](a.png)\n\nThe caption."), "{out}");
         assert!(out.contains("![b](b.png)"), "{out}");
+    }
+
+    #[test]
+    fn only_keeps_what_an_html_page_shows() {
+        let out = md(
+            ".. only:: latex\n\n   Print only.\n\n.. only:: html\n\n   Page.\n\n.. only:: not latex\n\n   Kept.\n\n.. only:: draft\n\n   Unknown tag.\n",
+        );
+        assert!(!out.contains("Print only."), "{out}");
+        assert!(
+            out.contains("Page.") && out.contains("Kept.") && out.contains("Unknown tag."),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn a_doc_role_and_a_toctree_link_to_their_documents() {
+        let out = md(
+            "See :doc:`guide/intro` and :doc:`the guide <guide/intro>`.\n\n.. toctree::\n   :maxdepth: 1\n\n   intro\n   Title <guide/other>\n   api/*\n",
+        );
+        assert!(
+            out.contains("[guide/intro](guide/intro.rst) and [the guide](guide/intro.rst)"),
+            "{out}"
+        );
+        assert!(
+            out.contains("- [intro](intro.rst)\n- [Title](guide/other.rst)\n- `api/*`"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn a_backslash_before_a_space_joins_the_markup_to_the_word() {
+        let out = md("x\\ :sup:`2` and H\\ :sub:`2`\\ O.\n");
+        assert!(out.contains("x<sup>2</sup> and H<sub>2</sub>O."), "{out}");
     }
 }

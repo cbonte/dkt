@@ -304,6 +304,52 @@ fn characters(args: &str) -> String {
 }
 
 /// An option of a command followed by its description, `-a, --all   text`.
+/// Whether the content of an `only` directive is for an HTML page, by the tags of its expression.
+/// A tag that is not known to be for another builder keeps it.
+fn only_html(expression: &str) -> bool {
+    const OTHERS: [&str; 8] = [
+        "latex", "latexpdf", "pdf", "epub", "man", "texinfo", "text", "xml",
+    ];
+    let words: Vec<String> = expression
+        .split_whitespace()
+        .map(str::to_lowercase)
+        .collect();
+    match words.as_slice() {
+        [not, tag] if not == "not" => tag != "html",
+        _ => {
+            let tags: Vec<&String> = words
+                .iter()
+                .filter(|w| !matches!(w.as_str(), "or" | "and" | "not"))
+                .collect();
+            tags.is_empty() || !tags.iter().all(|t| OTHERS.contains(&t.as_str()))
+        }
+    }
+}
+
+/// An entry of a `toctree`: a link to its document, or to its address, and the pattern of a glob
+/// as code.
+fn toctree_entry(text: &str) -> Block {
+    let (title, target) = match text.rsplit_once(" <").and_then(|(t, r)| {
+        r.strip_suffix('>')
+            .map(|r| (Some(t.trim().to_string()), r.trim()))
+    }) {
+        Some((title, target)) => (title, target),
+        None => (None, text.trim()),
+    };
+    let shown = title.unwrap_or_else(|| target.rsplit('/').next().unwrap_or(target).to_string());
+    if target.contains(['*', '?']) {
+        return Block::Para(format!("``{target}``"));
+    }
+    let link = if target.contains("://") {
+        target.to_string()
+    } else if target.rsplit('/').next().is_some_and(|n| n.contains('.')) {
+        target.trim_start_matches('/').to_string()
+    } else {
+        format!("{}.rst", target.trim_start_matches('/'))
+    };
+    Block::Html(vec![format!("[{}]({link})", shown.replace(['[', ']'], ""))])
+}
+
 fn option_line(text: &str) -> Option<(String, String)> {
     let at = text.find("  ")?;
     let (options, description) = (&text[..at], text[at..].trim());
@@ -771,13 +817,7 @@ fn directive_block(name: &str, args: &str, body: &[Line], raw: &[Line], st: &mut
             let entries: Vec<Vec<Block>> = after_options
                 .iter()
                 .filter(|l| !l.blank() && !l.text.starts_with(':'))
-                .map(|l| {
-                    let name = match l.text.rsplit_once(" <") {
-                        Some((title, _)) => title.trim().to_string(),
-                        None => l.text.rsplit('/').next().unwrap_or(&l.text).to_string(),
-                    };
-                    vec![Block::Para(name)]
-                })
+                .map(|l| vec![toctree_entry(&l.text)])
                 .collect();
             if hidden || entries.is_empty() {
                 Block::Raw(Vec::new())
@@ -893,6 +933,7 @@ fn directive_block(name: &str, args: &str, body: &[Line], raw: &[Line], st: &mut
         "epigraph" | "pull-quote" | "highlights" | "blockquote" => {
             Block::Quote(blocks(after_options, st))
         }
+        "only" if !only_html(args) => Block::Raw(Vec::new()),
         "only" | "container" | "class" | "compound" | "hlist" | "glossary" | "tab" | "tabs"
         | "tab-set" | "tab-item" | "grid" | "grid-item-card" | "dropdown" | "ifconfig" => {
             Block::Group(blocks(after_options, st))

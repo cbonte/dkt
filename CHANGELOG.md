@@ -7,6 +7,8 @@
 - cat: draw a Graphviz DOT graph with box characters.
 - site: show the groups of a section in the menu and on the page of the section.
 - widgets: frame the panel of a tab, with frame on tabs.
+- rst: read the file of a literalinclude and of a csv-table.
+- rst: link a doc role and the entries of a toctree to their documents.
 
 ## Changed
 
@@ -16,6 +18,7 @@
 
 - rst: keep the caption and the legend of a figure.
 - html: return a back edge of a diagram by the side across the flow.
+- rst: leave out the content of an only directive for another builder.
 
 # 0.3.0 - 2026-11-01
 
