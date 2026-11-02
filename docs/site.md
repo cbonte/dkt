@@ -78,6 +78,8 @@ title = "Guides"
 pages = ["docs/guides/*.md"]
 ```
 
+The docs theme shows the groups in its menu and on the page of the section.
+
 A group names its documents by `src`, or by a pattern with a `*` for the files of 1 directory, which
 the group orders by weight and title. The label of a page in the menu is its `nav-title`, or its
 title. A name that matches no page of the section stops the build.
