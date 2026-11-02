@@ -18,7 +18,7 @@
 
 | Area         | Work                                                                                                            | Priority | State   |
 | ------------ | --------------------------------------------------------------------------------------------------------------- | -------- | ------- |
-| `html`       | Draw a Graphviz DOT graph as a diagram, with the layered layout of the Mermaid drawer.                          | 1        | Planned |
+| `html`       | Draw a Graphviz DOT graph as a diagram, with the layered layout of the Mermaid drawer.                          | 1        | Done    |
 | formats      | Read an OpenAPI description as a reference page.                                                                | 1        | Planned |
 | formats      | Read an AsciiDoc document.                                                                                      | 1        | Planned |
 | `convert`    | Write a manual page, in roff, from a document.                                                                  | 2        | Planned |

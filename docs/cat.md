@@ -54,6 +54,9 @@ table borders. A diagram that is not drawn is shown as a plain code block: anoth
 syntax outside the supported set, or a drawing wider than the line. A left-to-right flowchart too
 wide for the line is stacked top-down first.
 
+A `dot`, `graphviz` or `gv` code block holding a Graphviz graph is drawn the same way, as a
+flowchart. [dkt html](html.md#diagrams) lists what it reads.
+
 With colours, the outline of a node takes the colour of its role, from its shape: a step, an end, a
 decision or a store. The main path and the edge labels take colours of their own. Edges of one line
 style that reach the same node join into one last line, with one head. In a sequence diagram, the

@@ -430,10 +430,13 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
                 ))));
                 i = end + 1;
             }
-            // A Mermaid diagram is drawn as an SVG figure, as GitHub draws it. One that is not
-            // drawn stays a code block.
+            // A Mermaid diagram is drawn as an SVG figure, as GitHub draws it, and so is a
+            // Graphviz DOT graph. One that is not drawn stays a code block.
             Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info)))
-                if info.split_whitespace().next() == Some("mermaid") =>
+                if matches!(
+                    info.split_whitespace().next(),
+                    Some("mermaid" | "dot" | "graphviz" | "gv")
+                ) =>
             {
                 let end = find_end(&events, i + 1, |e| {
                     matches!(e, Event::End(TagEnd::CodeBlock))
@@ -445,7 +448,12 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
                         _ => None,
                     })
                     .collect();
-                match crate::mermaid::svg(&text) {
+                let drawn = if info.split_whitespace().next() == Some("mermaid") {
+                    crate::mermaid::svg(&text)
+                } else {
+                    crate::mermaid::svg_dot(&text)
+                };
+                match drawn {
                     Some(svg) => {
                         body.push(Event::Html(CowStr::from(format!(
                             "<figure class=\"diagram\">{svg}</figure>\n"

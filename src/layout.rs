@@ -256,6 +256,10 @@ impl<'a, W: Write> Renderer<'a, W> {
                 let width = self.available_width().saturating_sub(self.opts.code_indent);
                 mermaid::render(code, width, self.opts)
             }
+            Some("dot" | "graphviz" | "gv") if self.opts.diagrams => {
+                let width = self.available_width().saturating_sub(self.opts.code_indent);
+                mermaid::render_dot(code, width, self.opts)
+            }
             _ => None,
         };
         let lines = match diagram {

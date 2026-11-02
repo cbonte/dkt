@@ -482,6 +482,9 @@ struct Layout<'a> {
     /// Links that leave or reach a node by a side across the flow, both ways: they take no
     /// port on the sides along the flow and ask no position.
     lateral: std::cell::RefCell<std::collections::BTreeSet<(usize, usize)>>,
+    /// Distances that lanes keep from the node they end at, as a node, a lane item and the least
+    /// distance across from the first to the second.
+    reach: std::cell::RefCell<Vec<(usize, usize, f64)>>,
     /// Side branches that stand beside their parent in its rank: parent, branch, the room
     /// between them, and whether the branch stands after the parent in the rank.
     flat: Vec<(usize, usize, f64, bool)>,
@@ -640,6 +643,7 @@ fn full(input: &Input, draw: bool) -> Option<(Plan, Option<Output>)> {
         chains,
         spans,
         lateral: Default::default(),
+        reach: Default::default(),
         flat: Vec::new(),
         spine: Vec::new(),
     };
@@ -1001,55 +1005,71 @@ fn full(input: &Input, draw: bool) -> Option<(Plan, Option<Output>)> {
     // More placements, each knowing which links the one before sent by a side across the flow,
     // until those links stay the same.
     let mut x = x;
-    for _ in 0..LATERAL_PASSES {
-        let first = exits(&x, true);
-        let mut links = std::collections::BTreeSet::new();
+    let mut pushed;
+    let mut round = 0;
+    loop {
+        for _ in 0..LATERAL_PASSES {
+            let first = exits(&x, true);
+            let mut links = std::collections::BTreeSet::new();
+            for (e, list) in edge_items.iter().enumerate() {
+                if first.0[e].is_some() {
+                    links.insert((list[0], list[1]));
+                    links.insert((list[1], list[0]));
+                }
+                if first.1[e].is_some() {
+                    let (a, b) = (list[list.len() - 1], list[list.len() - 2]);
+                    links.insert((a, b));
+                    links.insert((b, a));
+                }
+            }
+            if *lay.lateral.borrow() == links {
+                break;
+            }
+            *lay.lateral.borrow_mut() = links;
+            x = lay.across(align, top_down);
+        }
+        // The lanes of edges that run inside the reach of a side of a node they end at, moved
+        // out past that side where their ranks leave room, so that the edge may turn once into
+        // the side instead of stepping: the routes compare both. A lane that its ranks do not
+        // let move asks the layout for that distance.
+        pushed = x.clone();
+        let mut blocked: Vec<(usize, usize, f64)> = Vec::new();
         for (e, list) in edge_items.iter().enumerate() {
-            if first.0[e].is_some() {
-                links.insert((list[0], list[1]));
-                links.insert((list[1], list[0]));
-            }
-            if first.1[e].is_some() {
-                let (a, b) = (list[list.len() - 1], list[list.len() - 2]);
-                links.insert((a, b));
-                links.insert((b, a));
-            }
-        }
-        if *lay.lateral.borrow() == links {
-            break;
-        }
-        *lay.lateral.borrow_mut() = links;
-        x = lay.across(align, top_down);
-    }
-    // The lanes of edges that run inside the reach of a side of a node they end at, moved
-    // out past that side where their ranks leave room, so that the edge may turn once into
-    // the side instead of stepping: the routes compare both.
-    let mut pushed = x.clone();
-    for (e, list) in edge_items.iter().enumerate() {
-        let inner = &list[1..list.len() - 1];
-        if flat[e].is_some()
-            || inner.is_empty()
-            || inner.iter().any(|&i| (x[i] - x[inner[0]]).abs() > 0.05)
-        {
-            continue;
-        }
-        let (u, v) = oriented[e];
-        for (w, head) in [(v, heads[e].1), (u, heads[e].0)] {
-            let node = &input.nodes[w];
-            let c = x[node_item[w]];
-            let l = pushed[inner[0]];
-            let dx = l - c;
-            let need = node.lo + CORNER + head;
-            if dx.abs() < 0.05 || dx.abs() >= node.lo + MIN_CORNER + head {
+            let inner = &list[1..list.len() - 1];
+            if flat[e].is_some()
+                || inner.is_empty()
+                || inner.iter().any(|&i| (x[i] - x[inner[0]]).abs() > 0.05)
+            {
                 continue;
             }
-            let to = c + dx.signum() * need;
-            if lay.room(&pushed, inner, to) {
-                for &i in inner {
-                    pushed[i] = to;
+            let (u, v) = oriented[e];
+            for (w, head) in [(v, heads[e].1), (u, heads[e].0)] {
+                let node = &input.nodes[w];
+                let c = x[node_item[w]];
+                let l = pushed[inner[0]];
+                let dx = l - c;
+                let least = node.lo + MIN_CORNER + head;
+                if dx.abs() < 0.05 || dx.abs() >= least {
+                    continue;
+                }
+                let to = c + dx.signum() * (node.lo + CORNER + head);
+                if lay.room(&pushed, inner, to) {
+                    for &i in inner {
+                        pushed[i] = to;
+                    }
+                } else if dx.abs() >= node.lo && dx > 0.0 {
+                    blocked.push((node_item[w], inner[0], least + 0.01));
+                } else if dx.abs() >= node.lo {
+                    blocked.push((inner[0], node_item[w], least + 0.01));
                 }
             }
         }
+        round += 1;
+        if blocked.is_empty() || round > 1 {
+            break;
+        }
+        *lay.reach.borrow_mut() = blocked;
+        x = lay.across(align, top_down);
     }
     // Lanes of the same look that reach one node side by side join: the lane of the edge that
     // runs over fewer ranks moves onto the other one, when nothing lies between them in its
@@ -1915,6 +1935,40 @@ mod tests {
                 },
             ],
             groups: Vec::new(),
+            title_side: TitleSide::AlongLow,
+            spacing: spacing(),
+        };
+        let out = layout(&input).unwrap();
+        let end = match out.edges[1].last().unwrap() {
+            Seg::Move(p) | Seg::Line(p) | Seg::Curve(_, _, p) => *p,
+        };
+        let c = out.nodes[0];
+        assert!(
+            (end.1 - c.1).abs() < 20.0 && (end.0 - c.0).abs() >= 20.0 - 1e-6,
+            "{end:?} from {c:?}"
+        );
+    }
+
+    #[test]
+    fn a_back_edge_inside_a_group_arrives_by_a_side_across_the_flow() {
+        let input = Input {
+            under_parents: true,
+            nodes: vec![node(), node()],
+            edges: vec![
+                edge(0, 1),
+                EdgeIn {
+                    from: 1,
+                    to: 0,
+                    label: Some((30.0, 14.0)),
+                    heads: (0.0, 9.0),
+                    look: 0,
+                },
+            ],
+            groups: vec![GroupIn {
+                parent: None,
+                nodes: vec![0, 1],
+                title: (40.0, 14.0),
+            }],
             title_side: TitleSide::AlongLow,
             spacing: spacing(),
         };

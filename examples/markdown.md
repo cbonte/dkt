@@ -121,6 +121,37 @@ pie title Where the time goes
     "Publishing" : 15
 ```
 
+## Graphviz
+
+A `dot` block holds a Graphviz graph. It is drawn like a Mermaid flowchart, with its clusters, its
+labels and its line styles.
+
+~~~
+```dot
+digraph deploy {
+    rankdir=LR;
+    subgraph cluster_ci {
+        label="CI";
+        build -> test -> package;
+    }
+    package -> web [label="deploy"];
+    test -> build [label="fail", style=dotted];
+}
+```
+~~~
+
+```dot
+digraph deploy {
+    rankdir=LR;
+    subgraph cluster_ci {
+        label="CI";
+        build -> test -> package;
+    }
+    package -> web [label="deploy"];
+    test -> build [label="fail", style=dotted];
+}
+```
+
 ## Links
 
 A relative link to another document becomes a link to its page, with its anchor, so the documents

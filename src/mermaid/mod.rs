@@ -2,6 +2,7 @@
 
 mod canvas;
 mod class;
+mod dot;
 mod er;
 mod flow;
 mod graph;
@@ -55,12 +56,17 @@ fn draw(code: &str, width: usize, opts: &RenderOptions) -> Option<Drawn> {
     if first.split_whitespace().next() == Some("pie") {
         return pie::render(code, width, opts).map(Drawn::Chart);
     }
-    let mut flow = match first.split_whitespace().next() {
+    let flow = match first.split_whitespace().next() {
         Some("stateDiagram" | "stateDiagram-v2") => state::parse(code)?,
         Some("classDiagram" | "classDiagram-v2") => class::parse(code)?,
         Some("erDiagram") => er::parse(code)?,
         _ => parse::parse(code)?,
     };
+    draw_flow(flow, width, opts)
+}
+
+/// Draws `flow` on a grid within `width` columns.
+fn draw_flow(mut flow: graph::Flow, width: usize, opts: &RenderOptions) -> Option<Drawn> {
     let drawn = flow::draw(&flow, width, opts);
     if drawn.is_none() && flow.direction.horizontal() {
         // A left-to-right layout too wide for the terminal is stacked top-down instead.
@@ -121,6 +127,31 @@ pub struct Counts {
     pub jogs: usize,
     /// Edges that share their last run and head with another edge.
     pub merged: usize,
+}
+
+/// Draws the Graphviz DOT graph `code` within `width` columns. `None` when the graph is not
+/// drawn or does not fit.
+pub fn render_dot(code: &str, width: usize, opts: &RenderOptions) -> Option<Vec<Line>> {
+    match draw_flow(dot::parse(code)?, width, opts)? {
+        Drawn::Grid(drawing) => Some(drawing.lines),
+        Drawn::Chart(lines) => Some(lines),
+    }
+}
+
+/// Draws the Graphviz DOT graph `code` as an SVG element for a page, as a Mermaid flowchart is
+/// drawn. `None` when the graph is not drawn.
+pub fn svg_dot(code: &str) -> Option<String> {
+    let flow = dot::parse(code)?;
+    vector::flow_svg(&flow, code).or_else(|| {
+        let opts = RenderOptions {
+            glyphs: Glyphs::unicode(),
+            ..RenderOptions::plain(PAGE_WIDTH)
+        };
+        match draw_flow(flow, PAGE_WIDTH, &opts)? {
+            Drawn::Grid(drawing) => Some(drawing.canvas.to_svg(code)),
+            Drawn::Chart(_) => None,
+        }
+    })
 }
 
 /// Counts the crossings and the bends of the edges of `code` in both drawings, the grid drawn
@@ -447,6 +478,45 @@ mod tests {
             let _ = render(src, 400, &opts);
             let _ = render(src, 20, &opts);
             let _ = measure(src);
+        }
+    }
+
+    #[test]
+    fn a_dot_graph_is_an_svg_with_its_clusters_and_labels() {
+        let svg = svg_dot(
+            "digraph { rankdir=LR; subgraph cluster_a { label=\"Front\"; a -> b [label=\"go\"] } b -> c }",
+        )
+        .unwrap();
+        assert!(svg.starts_with("<svg "), "{svg}");
+        for word in ["Front", "go", ">a<", ">c<"] {
+            assert!(svg.contains(word), "{word} in {svg}");
+        }
+        assert!(svg_dot("digraph { a [shape=record] }").is_none());
+        assert!(svg_dot("graph LR\n  A --> B\n").is_none());
+    }
+
+    #[test]
+    fn degenerate_dot_graphs_are_drawn_or_refused_without_a_panic() {
+        let sources = [
+            "digraph {}",
+            "digraph { a }",
+            "digraph { a -> a; a -> a }",
+            "digraph { a -> b; b -> a; b -> b }",
+            "digraph { subgraph cluster_x { } a }",
+            "digraph { subgraph cluster_x { a -> b } b -> a }",
+            "digraph { subgraph cluster_x { subgraph cluster_y { a } } a -> a }",
+            "graph { a -- b -- c -- a }",
+            "digraph { a -> b [style=invis] }",
+            "digraph { { rank=same; a b } a -> b }",
+        ];
+        let opts = RenderOptions {
+            glyphs: Glyphs::unicode(),
+            ..RenderOptions::plain(400)
+        };
+        for src in sources {
+            let _ = svg_dot(src);
+            let _ = render_dot(src, 400, &opts);
+            let _ = render_dot(src, 20, &opts);
         }
     }
 }

@@ -1,5 +1,10 @@
 # Unreleased
 
+## Added
+
+- html: draw a Graphviz DOT graph as a diagram, from a dot block.
+- cat: draw a Graphviz DOT graph with box characters.
+
 ## Fixed
 
 - html: return a back edge of a diagram by the side across the flow.

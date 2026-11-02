@@ -27,6 +27,11 @@ pub fn svg(code: &str) -> Option<String> {
     chart::svg(&flow, kind, code)
 }
 
+/// Draws `flow`, read from `source`, as an SVG element. `None` when the layout fails.
+pub fn flow_svg(flow: &super::graph::Flow, source: &str) -> Option<String> {
+    chart::svg(flow, Kind::Flowchart, source)
+}
+
 /// The crossings, the bends and the length of the edges of the vector drawing of `code`. `None` for a diagram
 /// that is not a graph or is not drawn.
 pub fn measure(code: &str) -> Option<chart::Counted> {

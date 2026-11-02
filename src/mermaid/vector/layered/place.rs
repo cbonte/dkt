@@ -82,6 +82,7 @@ impl Layout<'_> {
                 }
             }
         }
+        extra.extend(self.reach.borrow().iter().copied());
         let mut chains: Vec<Vec<usize>> = Vec::new();
         for g in 0..self.input.groups.len() {
             for right in [false, true] {
@@ -579,6 +580,14 @@ impl Layout<'_> {
                     if p + 1 < rank.len() {
                         let n = rank[p + 1];
                         hi = hi.min(x[n] - self.separation(i, n));
+                    }
+                    for &(a, b, s) in self.reach.borrow().iter() {
+                        if b == i {
+                            lo = lo.max(x[a] + s);
+                        }
+                        if a == i {
+                            hi = hi.min(x[b] - s);
+                        }
                     }
                 }
                 let at = x[list[0]];
