@@ -5,6 +5,7 @@
 //! preformatted text, so the conversion never loses a line.
 
 pub mod blocks;
+pub mod colour;
 pub mod defs;
 pub mod grid;
 pub mod render;

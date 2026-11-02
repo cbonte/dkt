@@ -203,7 +203,7 @@ reqtarpit <search> [{if | unless} <cond>] (deprecated)
 
 ### [`bind`](#bind)
 
-```text
+```haproxy-syntax
 bind <address>
 ```
 
@@ -223,7 +223,7 @@ Listens on an address.
 
 **Example:**
 
-```text
+```haproxy
 listen www
     bind :80
 ```
@@ -236,7 +236,7 @@ listen www
 
 ### [`reqtarpit`](#reqtarpit)
 
-```text
+```haproxy-syntax
 reqtarpit <search> [{if | unless} <cond>] (deprecated)
 ```
 
@@ -264,7 +264,7 @@ Tarpits a request.
 
 ###### [`bind`](#bind)
 
-```text
+```haproxy-syntax
 bind <address>
 ```
 
@@ -284,7 +284,7 @@ Listens on an address.
 
 **Example:**
 
-```text
+```haproxy
 listen www
     bind :80
 ```
@@ -297,7 +297,7 @@ listen www
 
 ###### [`reqtarpit`](#reqtarpit)
 
-```text
+```haproxy-syntax
 reqtarpit <search> [{if | unless} <cond>] (deprecated)
 ```
 
@@ -336,7 +336,7 @@ accept
 
 ### [`accept`](#accept)
 
-```text
+```haproxy-syntax
 accept
 ```
 
@@ -359,7 +359,7 @@ Text.
 
 ##### [`accept`](#accept)
 
-```text
+```haproxy-syntax
 accept
 ```
 
@@ -389,6 +389,19 @@ They are empty `a` elements before the heading.
 Each start of a name has them too, so `option` leads to the first `option` keyword.  
 The prefix `no` has none.  
 A name of more than 4 words has none.
+
+## Colours
+
+The syntax lines of a keyword and its examples are code blocks of their own languages.
+
+| Language         | Colours                                    |
+| ---------------- | ------------------------------------------ |
+| `haproxy-syntax` | `[optional]`, `{choice}` and `<argument>`  |
+| `haproxy`        | the comments, from `#` to the end of a line |
+
+A bracket inside another one takes its own colour.  
+`dkt cat` and the site colour them the same way.  
+GitHub shows the blocks without colours.
 
 ## A keyword of several chapters
 
@@ -450,7 +463,7 @@ A delay is set with <span data-choice>[`timeout`](#timeout-proxies) ([Proxies](#
 
 ### [`timeout` (Proxies)](#timeout-proxies)
 
-```text
+```haproxy-syntax
 timeout <name>
 ```
 
@@ -470,7 +483,7 @@ Sets a delay.
 
 ### [`timeout` (Peers)](#timeout-peers)
 
-```text
+```haproxy-syntax
 timeout <name>
 ```
 
@@ -503,7 +516,7 @@ A delay is set with <span data-choice>[`timeout`](#timeout-proxies) ([Proxies](#
 
 ###### [`timeout` (Proxies)](#timeout-proxies)
 
-```text
+```haproxy-syntax
 timeout <name>
 ```
 
@@ -523,7 +536,7 @@ Sets a delay.
 
 ###### [`timeout` (Peers)](#timeout-peers)
 
-```text
+```haproxy-syntax
 timeout <name>
 ```
 
@@ -842,7 +855,7 @@ See <https://www.haproxy.org> for more.
 
 ### [`bind`](#bind)
 
-```text
+```haproxy-syntax
 bind <address>
 ```
 
@@ -866,7 +879,7 @@ See <https://www.haproxy.org> for more.
 
 ###### [`bind`](#bind)
 
-```text
+```haproxy-syntax
 bind <address>
 ```
 

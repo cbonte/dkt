@@ -771,7 +771,7 @@ pub fn render(banner: &Banner, blocks: &[Block]) -> String {
                 };
                 out.push_str(&anchor_block(&keyword_anchors(name, &chapter, &titles)));
                 out.push_str(&format!("{} {shown}\n\n", "#".repeat((level + 1).min(6))));
-                fence(syntax, &mut out);
+                fence_as(super::colour::SYNTAX, syntax, &mut out);
                 if *deprecated {
                     out.push_str("> [!WARNING]\n> (deprecated)\n\n");
                 }
@@ -849,7 +849,7 @@ fn content(block: &Block, links: &Links, out: &mut String) {
                 if super::blocks::is_figure(code) {
                     fence_as("diagram", code, out);
                 } else {
-                    fence(code, out);
+                    fence_as(super::colour::EXAMPLE, code, out);
                 }
             }
         }

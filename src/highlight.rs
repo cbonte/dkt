@@ -39,6 +39,23 @@ pub fn plain_lines(code: &str, style: Style) -> Vec<Line> {
 }
 
 impl Highlighter {
+    /// The style of a run of a block of the documentation of HAProxy.
+    fn of_kind(&self, kind: crate::haproxy::colour::Kind) -> Style {
+        use crate::haproxy::colour::Kind;
+        let mut style = self.plain;
+        match kind {
+            Kind::Plain => {}
+            Kind::Optional => style.fg = Some(Color::Rgb(96, 150, 255)),
+            Kind::Choice => style.fg = Some(Color::Rgb(240, 110, 110)),
+            Kind::Argument => style.fg = Some(Color::Rgb(90, 200, 120)),
+            Kind::Comment => {
+                style.fg = Some(Color::Rgb(140, 148, 160));
+                style.italic = true;
+            }
+        }
+        style
+    }
+
     pub fn new(theme_name: &str, plain: Style) -> Result<Highlighter> {
         let mut themes = ThemeSet::load_defaults();
         let theme = themes
@@ -53,6 +70,20 @@ impl Highlighter {
     }
 
     pub fn highlight(&self, lang: Option<&str>, code: &str) -> Vec<Line> {
+        if let Some(lang) = lang
+            && crate::haproxy::colour::runs(lang, "").is_some()
+        {
+            return code
+                .lines()
+                .map(|line| {
+                    crate::haproxy::colour::runs(lang, line)
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(|(kind, text)| Segment::new(text, self.of_kind(kind)))
+                        .collect()
+                })
+                .collect();
+        }
         let syntax = lang
             .and_then(|l| self.syntaxes.find_syntax_by_token(l))
             .unwrap_or_else(|| self.syntaxes.find_syntax_plain_text());

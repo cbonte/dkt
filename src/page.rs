@@ -416,6 +416,27 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
                 body.push(Event::Html(CowStr::from(crate::diagram::to_svg(&text))));
                 i = end + 1;
             }
+            // A block of the documentation of HAProxy has its brackets and its comments coloured.
+            Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info)))
+                if info
+                    .split_whitespace()
+                    .next()
+                    .is_some_and(|lang| crate::haproxy::colour::runs(lang, "").is_some()) =>
+            {
+                let end = find_end(&events, i + 1, |e| {
+                    matches!(e, Event::End(TagEnd::CodeBlock))
+                });
+                let text: String = events[i + 1..end]
+                    .iter()
+                    .filter_map(|e| match e {
+                        Event::Text(t) => Some(t.as_ref()),
+                        _ => None,
+                    })
+                    .collect();
+                let lang = info.split_whitespace().next().unwrap_or_default();
+                body.push(Event::Html(CowStr::from(coloured_block(lang, &text))));
+                i = end + 1;
+            }
             // A thematic break cuts the slides of a carousel.
             Event::Rule if carousel.is_some() => {
                 if let Some((slide, _)) = carousel.as_mut() {
@@ -608,9 +629,53 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
     page
 }
 
+/// A code block of the documentation of HAProxy, each run of a line in a `span` of its class.
+fn coloured_block(lang: &str, text: &str) -> String {
+    let mut out = format!(
+        "<pre><code class=\"language-{}\">",
+        crate::escape::html(lang)
+    );
+    for line in text.lines() {
+        for (kind, run) in crate::haproxy::colour::runs(lang, line).unwrap_or_default() {
+            match kind.class() {
+                "" => out.push_str(&crate::escape::html(run)),
+                class => out.push_str(&format!(
+                    "<span class=\"{class}\">{}</span>",
+                    crate::escape::html(run)
+                )),
+            }
+        }
+        out.push('\n');
+    }
+    out.push_str("</code></pre>\n");
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_block_of_haproxy_syntax_has_its_brackets_coloured() {
+        let page = render(
+            "```haproxy-syntax\nbind [<a>] x\n```\n\n```haproxy\nb # c\n```\n",
+            None,
+        );
+        assert!(
+            page.content
+                .contains("<span class=\"hl-optional\">[</span>"),
+            "{}",
+            page.content
+        );
+        assert!(
+            page.content
+                .contains("<span class=\"hl-argument\">&lt;a&gt;</span>")
+        );
+        assert!(
+            page.content
+                .contains("b <span class=\"hl-comment\"># c</span>")
+        );
+    }
 
     #[test]
     fn the_headings_of_the_tabs_are_marked_and_the_others_are_not() {
