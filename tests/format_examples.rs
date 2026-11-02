@@ -97,6 +97,27 @@ fn check(page: &str, convert: fn(&str) -> String) {
     }
 }
 
+/// The examples of a Markdown page, each with its source and its result, which must be the same
+/// text.
+#[test]
+fn the_examples_of_markdown_are_their_own_result() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/markdown.md");
+    let text = std::fs::read_to_string(&path).expect("read the page");
+    let mut count = 0;
+    for chunk in text.split("<!-- site: widget tabs id=").skip(1) {
+        let body = chunk
+            .split_once("<!-- site: end -->")
+            .expect("the end of the tabs")
+            .0;
+        let (_, after) = body.split_once("\n````markdown\n").expect("a source");
+        let (source, rest) = after.split_once("\n````\n").expect("the end of the source");
+        let result = rest.split_once("\n### Result\n").expect("a Result tab").1;
+        assert_eq!(result.trim(), source.trim(), "a Markdown example");
+        count += 1;
+    }
+    assert!(count > 0, "the page holds examples");
+}
+
 #[test]
 fn the_example_of_rst_is_what_the_conversion_gives() {
     check("docs/rst.md", |s| dkt::rst::convert(s).markdown);

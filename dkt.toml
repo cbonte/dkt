@@ -97,7 +97,7 @@ url = "/formats/several/"
 section = "formats"
 
 [[page]]
-src = "examples/markdown.md"
+src = "docs/markdown.md"
 section = "formats"
 
 [[page]]

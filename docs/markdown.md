@@ -1,0 +1,329 @@
+# The markdown format
+
+Markdown is read as it is.
+The extensions `.md` and `.markdown` give the format.
+Markdown is the default for the standard input.
+A page of a site that is Markdown needs no `format`.
+
+```
+[[page]]
+src = "guide/index.md"
+title = "Guide"
+section = "guide"
+```
+
+The page keeps what GitHub shows.
+The site adds what GitHub has no mark for, in HTML comments that GitHub does not show.
+
+Each example below has 2 tabs.
+`Source` is the text.
+`Result` is the page.
+
+## Text
+
+Emphasis, strong text, strikethrough, code, lists, quotes and rules are the ones of CommonMark.
+
+<!-- site: widget tabs id=markdown-text-example frame=Result -->
+
+### Source
+
+````markdown
+Some *emphasis*, some **strong text**, ~~a deletion~~ and `code`.
+
+1. first
+2. second
+
+> A quote.
+
+---
+````
+
+### Result
+
+Some *emphasis*, some **strong text**, ~~a deletion~~ and `code`.
+
+1. first
+2. second
+
+> A quote.
+
+---
+
+<!-- site: end -->
+
+## Alerts
+
+An alert is a block quote that starts with a kind.
+The kinds are `NOTE`, `TIP`, `IMPORTANT`, `WARNING` and `CAUTION`.
+GitHub draws it the same way.
+
+<!-- site: widget tabs id=markdown-alerts-example frame=Result -->
+
+### Source
+
+````markdown
+> [!NOTE]
+> A note, with the colour of its kind.
+
+> [!WARNING]
+> A warning.
+````
+
+### Result
+
+> [!NOTE]
+> A note, with the colour of its kind.
+
+> [!WARNING]
+> A warning.
+
+<!-- site: end -->
+
+## Tables and task lists
+
+A table wider than the page scrolls inside its own box.
+
+<!-- site: widget tabs id=markdown-tables-example frame=Result -->
+
+### Source
+
+````markdown
+| Theme | Look                |
+| ----- | ------------------- |
+| docs  | a menu on each side |
+| paper | one column of text  |
+
+- [x] Write the page
+- [ ] Publish it
+````
+
+### Result
+
+| Theme | Look                |
+| ----- | ------------------- |
+| docs  | a menu on each side |
+| paper | one column of text  |
+
+- [x] Write the page
+- [ ] Publish it
+
+<!-- site: end -->
+
+## Footnotes
+
+The note goes to the end of the page.
+
+<!-- site: widget tabs id=markdown-footnotes-example frame=Result -->
+
+### Source
+
+````markdown
+A claim with a note.[^1]
+
+[^1]: The note goes to the end of the page.
+````
+
+### Result
+
+A claim with a note.[^1]
+
+[^1]: The note goes to the end of the page.
+
+<!-- site: end -->
+
+## Code
+
+A code block keeps its language and has a button that copies it.
+
+<!-- site: widget tabs id=markdown-code-example frame=Result -->
+
+### Source
+
+````markdown
+```rust
+fn main() {
+    println!("hello")
+}
+```
+````
+
+### Result
+
+```rust
+fn main() {
+    println!("hello")
+}
+```
+
+<!-- site: end -->
+
+## Formulas
+
+A formula between `$` is drawn in the line.
+A `math` block, or `$$` on 2 lines, is drawn on its own line.
+The page holds MathML, which a browser draws with no script.
+
+<!-- site: widget tabs id=markdown-formulas-example frame=Result -->
+
+### Source
+
+````markdown
+The sum $a^2 + b^2$ in a line.
+
+```math
+\int_0^1 x^2 \, dx = \frac{1}{3}
+```
+````
+
+### Result
+
+The sum $a^2 + b^2$ in a line.
+
+```math
+\int_0^1 x^2 \, dx = \frac{1}{3}
+```
+
+<!-- site: end -->
+
+## Diagrams
+
+A block of the language `diagram` is drawn as an SVG figure, in the colour of the text.
+It stays plain text on GitHub and in the terminal.
+
+<!-- site: widget tabs id=markdown-diagram-example frame=Result -->
+
+### Source
+
+````markdown
+```diagram
+cmd arg
+|---|
+  a _/
+```
+````
+
+### Result
+
+```diagram
+cmd arg
+|---|
+  a _/
+```
+
+<!-- site: end -->
+
+## Mermaid
+
+A `mermaid` block is drawn as an SVG figure, as GitHub draws it, with no script on the page.
+The page draws flowcharts, sequence diagrams, state diagrams, class diagrams, entity-relationship
+diagrams and pie charts.
+A block of another kind stays a code block.
+
+<!-- site: widget tabs id=markdown-mermaid-example frame=Result -->
+
+### Source
+
+````markdown
+```mermaid
+flowchart LR
+    A[Write] --- B{Pass?}
+    B ---|yes| C([Publish])
+    B -.-|no| A
+```
+
+```mermaid
+pie title Where the time goes
+    "Writing" : 55
+    "Checking" : 30
+    "Publishing" : 15
+```
+````
+
+### Result
+
+```mermaid
+flowchart LR
+    A[Write] --- B{Pass?}
+    B ---|yes| C([Publish])
+    B -.-|no| A
+```
+
+```mermaid
+pie title Where the time goes
+    "Writing" : 55
+    "Checking" : 30
+    "Publishing" : 15
+```
+
+<!-- site: end -->
+
+## Graphviz
+
+A `dot` block holds a Graphviz graph.
+It is drawn like a Mermaid flowchart, with its clusters, its labels and its line styles.
+
+<!-- site: widget tabs id=markdown-graphviz-example frame=Result -->
+
+### Source
+
+````markdown
+```dot
+graph deploy {
+    rankdir=LR
+    subgraph cluster_ci {
+        label="CI"
+        build -- test -- package
+    }
+    package -- web [label="deploy"]
+    test -- build [label="fail", style=dotted]
+}
+```
+````
+
+### Result
+
+```dot
+graph deploy {
+    rankdir=LR
+    subgraph cluster_ci {
+        label="CI"
+        build -- test -- package
+    }
+    package -- web [label="deploy"]
+    test -- build [label="fail", style=dotted]
+}
+```
+
+<!-- site: end -->
+
+## Links and anchors
+
+A relative link to another document is a link to its page, with its anchor.
+The documents read the same on GitHub and on the site.
+Every heading is a link to itself.
+The search palette finds a page or a section by its title, when `/` is pressed.
+
+<!-- site: widget tabs id=markdown-links-example frame=Result -->
+
+### Source
+
+````markdown
+See [the widgets](widgets.md#tabs) and [the themes](../examples/themes.md).
+````
+
+### Result
+
+See [the widgets](widgets.md#tabs) and [the themes](../examples/themes.md).
+
+<!-- site: end -->
+
+## Annotations
+
+A comment that starts with `site:` is a note for the site.
+It sets a title, a figure, a widget or a scene.
+[The annotations](html.md#annotations) and [the widgets](widgets.md) list them.
+
+## Left out
+
+- a metadata block at the top of the file
+- an annotation, which no reader sees
