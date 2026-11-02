@@ -557,26 +557,6 @@ fn usable_line(rows: &[(String, String)]) -> String {
     }
 }
 
-fn sections_line(rows: &[(String, String)]) -> String {
-    let named: Vec<String> = rows
-        .iter()
-        .filter_map(|(name, mark)| {
-            let yes = mark.starts_with("yes") || mark.starts_with("X");
-            match (yes, mark.contains("(!)")) {
-                (true, true) => Some(format!("{name} (named only)")),
-                (true, false) => Some(name.clone()),
-                (false, _) if mark == "no" || mark == "-" || mark.is_empty() => None,
-                _ => Some(format!("{name} ({mark})")),
-            }
-        })
-        .collect();
-    if named.is_empty() {
-        "none".to_string()
-    } else {
-        named.join(", ")
-    }
-}
-
 /// The Markdown of a document.
 pub fn render(banner: &Banner, blocks: &[Block]) -> String {
     let links = links(banner, blocks);
@@ -703,7 +683,15 @@ fn content(block: &Block, links: &Links, out: &mut String) {
         }
         Block::Contexts(c) => out.push_str(&format!("**Contexts:** {}\n\n", c.join(", "))),
         Block::Sections(rows) => {
-            out.push_str(&format!("**Sections:** {}\n\n", sections_line(rows)))
+            let names: Vec<&str> = rows.iter().map(|(name, _)| name.as_str()).collect();
+            let marks: Vec<&str> = rows
+                .iter()
+                .map(|(_, mark)| if mark.is_empty() { "-" } else { mark.as_str() })
+                .collect();
+            out.push_str("**Sections:**\n\n");
+            out.push_str(&format!("| {} |\n", names.join(" | ")));
+            out.push_str(&format!("|{}\n", " --- |".repeat(names.len())));
+            out.push_str(&format!("| {} |\n\n", marks.join(" | ")));
         }
         Block::Arguments { text, items } => {
             if items.is_empty() && !text.is_empty() {

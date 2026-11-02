@@ -8,6 +8,10 @@
 - site: show the groups of a section in the menu and on the page of the section.
 - widgets: frame the panel of a tab, with frame on tabs.
 
+## Changed
+
+- haproxy: write the sections of a keyword as a table.
+
 ## Fixed
 
 - rst: keep the caption and the legend of a figure.
