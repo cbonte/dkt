@@ -269,7 +269,7 @@ fn table(raw: &str, path: &Path, columns: Option<&str>) -> Result<String> {
 /// A single value is held as the text of a cell: a number as written, a boolean as `true` or
 /// `false`, and null as an empty text.
 #[derive(Debug, PartialEq)]
-enum Value {
+pub(crate) enum Value {
     Single(String),
     List(Vec<Value>),
     Object(Vec<(String, Value)>),
@@ -332,6 +332,15 @@ impl<'de> Visitor<'de> for ValueVisitor {
             entries.push(entry);
         }
         Ok(Value::Object(entries))
+    }
+}
+
+/// A JSON or a YAML text as a value: JSON when it starts with a brace or a bracket, else YAML.
+pub(crate) fn parse(raw: &str) -> Result<Value> {
+    if raw.trim_start().starts_with(['{', '[']) {
+        Ok(serde_json::from_str::<Value>(raw)?)
+    } else {
+        yaml(raw)
     }
 }
 

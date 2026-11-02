@@ -18,6 +18,7 @@ pub mod layout;
 pub mod math;
 pub mod mermaid;
 pub mod model;
+pub mod openapi;
 pub mod options;
 pub mod page;
 pub mod pager;

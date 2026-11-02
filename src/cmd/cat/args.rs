@@ -42,7 +42,7 @@ pub struct Args {
     /// Files to render in order; reads stdin when omitted, or for "-".
     pub files: Vec<PathBuf>,
 
-    /// How the documents are written: markdown, haproxy, rst or asciidoc. It comes from the extension of
+    /// How the documents are written: markdown, haproxy, rst, asciidoc or openapi. It comes from the extension of
     /// each file, and it is markdown for the standard input.
     #[arg(long, value_name = "FORMAT")]
     pub format: Option<String>,

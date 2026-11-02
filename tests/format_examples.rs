@@ -155,3 +155,8 @@ fn the_example_of_asciidoc_is_what_the_conversion_gives() {
 fn the_example_of_haproxy_is_what_the_conversion_gives() {
     check("docs/haproxy.md", |s| dkt::haproxy::convert(s).markdown);
 }
+
+#[test]
+fn the_example_of_openapi_is_what_the_conversion_gives() {
+    check("docs/openapi.md", |s| dkt::openapi::convert(s).markdown);
+}

@@ -88,3 +88,22 @@ fn a_site_page_can_be_an_address() {
         "{page}"
     );
 }
+
+#[test]
+fn an_openapi_description_takes_its_format_from_the_name() {
+    let url = serve(
+        "openapi.yaml",
+        "openapi: 3.0.3\ninfo:\n  title: Shop\n  version: 1.0.0\npaths: {}\n",
+    );
+    let out = dkt(&["convert", &url], None);
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        text.starts_with("# Shop\n\nVersion 1.0.0, OpenAPI 3.0.3."),
+        "{text}"
+    );
+}

@@ -15,6 +15,8 @@
 - rst: read the tabs of Sphinx as a tabs widget.
 - asciidoc: read the tabs block as a tabs widget.
 - formats: read a document from an http or https address.
+- formats: read an OpenAPI description as a reference page.
+- openapi: put the examples of a body or of the responses in tabs.
 
 ## Changed
 

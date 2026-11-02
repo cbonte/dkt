@@ -11,7 +11,7 @@ dkt convert --format rst < api.txt
 
 | Option           | Default            | Effect                                                    |
 | ---------------- | ------------------ | --------------------------------------------------------- |
-| `--format NAME`  | from the extension | `markdown`, `rst`, `asciidoc` or `haproxy`                |
+| `--format NAME`  | from the extension | `markdown`, `rst`, `asciidoc`, `openapi` or `haproxy`     |
 | `--output`, `-o` | stdout             | write to a file                                           |
 | `--width N`      | none               | wrap the prose at N columns, 0 for one line per paragraph |
 
@@ -27,7 +27,7 @@ normalises the blocks. A Markdown document comes out unchanged, or formatted wit
 
 Every other command that reads a format, `dkt cat`, `dkt html` and `dkt site`, reads the same
 Markdown. The conversion of each format is described with it: [rst](rst.md),
-[asciidoc](asciidoc.md) and [haproxy](haproxy.md).
+[asciidoc](asciidoc.md), [openapi](openapi.md) and [haproxy](haproxy.md).
 
 ## From an address
 

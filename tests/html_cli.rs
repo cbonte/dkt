@@ -165,7 +165,10 @@ fn a_file_is_read_in_the_format_its_extension_gives_and_the_input_in_the_one_nam
     let other = dir.file("doc.html", "# x\n");
     let out = run(&[other.to_str().expect("a path")], "");
     assert!(!out.status.success());
-    assert!(String::from_utf8_lossy(&out.stderr).contains("markdown, haproxy, rst or asciidoc"));
+    assert!(
+        String::from_utf8_lossy(&out.stderr)
+            .contains("markdown, haproxy, rst, asciidoc or openapi")
+    );
 }
 
 #[test]

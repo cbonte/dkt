@@ -109,6 +109,10 @@ src = "docs/asciidoc.md"
 section = "formats"
 
 [[page]]
+src = "docs/openapi.md"
+section = "formats"
+
+[[page]]
 src = "docs/haproxy.md"
 section = "formats"
 

@@ -12,10 +12,11 @@ pub enum Format {
     Haproxy,
     Rst,
     Asciidoc,
+    Openapi,
 }
 
 /// The names of the formats, as a properties file and the command line give them.
-pub const NAMES: &str = "markdown, haproxy, rst or asciidoc";
+pub const NAMES: &str = "markdown, haproxy, rst, asciidoc or openapi";
 
 impl Format {
     /// The format that is named, or the one the extension of the file gives when the extension is
@@ -26,7 +27,9 @@ impl Format {
             Some("haproxy") => Ok(Format::Haproxy),
             Some("rst") => Ok(Format::Rst),
             Some("asciidoc") => Ok(Format::Asciidoc),
+            Some("openapi") => Ok(Format::Openapi),
             Some(other) => bail!("unknown format '{other}' for {src}, expected {NAMES}"),
+            None if is_openapi_name(src) => Ok(Format::Openapi),
             None => match src
                 .rsplit_once('.')
                 .map(|(_, e)| e.to_lowercase())
@@ -54,8 +57,27 @@ impl Format {
             Format::Haproxy => crate::haproxy::convert(text).markdown,
             Format::Rst => crate::rst::convert_in(text, dir).markdown,
             Format::Asciidoc => crate::asciidoc::convert_in(text, dir).markdown,
+            Format::Openapi => crate::openapi::convert(text).markdown,
         }
     }
+}
+
+/// Whether a file is named as an OpenAPI description is: `openapi.yaml`, `swagger.json` or
+/// `pets.openapi.yml`. A YAML or a JSON file is not a format of its own, so any other name has to
+/// be given the format.
+fn is_openapi_name(src: &str) -> bool {
+    // The name of an address is the last part of its path, without its query and its fragment.
+    let path = src.split(['?', '#']).next().unwrap_or(src);
+    let name = path
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(path)
+        .to_lowercase();
+    let Some((stem, extension)) = name.rsplit_once('.') else {
+        return false;
+    };
+    matches!(extension, "yaml" | "yml" | "json")
+        && (matches!(stem, "openapi" | "swagger") || stem.ends_with(".openapi"))
 }
 
 #[cfg(test)]
@@ -73,6 +95,20 @@ mod tests {
             Some(Format::Haproxy)
         );
         assert_eq!(Format::of(Some("rst"), "a.txt").ok(), Some(Format::Rst));
+        for name in [
+            "openapi.yaml",
+            "api/openapi.JSON",
+            "pets.openapi.yml",
+            "swagger.json",
+            "https://example.org/api/openapi.yaml?version=2#top",
+        ] {
+            assert_eq!(Format::of(None, name).ok(), Some(Format::Openapi), "{name}");
+        }
+        assert!(Format::of(None, "data.yaml").is_err());
+        assert_eq!(
+            Format::of(Some("openapi"), "api.yaml").ok(),
+            Some(Format::Openapi)
+        );
         assert_eq!(Format::of(None, "a/b.adoc").ok(), Some(Format::Asciidoc));
         assert_eq!(Format::of(None, "b.ASC").ok(), Some(Format::Asciidoc));
         assert_eq!(

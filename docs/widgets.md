@@ -35,6 +35,7 @@ A conversion picks a widget when the source has the construct.
 | a table of more than 10 rows, in any format            | `table` |
 | `.. tabs::` and `.. tab-set::` of reStructuredText     | `tabs`  |
 | `[tabs]` of AsciiDoc                                   | `tabs`  |
+| 2 examples or more of a body, or of the responses, of OpenAPI | `tabs`  |
 
 ## Rules
 

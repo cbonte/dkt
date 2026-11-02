@@ -68,6 +68,21 @@ NOTE: Read the next part.
 
 The page of [the asciidoc format](../docs/asciidoc.md) has a full example.
 
+### OpenAPI
+
+Read as a reference page. The operations, their parameters, their bodies and their responses are
+sections and tables, and the schemas are tables of properties.
+
+```
+openapi: 3.0.3
+info:
+  title: Pets
+  version: 1.0.0
+paths: {}
+```
+
+The page of [the openapi format](../docs/openapi.md) has a full example.
+
 ### HAProxy
 
 The documentation text of HAProxy, which has no markup of its own. The sections, the keywords, the

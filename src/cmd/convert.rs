@@ -14,7 +14,7 @@ pub struct Args {
     /// File to convert; reads stdin when omitted, or for "-".
     file: Option<PathBuf>,
 
-    /// How the document is written: markdown, haproxy, rst or asciidoc. It comes from the extension of the
+    /// How the document is written: markdown, haproxy, rst, asciidoc or openapi. It comes from the extension of the
     /// file, and it is markdown for the standard input.
     #[arg(long, value_name = "FORMAT")]
     format: Option<String>,
