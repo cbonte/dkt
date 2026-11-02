@@ -126,6 +126,9 @@ its panel. What comes before the first heading stays above the tabs.
 | `group` | a name | the tabs with the same group follow each other |
 | `frame` | a tab name | the panel of that tab gets the frame of a code block |
 
+The headings of the tabs are not in the menu of the page, nor in the search.
+They keep their anchors, so an address can open a tab.
+
 A group matches the tabs by their text. A reader who picks `macOS` in one group gets `macOS` in all
 the others of the page and of the next pages, and a group that has no such tab stays as it is.
 

@@ -92,7 +92,7 @@ pub fn render(
     let headings: Vec<Value> = page
         .headings
         .iter()
-        .map(|h| context! { level => h.level, id => &h.id, text => &h.text })
+        .map(|h| context! { level => h.level, id => &h.id, text => &h.text, tab => h.tab })
         .collect();
     let ctx = context! {
         page => context! {

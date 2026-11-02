@@ -13,6 +13,7 @@
 
 ## Changed
 
+- site: leave the headings of tabs out of the menu of a page and of the search.
 - haproxy: write the sections of a keyword as a table.
 - haproxy: keep the words of the labels of a keyword, such as its contexts.
 - haproxy: write the places that a keyword is usable in as a table.

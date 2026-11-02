@@ -75,7 +75,7 @@ pub fn entries<'a>(pages: impl IntoIterator<Item = Source<'a>>) -> Vec<Entry> {
         for h in page
             .headings
             .iter()
-            .filter(|h| (2..=DEEPEST).contains(&h.level) && !h.id.is_empty())
+            .filter(|h| (2..=DEEPEST).contains(&h.level) && !h.id.is_empty() && !h.tab)
         {
             while above.last().is_some_and(|p| p.level >= h.level) {
                 above.pop();
@@ -225,6 +225,7 @@ mod tests {
             level,
             id: id.into(),
             text: text.into(),
+            tab: false,
         }
     }
 

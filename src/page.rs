@@ -116,6 +116,8 @@ pub struct Heading {
     pub level: u8,
     pub id: String,
     pub text: String,
+    /// Whether the heading names a tab of a `tabs` widget, which no menu of the page lists.
+    pub tab: bool,
 }
 
 /// Rewrites the target of a link or an image, or leaves it as written when it returns `None`.
@@ -255,6 +257,8 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
     // The carousel that is open, with the number of its slides and the most it shows at once.
     let mut carousel: Option<(usize, usize)> = None;
     let mut open_widgets = 0;
+    // The `tabs` widgets that are open: how deep each one is, and where its headings start.
+    let mut tabs_open: Vec<(usize, usize)> = Vec::new();
     let mut i = 0;
     while i < events.len() {
         match &events[i] {
@@ -312,6 +316,7 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
                     level: level_number,
                     id,
                     text,
+                    tab: false,
                 });
                 i = end + 1;
             }
@@ -351,6 +356,9 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
                     Kind::Widget => {
                         widgets += 1;
                         open_widgets += 1;
+                        if note.get("widget") == Some("tabs") {
+                            tabs_open.push((open_widgets, page.headings.len()));
+                        }
                         if note.get("widget") == Some("carousel") {
                             let most = shown(&note).into_iter().max().unwrap_or(1);
                             carousel = Some((1, most));
@@ -358,6 +366,18 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
                         body.push(Event::Html(CowStr::from(widget_open(&note, widgets))));
                     }
                     Kind::End => {
+                        // The shallowest headings of a `tabs` widget are its tabs.
+                        if let Some(&(depth, from)) = tabs_open.last()
+                            && depth == open_widgets
+                        {
+                            tabs_open.pop();
+                            let tabs = &mut page.headings[from..];
+                            if let Some(shallowest) = tabs.iter().map(|h| h.level).min() {
+                                for h in tabs.iter_mut().filter(|h| h.level == shallowest) {
+                                    h.tab = true;
+                                }
+                            }
+                        }
                         if open_widgets > 0 {
                             open_widgets -= 1;
                             let close = if carousel.take().is_some() {
@@ -586,4 +606,32 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
     drop(events);
     html::push_html(&mut page.content, body.into_iter());
     page
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_headings_of_the_tabs_are_marked_and_the_others_are_not() {
+        let md = "# Page\n\n## Before\n\n<!-- site: widget tabs id=t -->\n\n### One\n\ntext\n\n#### Deeper\n\n### Other\n\ntext\n\n<!-- site: end -->\n\n## After\n\n### Plain\n";
+        let page = render(md, None);
+        let flags: Vec<(&str, bool)> = page
+            .headings
+            .iter()
+            .map(|h| (h.text.as_str(), h.tab))
+            .collect();
+        assert_eq!(
+            flags,
+            [
+                ("Page", false),
+                ("Before", false),
+                ("One", true),
+                ("Deeper", false),
+                ("Other", true),
+                ("After", false),
+                ("Plain", false),
+            ]
+        );
+    }
 }

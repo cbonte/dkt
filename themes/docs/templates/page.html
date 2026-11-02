@@ -2,7 +2,7 @@
 {% extends "base.html" %}
 {% block main %}
 {% set sec = site.sections[page.section] if page.section else none %}
-{% set toc = page.headings | selectattr("level", "in", [2, 3]) | list %}
+{% set toc = page.headings | rejectattr("tab") | selectattr("level", "in", [2, 3]) | list %}
 <div class="layout{% if sec and sec.sidebar %} has-side{% endif %}">
 {% if sec and sec.sidebar %}
 <aside class="side">{% include "partials/side-top.html" %}<b>{{ sec.title }}</b>

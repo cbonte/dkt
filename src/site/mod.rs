@@ -458,6 +458,8 @@ struct HeadingView {
     level: u8,
     id: String,
     text: String,
+    /// Whether the heading names a tab, which a menu of the page leaves out.
+    tab: bool,
 }
 
 /// The path part of an address, without a trailing slash: `/recipes` for `https://x.io/recipes/`.
@@ -716,6 +718,7 @@ fn headings(page: &Page) -> Vec<HeadingView> {
             level: h.level,
             id: h.id.clone(),
             text: h.text.clone(),
+            tab: h.tab,
         })
         .collect()
 }
