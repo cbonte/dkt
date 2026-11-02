@@ -26,9 +26,9 @@
 | `confluence` | Render pages as storage format: blocks, inlines, links, anchors, images and attachments.                        | 1        | Done    |
 | `confluence` | Render widgets, Mermaid, `diagram` and `ansi` blocks, with a degraded form where Confluence has no equivalent.  | 1        | Done    |
 | `confluence` | Write the pages, their attachments and a manifest to a directory, with no network, to check them before a push. | 1        | Done    |
-| `http`       | Reach a Cloud site over native HTTPS with proxy, redirects, timeouts, rate limits and redaction of secrets.     | 1        | Planned |
-| `confluence` | Read credentials from the decided sources, prompt without echo, and never write or log a secret.                | 1        | Planned |
-| `confluence` | Probe a site for its account, space and permissions before the first push.                                      | 2        | Planned |
+| `http`       | Reach a Cloud site over native HTTPS with proxy, redirects, timeouts, rate limits and redaction of secrets.     | 1        | Done    |
+| `confluence` | Read credentials from the decided sources, prompt without echo, and never write or log a secret.                | 1        | Done    |
+| `confluence` | Probe a site for its account, space and permissions before the first push.                                      | 2        | Done    |
 | `confluence` | Print the plan of a push as a diff of created, updated, unchanged and orphan pages, without writing.            | 1        | Planned |
 | `confluence` | Create the pages of a space under a root page, mark their ownership and upload their attachments.               | 1        | Planned |
 | `confluence` | Update only the pages, attachments, titles, parents and sibling order that changed.                             | 1        | Planned |

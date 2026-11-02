@@ -4,7 +4,11 @@ use std::collections::HashMap;
 
 use pulldown_cmark::{BlockQuoteKind, CodeBlockKind, Event, HeadingLevel, Parser, Tag, TagEnd};
 
+pub mod api;
+pub mod check;
+pub mod credentials;
 pub mod export;
+pub mod settings;
 
 use crate::escape;
 use crate::parse::parser_options;

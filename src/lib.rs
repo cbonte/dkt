@@ -15,6 +15,7 @@ pub mod format;
 pub mod haproxy;
 pub mod highlight;
 pub mod html;
+pub mod http;
 pub mod layout;
 pub mod man;
 pub mod math;

@@ -19,6 +19,7 @@
 - convert: write a manual page, in roff, from a document.
 - convert: write a document in the storage format of Confluence.
 - confluence: export a site to a directory, with its attachments and a manifest.
+- confluence: check the account, the space and the permissions of a Confluence.
 - haproxy: answer to the anchors of the HTML manual for a keyword.
 - haproxy: open a menu of the chapters on a keyword that several define.
 - haproxy: colour the brackets of a syntax and the comments of an example.

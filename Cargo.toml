@@ -29,6 +29,7 @@ yaml-rust2 = { version = "0.13", default-features = false }
 pulldown-latex = "0.8"
 ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
 sha2 = "0.10"
+base64 = "0.22"
 
 [profile.release]
 lto = true

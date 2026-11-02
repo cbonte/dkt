@@ -1,0 +1,648 @@
+//! A Confluence that lives in memory, for the tests of what talks to one.
+
+#![allow(dead_code)]
+
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::PathBuf;
+use std::process::{Command, Output};
+use std::sync::{Arc, Mutex};
+
+use serde_json::{Value, json};
+
+#[derive(Clone, Debug)]
+pub struct Page {
+    pub id: String,
+    pub title: String,
+    pub parent: Option<String>,
+    pub version: u64,
+    pub body: String,
+    pub created_by: String,
+    pub status: String,
+    pub props: HashMap<String, (Value, u64)>,
+    pub attachments: Vec<(String, String, Vec<u8>)>,
+}
+
+#[derive(Default)]
+pub struct State {
+    pub pages: Vec<Page>,
+    pub order: Vec<String>,
+    pub next: u64,
+    /// The requests received, as `METHOD path`.
+    pub log: Vec<String>,
+    /// A request whose log line contains one of these is applied, then left without an answer.
+    pub lose: Vec<String>,
+    pub can_create: bool,
+    pub archive: bool,
+    pub token: String,
+}
+
+#[derive(Clone)]
+pub struct Fake {
+    pub state: Arc<Mutex<State>>,
+    pub url: String,
+}
+
+impl Fake {
+    pub fn start(token: &str) -> Fake {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let url = format!("http://{}", listener.local_addr().expect("address"));
+        let state = Arc::new(Mutex::new(State {
+            next: 100,
+            can_create: true,
+            archive: true,
+            token: token.to_string(),
+            ..State::default()
+        }));
+        let shared = state.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let state = shared.clone();
+                std::thread::spawn(move || serve(stream, state));
+            }
+        });
+        Fake { state, url }
+    }
+
+    /// Adds a page that nobody marked.
+    pub fn add(&self, title: &str, parent: Option<&str>, by: &str) -> String {
+        let mut s = self.state.lock().unwrap();
+        s.next += 1;
+        let id = s.next.to_string();
+        s.pages.push(Page {
+            id: id.clone(),
+            title: title.into(),
+            parent: parent.map(str::to_string),
+            version: 1,
+            body: String::new(),
+            created_by: by.into(),
+            status: "current".into(),
+            props: HashMap::new(),
+            attachments: Vec::new(),
+        });
+        s.order.push(id.clone());
+        id
+    }
+
+    /// Edits a page as a person would.
+    pub fn edit(&self, title: &str, body: &str) {
+        let mut s = self.state.lock().unwrap();
+        let page = s.pages.iter_mut().find(|p| p.title == title).expect("page");
+        page.body = body.into();
+        page.version += 1;
+    }
+
+    pub fn page(&self, title: &str) -> Option<Page> {
+        let s = self.state.lock().unwrap();
+        s.pages
+            .iter()
+            .find(|p| p.title == title && p.status == "current")
+            .cloned()
+    }
+
+    pub fn titles(&self) -> Vec<String> {
+        let s = self.state.lock().unwrap();
+        s.pages
+            .iter()
+            .filter(|p| p.status == "current")
+            .map(|p| p.title.clone())
+            .collect()
+    }
+
+    /// The titles under a page, in order.
+    pub fn children(&self, parent: Option<&str>) -> Vec<String> {
+        let s = self.state.lock().unwrap();
+        let id = parent.and_then(|t| s.pages.iter().find(|p| p.title == t).map(|p| p.id.clone()));
+        s.order
+            .iter()
+            .filter_map(|i| s.pages.iter().find(|p| &p.id == i))
+            .filter(|p| p.status == "current" && p.parent == id)
+            .map(|p| p.title.clone())
+            .collect()
+    }
+
+    pub fn log(&self) -> Vec<String> {
+        self.state.lock().unwrap().log.clone()
+    }
+
+    pub fn clear_log(&self) {
+        self.state.lock().unwrap().log.clear();
+    }
+
+    pub fn lose(&self, pattern: &str) {
+        self.state.lock().unwrap().lose.push(pattern.into());
+    }
+}
+
+struct Request {
+    method: String,
+    path: String,
+    query: HashMap<String, String>,
+    headers: HashMap<String, String>,
+    body: Vec<u8>,
+}
+
+fn unescape(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let Ok(b) = u8::from_str_radix(&text[i + 1..i + 3], 16)
+        {
+            out.push(b);
+            i += 3;
+            continue;
+        }
+        out.push(if bytes[i] == b'+' { b' ' } else { bytes[i] });
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn read_request(stream: &mut TcpStream) -> Option<Request> {
+    let mut reader = BufReader::new(stream.try_clone().ok()?);
+    let mut line = String::new();
+    reader.read_line(&mut line).ok()?;
+    let mut parts = line.split_whitespace();
+    let method = parts.next()?.to_string();
+    let target = parts.next()?.to_string();
+    let mut headers = HashMap::new();
+    loop {
+        let mut h = String::new();
+        reader.read_line(&mut h).ok()?;
+        let h = h.trim_end();
+        if h.is_empty() {
+            break;
+        }
+        let (k, v) = h.split_once(':')?;
+        headers.insert(k.to_lowercase(), v.trim().to_string());
+    }
+    let length: usize = headers
+        .get("content-length")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0);
+    let mut body = vec![0; length];
+    reader.read_exact(&mut body).ok()?;
+    let (path, query) = target.split_once('?').unwrap_or((&target, ""));
+    let query = query
+        .split('&')
+        .filter_map(|kv| kv.split_once('='))
+        .map(|(k, v)| (unescape(k), unescape(v)))
+        .collect();
+    Some(Request {
+        method,
+        path: unescape(path),
+        query,
+        headers,
+        body,
+    })
+}
+
+fn reply(stream: &mut TcpStream, status: u16, body: &Value) {
+    let text = if body.is_null() {
+        String::new()
+    } else {
+        body.to_string()
+    };
+    let _ = write!(
+        stream,
+        "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{text}",
+        text.len()
+    );
+}
+
+fn serve(mut stream: TcpStream, state: Arc<Mutex<State>>) {
+    let Some(request) = read_request(&mut stream) else {
+        return;
+    };
+    let answer = {
+        let mut s = state.lock().unwrap();
+        let line = format!("{} {}", request.method, request.path);
+        s.log.push(line.clone());
+        let bearer = format!("Bearer {}", s.token);
+        let basic_ok = request
+            .headers
+            .get("authorization")
+            .is_some_and(|h| h.starts_with("Basic "));
+        if request.headers.get("authorization") != Some(&bearer) && !basic_ok {
+            Some((401, json!({"message": "unauthorized"})))
+        } else {
+            let lose = s.lose.iter().any(|p| line.contains(p.as_str()));
+            let answer = route(&mut s, &request);
+            if lose {
+                s.lose.retain(|p| !line.contains(p.as_str()));
+                None
+            } else {
+                Some(answer)
+            }
+        }
+    };
+    if let Some((status, body)) = answer {
+        reply(&mut stream, status, &body);
+    }
+    // Let the client read the answer before the connection closes.
+    let _ = stream.shutdown(std::net::Shutdown::Write);
+    let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(200)));
+    let mut sink = [0u8; 1024];
+    while stream.read(&mut sink).unwrap_or(0) > 0 {}
+}
+
+fn view(s: &State, p: &Page) -> Value {
+    let mut ancestors = Vec::new();
+    let mut at = p.parent.clone();
+    while let Some(id) = at {
+        ancestors.insert(0, json!({"id": id}));
+        at = s
+            .pages
+            .iter()
+            .find(|q| q.id == id)
+            .and_then(|q| q.parent.clone());
+    }
+    let props: serde_json::Map<String, Value> = p
+        .props
+        .iter()
+        .map(|(k, (v, n))| {
+            (
+                k.clone(),
+                json!({"key": k, "value": v, "version": {"number": n}}),
+            )
+        })
+        .collect();
+    json!({
+        "id": p.id,
+        "type": "page",
+        "title": p.title,
+        "version": {"number": p.version},
+        "ancestors": ancestors,
+        "history": {"createdBy": {"accountId": p.created_by}},
+        "metadata": {"properties": props},
+        "body": {"storage": {"value": p.body}},
+    })
+}
+
+fn route(s: &mut State, r: &Request) -> (u16, Value) {
+    let parts: Vec<&str> = r.path.trim_matches('/').split('/').collect();
+    let json_body = || -> Value { serde_json::from_slice(&r.body).unwrap_or(Value::Null) };
+    match (r.method.as_str(), parts.as_slice()) {
+        ("GET", ["rest", "api", "user", "current"]) => {
+            (200, json!({"accountId": "acc-1", "displayName": "Me"}))
+        }
+        ("GET", ["rest", "api", "space", key]) => {
+            let mut ops = vec![json!({"operation": "read", "targetType": "space"})];
+            if s.can_create {
+                ops.push(json!({"operation": "create", "targetType": "page"}));
+            }
+            (200, json!({"key": key, "name": "Docs", "operations": ops}))
+        }
+        ("GET", ["rest", "api", "content"]) => {
+            let limit: usize = r
+                .query
+                .get("limit")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(25);
+            let start: usize = r
+                .query
+                .get("start")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0);
+            let all: Vec<Value> = s
+                .pages
+                .iter()
+                .filter(|p| p.status == "current")
+                .map(|p| view(s, p))
+                .collect();
+            let page: Vec<Value> = all.into_iter().skip(start).take(limit).collect();
+            (200, json!({"results": page}))
+        }
+        ("POST", ["rest", "api", "content", "archive"]) => {
+            if !s.archive {
+                return (404, json!({"message": "no archive"}));
+            }
+            let b = json_body();
+            for p in b["pages"].as_array().cloned().unwrap_or_default() {
+                let id = p["id"].as_str().unwrap_or_default().to_string();
+                if let Some(page) = s.pages.iter_mut().find(|q| q.id == id) {
+                    page.status = "archived".into();
+                }
+            }
+            (202, json!({"id": "task"}))
+        }
+        ("POST", ["rest", "api", "content"]) => {
+            let b = json_body();
+            let title = b["title"].as_str().unwrap_or_default().to_string();
+            if s.pages
+                .iter()
+                .any(|p| p.title == title && p.status == "current")
+            {
+                return (
+                    400,
+                    json!({"message": "A page with this title already exists"}),
+                );
+            }
+            s.next += 1;
+            let id = s.next.to_string();
+            let page = Page {
+                id: id.clone(),
+                title,
+                parent: b["ancestors"][0]["id"].as_str().map(str::to_string),
+                version: 1,
+                body: b["body"]["storage"]["value"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .into(),
+                created_by: "acc-1".into(),
+                status: "current".into(),
+                props: HashMap::new(),
+                attachments: Vec::new(),
+            };
+            let out = view(s, &page);
+            s.pages.push(page);
+            s.order.push(id);
+            (200, out)
+        }
+        ("GET", ["rest", "api", "content", id]) => match s
+            .pages
+            .iter()
+            .find(|p| p.id == *id && p.status == "current")
+        {
+            Some(p) => (200, view(s, p)),
+            None => (404, json!({"message": "not found"})),
+        },
+        ("PUT", ["rest", "api", "content", id]) => {
+            let b = json_body();
+            let Some(i) = s
+                .pages
+                .iter()
+                .position(|p| p.id == *id && p.status == "current")
+            else {
+                return (404, json!({"message": "not found"}));
+            };
+            let number = b["version"]["number"].as_u64().unwrap_or(0);
+            if number != s.pages[i].version + 1 {
+                return (409, json!({"message": "version conflict"}));
+            }
+            let parent = b["ancestors"][0]["id"].as_str().map(str::to_string);
+            let p = &mut s.pages[i];
+            p.version = number;
+            p.title = b["title"].as_str().unwrap_or_default().into();
+            p.body = b["body"]["storage"]["value"]
+                .as_str()
+                .unwrap_or_default()
+                .into();
+            if parent != p.parent {
+                p.parent = parent;
+            }
+            (200, json!({"id": id}))
+        }
+        ("DELETE", ["rest", "api", "content", id]) => {
+            match s.pages.iter_mut().find(|p| p.id == *id) {
+                Some(p) => {
+                    p.status = "trashed".into();
+                    (204, Value::Null)
+                }
+                None => (404, json!({})),
+            }
+        }
+        ("POST", ["rest", "api", "content", id, "property"]) => {
+            let b = json_body();
+            let key = b["key"].as_str().unwrap_or_default().to_string();
+            let Some(p) = s.pages.iter_mut().find(|p| p.id == *id) else {
+                return (404, json!({}));
+            };
+            if p.props.contains_key(&key) {
+                return (409, json!({"message": "exists"}));
+            }
+            p.props.insert(key, (b["value"].clone(), 1));
+            (200, json!({}))
+        }
+        ("PUT", ["rest", "api", "content", id, "property", key]) => {
+            let b = json_body();
+            let Some(p) = s.pages.iter_mut().find(|p| p.id == *id) else {
+                return (404, json!({}));
+            };
+            let current = p.props.get(*key).map_or(0, |(_, n)| *n);
+            if b["version"]["number"].as_u64() != Some(current + 1) {
+                return (409, json!({"message": "version"}));
+            }
+            p.props
+                .insert(key.to_string(), (b["value"].clone(), current + 1));
+            (200, json!({}))
+        }
+        ("PUT", ["rest", "api", "content", id, "move", position, target]) => {
+            let order = &mut s.order;
+            order.retain(|i| i != id);
+            let at = order.iter().position(|i| i == target);
+            match (*position, at) {
+                ("after", Some(at)) => order.insert(at + 1, id.to_string()),
+                ("before", Some(at)) => order.insert(at, id.to_string()),
+                ("append", _) => order.push(id.to_string()),
+                _ => return (400, json!({"message": "position"})),
+            }
+            if *position == "append" {
+                if let Some(p) = s.pages.iter_mut().find(|p| p.id == *id) {
+                    p.parent = Some(target.to_string());
+                }
+            } else {
+                let parent = s
+                    .pages
+                    .iter()
+                    .find(|p| p.id == *target)
+                    .and_then(|p| p.parent.clone());
+                if let Some(p) = s.pages.iter_mut().find(|p| p.id == *id) {
+                    p.parent = parent;
+                }
+            }
+            (200, json!({}))
+        }
+        ("GET", ["rest", "api", "content", id, "child", "page"]) => {
+            let kids: Vec<Value> = s
+                .order
+                .iter()
+                .filter_map(|i| s.pages.iter().find(|p| &p.id == i))
+                .filter(|p| p.status == "current" && p.parent.as_deref() == Some(*id))
+                .map(|p| json!({"id": p.id, "title": p.title}))
+                .collect();
+            (200, json!({"results": kids}))
+        }
+        ("GET", ["rest", "api", "content", id, "child", "attachment"]) => {
+            let name = r.query.get("filename").cloned().unwrap_or_default();
+            let found: Vec<Value> = s
+                .pages
+                .iter()
+                .find(|p| p.id == *id)
+                .map(|p| {
+                    p.attachments
+                        .iter()
+                        .filter(|(_, n, _)| *n == name)
+                        .map(|(a, n, _)| json!({"id": a, "title": n}))
+                        .collect()
+                })
+                .unwrap_or_default();
+            (200, json!({"results": found}))
+        }
+        ("POST", ["rest", "api", "content", id, "child", "attachment"]) => attach(s, r, id, None),
+        (
+            "POST",
+            [
+                "rest",
+                "api",
+                "content",
+                id,
+                "child",
+                "attachment",
+                aid,
+                "data",
+            ],
+        ) => attach(s, r, id, Some(aid)),
+        _ => (
+            404,
+            json!({"message": format!("no route {} {}", r.method, r.path)}),
+        ),
+    }
+}
+
+fn attach(s: &mut State, r: &Request, id: &str, existing: Option<&str>) -> (u16, Value) {
+    if r.headers.get("x-atlassian-token").map(String::as_str) != Some("nocheck") {
+        return (403, json!({"message": "XSRF check failed"}));
+    }
+    let text = String::from_utf8_lossy(&r.body).into_owned();
+    let name = text
+        .split("filename=\"")
+        .nth(1)
+        .and_then(|t| t.split('"').next())
+        .unwrap_or_default()
+        .to_string();
+    let data = text
+        .split("\r\n\r\n")
+        .nth(2)
+        .map(|t| t.rsplit_once("\r\n--").map_or(t, |(d, _)| d))
+        .unwrap_or_default()
+        .as_bytes()
+        .to_vec();
+    s.next += 1;
+    let new_id = s.next.to_string();
+    let Some(p) = s.pages.iter_mut().find(|p| p.id == id) else {
+        return (404, json!({}));
+    };
+    match existing {
+        Some(aid) => match p.attachments.iter_mut().find(|(a, _, _)| a == aid) {
+            Some(a) => a.2 = data,
+            None => return (404, json!({})),
+        },
+        None => p.attachments.push((format!("att{new_id}"), name, data)),
+    }
+    (200, json!({"results": []}))
+}
+
+// What the tests of the commands share.
+
+pub const TOKEN: &str = "pat-s3cret";
+
+pub struct TempDir(PathBuf);
+
+impl TempDir {
+    pub fn new(name: &str) -> TempDir {
+        let dir = std::env::temp_dir().join(format!("dkt-push-{}-{name}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+        TempDir(dir)
+    }
+
+    pub fn file(&self, name: &str, content: &[u8]) {
+        let path = self.0.join(name);
+        std::fs::create_dir_all(path.parent().expect("a parent")).expect("create dirs");
+        std::fs::write(&path, content).expect("write file");
+    }
+
+    pub fn config(&self) -> PathBuf {
+        self.0.join("dkt.toml")
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+pub fn site(dir: &TempDir, fake: &Fake) {
+    dir.file(
+        "dkt.toml",
+        format!(
+            r#"
+[site]
+title = "T"
+
+[confluence]
+url = "{}"
+space = "DOC"
+kind = "datacenter"
+
+[[section]]
+name = "guide"
+title = "Guide"
+
+[[page]]
+src = "docs/start.md"
+section = "guide"
+
+[[page]]
+src = "docs/next.md"
+section = "guide"
+
+[[page]]
+src = "docs/alone.md"
+"#,
+            fake.url
+        )
+        .as_bytes(),
+    );
+    dir.file(
+        "docs/start.md",
+        b"# Start\n\nSee [next](next.md) and ![shot](img/shot.png).\n",
+    );
+    dir.file("docs/next.md", b"# Next\n\nSecond.\n");
+    dir.file("docs/alone.md", b"# Alone\n\nText.\n");
+    dir.file("docs/img/shot.png", b"png bytes");
+}
+
+pub fn dkt(dir: &TempDir, args: &[&str], token: &str) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_dkt"))
+        .arg("confluence")
+        .args(args)
+        .arg(dir.config())
+        .env("DKT_CONFLUENCE_TOKEN", token)
+        .env_remove("DKT_CONFLUENCE_USER")
+        .env("NETRC", dir.0.join("no-netrc"))
+        .stdin(std::process::Stdio::null())
+        .output()
+        .expect("run dkt")
+}
+
+pub fn ok(out: &Output) -> String {
+    assert!(
+        out.status.success(),
+        "stdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+pub fn err(out: &Output) -> String {
+    assert!(
+        !out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    String::from_utf8_lossy(&out.stderr).into_owned()
+}
+
+pub fn writes(fake: &Fake) -> Vec<String> {
+    fake.log()
+        .into_iter()
+        .filter(|l| !l.starts_with("GET"))
+        .collect()
+}
