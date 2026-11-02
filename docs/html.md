@@ -167,6 +167,21 @@ colours, the 256 colours and the true colours, bold, dim, italic, underlined and
 draws such a block the same way. The sequences that are not about the look of the text, such as the
 ones that move the cursor, are dropped.
 
+## Formulas
+
+A formula is drawn as MathML, which a browser draws with no script.
+
+| In the Markdown            | In the page                        |
+| -------------------------- | ---------------------------------- |
+| `$a^2 + b^2$`              | a formula in the line              |
+| `` $`a^2 + b^2`$ ``        | the same, GitHub form              |
+| `$$` on 2 lines            | a formula on its own line          |
+| a `math` code block        | a formula on its own line          |
+
+A dollar sign that does not open a formula stays text.
+A formula that cannot be read stays as its text in code.
+The terminal shows the LaTeX as it is.
+
 ## Annotations
 
 A document can carry notes for the site in HTML comments, which GitHub does not show. A comment is

@@ -9,7 +9,7 @@
 
 use std::collections::HashMap;
 
-use pulldown_cmark::{CodeBlockKind, CowStr, Event, Parser, Tag, TagEnd, html};
+use pulldown_cmark::{CodeBlockKind, CowStr, Event, Options, Parser, Tag, TagEnd, html};
 
 use crate::annotation::{self, Annotation, Kind};
 use crate::parse::parser_options;
@@ -241,7 +241,8 @@ pub fn render(md: &str, rewrite: Option<Rewrite<'_>>) -> Page {
 /// Renders `md` as a page, with the changes the hooks ask for.
 pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
     let rewrite = hooks.rewrite;
-    let events: Vec<Event<'_>> = Parser::new_ext(md, parser_options()).collect();
+    let events: Vec<Event<'_>> =
+        Parser::new_ext(md, parser_options() | Options::ENABLE_MATH).collect();
     let mut page = Page {
         widgets: inventory(&events),
         ..Page::default()
@@ -427,6 +428,34 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
                 body.push(Event::Html(CowStr::from(format!(
                     "<pre class=\"{class}\"><code class=\"language-ansi\">{}</code></pre>\n",
                     crate::ansi_html::to_html(&text)
+                ))));
+                i = end + 1;
+            }
+            // A formula is written as MathML, a `math` block on its own line.
+            Event::InlineMath(t) => {
+                body.push(Event::Html(CowStr::from(crate::math::mathml(t, false))));
+                i += 1;
+            }
+            Event::DisplayMath(t) => {
+                body.push(Event::Html(CowStr::from(crate::math::mathml(t, true))));
+                i += 1;
+            }
+            Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info)))
+                if info.split_whitespace().next() == Some("math") =>
+            {
+                let end = find_end(&events, i + 1, |e| {
+                    matches!(e, Event::End(TagEnd::CodeBlock))
+                });
+                let text: String = events[i + 1..end]
+                    .iter()
+                    .filter_map(|e| match e {
+                        Event::Text(t) => Some(t.as_ref()),
+                        _ => None,
+                    })
+                    .collect();
+                body.push(Event::Html(CowStr::from(format!(
+                    "{}\n",
+                    crate::math::mathml(&text, true)
                 ))));
                 i = end + 1;
             }

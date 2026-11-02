@@ -13,6 +13,7 @@ pub mod haproxy;
 pub mod highlight;
 pub mod html;
 pub mod layout;
+pub mod math;
 pub mod mermaid;
 pub mod model;
 pub mod options;

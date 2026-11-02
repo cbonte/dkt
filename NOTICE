@@ -17,6 +17,7 @@ Third-party software linked into the dkt binary. Each crate keeps its own licenc
 | bit-set               | Apache-2.0 or MIT                                   |
 | bit-vec               | Apache-2.0 or MIT                                   |
 | bitflags              | MIT or Apache-2.0                                   |
+| bumpalo               | MIT or Apache-2.0                                   |
 | cfg-if                | MIT or Apache-2.0                                   |
 | clap                  | MIT or Apache-2.0                                   |
 | clap_builder          | MIT or Apache-2.0                                   |
@@ -41,6 +42,7 @@ Third-party software linked into the dkt binary. Each crate keeps its own licenc
 | once_cell             | MIT or Apache-2.0                                   |
 | pulldown-cmark        | MIT                                                 |
 | pulldown-cmark-escape | MIT                                                 |
+| pulldown-latex        | MIT                                                 |
 | regex-automata        | MIT or Apache-2.0                                   |
 | regex-syntax          | MIT or Apache-2.0                                   |
 | roff                  | MIT or Apache-2.0                                   |

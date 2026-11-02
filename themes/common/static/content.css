@@ -86,3 +86,6 @@ html pre.ansi code { color: inherit; background: none; }
 .pager a:hover { border-color: var(--accent, #c2410c); text-decoration: none; }
 .pager small { color: var(--muted, #5b6370); font-size: 12px; }
 .pager .next { margin-left: auto; text-align: right; }
+/* A formula is MathML, drawn by the browser. */
+math { font-size: 1.1em; }
+math[display="block"] { display: block; margin: 1em 0; overflow-x: auto; }

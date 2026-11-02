@@ -9,6 +9,7 @@
 - widgets: frame the panel of a tab, with frame on tabs.
 - rst: read the file of a literalinclude and of a csv-table.
 - rst: link a doc role and the entries of a toctree to their documents.
+- html: draw a formula as MathML, from a math block and from dollar signs.
 
 ## Changed
 
