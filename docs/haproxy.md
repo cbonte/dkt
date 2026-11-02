@@ -197,6 +197,10 @@ reqtarpit <search> [{if | unless} <cond>] (deprecated)
 
 ## 2. Keywords
 
+<a name="bind"></a>
+<a name="2-bind"></a>
+<a name="bind (Keywords)"></a>
+
 ### [`bind`](#bind)
 
 ```text
@@ -226,6 +230,10 @@ listen www
 
 **See also:** "source"
 
+<a name="reqtarpit"></a>
+<a name="2-reqtarpit"></a>
+<a name="reqtarpit (Keywords)"></a>
+
 ### [`reqtarpit`](#reqtarpit)
 
 ```text
@@ -249,6 +257,10 @@ Tarpits a request.
 #### HAProxy documentation
 
 ##### 2. Keywords
+
+<a name="bind"></a>
+<a name="2-bind"></a>
+<a name="bind (Keywords)"></a>
 
 ###### [`bind`](#bind)
 
@@ -278,6 +290,10 @@ listen www
 ```
 
 **See also:** "source"
+
+<a name="reqtarpit"></a>
+<a name="2-reqtarpit"></a>
+<a name="reqtarpit (Keywords)"></a>
 
 ###### [`reqtarpit`](#reqtarpit)
 
@@ -315,6 +331,9 @@ accept
 ````markdown
 # HAProxy documentation
 
+<a name="accept"></a>
+<a name="-accept"></a>
+
 ### [`accept`](#accept)
 
 ```text
@@ -335,6 +354,9 @@ Text.
 
 #### HAProxy documentation
 
+<a name="accept"></a>
+<a name="-accept"></a>
+
 ##### [`accept`](#accept)
 
 ```text
@@ -351,6 +373,22 @@ accept
 Text.
 
 <!-- site: end -->
+
+## Anchors of a keyword
+
+Each keyword answers to the anchors of the HTML manual, so a link written for it holds.  
+They are empty `a` elements before the heading.
+
+| Anchor                            | Example                     |
+| --------------------------------- | --------------------------- |
+| the name                          | `#option httpchk`           |
+| the chapter, a dash, the name     | `#4.2-option httpchk`       |
+| the top chapter, a dash, the name | `#4-option httpchk`         |
+| the name and the chapter title    | `#option httpchk (Proxies)` |
+
+Each start of a name has them too, so `option` leads to the first `option` keyword.  
+The prefix `no` has none.  
+A name of more than 4 words has none.
 
 ## The keyword matrix
 
@@ -647,6 +685,10 @@ Text after the comment.
 The keyword [`bind`](#bind) is described in [section 2](#2-keywords).  
 See <https://www.haproxy.org> for more.
 
+<a name="bind"></a>
+<a name="2-bind"></a>
+<a name="bind (Keywords)"></a>
+
 ### [`bind`](#bind)
 
 ```text
@@ -666,6 +708,10 @@ Text after the comment.
 
 The keyword [`bind`](#bind) is described in [section 2](#2-keywords).  
 See <https://www.haproxy.org> for more.
+
+<a name="bind"></a>
+<a name="2-bind"></a>
+<a name="bind (Keywords)"></a>
 
 ###### [`bind`](#bind)
 

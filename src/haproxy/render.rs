@@ -255,6 +255,57 @@ fn links(banner: &Banner, blocks: &[Block]) -> Links {
     }
 }
 
+/// The anchors that a keyword answers to, besides its heading.
+/// Each start of the name gets its bare name, the name after the top chapter, the name after the
+/// chapter and the name with the title of each of them in parentheses.
+/// The prefix `no` is left out, and so is a name of more than 4 words.
+fn keyword_anchors(name: &str, chapter: &str, titles: &HashMap<String, String>) -> Vec<String> {
+    let words: Vec<&str> = name.split(' ').collect();
+    if words.len() > 4 {
+        return Vec::new();
+    }
+    let top = chapter.split('.').next().unwrap_or(chapter);
+    let mut out: Vec<String> = Vec::new();
+    for n in 1..=words.len() {
+        let part = words[..n].join(" ");
+        if part == "no" {
+            continue;
+        }
+        let mut names = vec![
+            part.clone(),
+            format!("{top}-{part}"),
+            format!("{chapter}-{part}"),
+        ];
+        for number in [top, chapter] {
+            if let Some(title) = titles.get(number) {
+                names.push(format!("{part} ({title})"));
+            }
+        }
+        for anchor in names {
+            if !out.contains(&anchor) {
+                out.push(anchor);
+            }
+        }
+    }
+    out
+}
+
+/// The anchors as HTML, in a block of their own.
+fn anchor_block(anchors: &[String]) -> String {
+    let mut out = String::new();
+    for anchor in anchors {
+        let escaped = anchor
+            .replace('&', "&amp;")
+            .replace('"', "&quot;")
+            .replace('<', "&lt;");
+        out.push_str(&format!("<a name=\"{escaped}\"></a>\n"));
+    }
+    if !out.is_empty() {
+        out.push('\n');
+    }
+    out
+}
+
 fn fence(lines: &[String], out: &mut String) {
     fence_as("text", lines, out);
 }
@@ -597,6 +648,16 @@ pub fn render(banner: &Banner, blocks: &[Block]) -> String {
             .map(|h| github_anchor(&h.text, &mut seen))
             .collect()
     };
+    let titles: HashMap<String, String> = blocks
+        .iter()
+        .filter_map(|b| match b {
+            Block::Heading { number, title } if !number.is_empty() => {
+                Some((number.clone(), title.clone()))
+            }
+            _ => None,
+        })
+        .collect();
+    let mut chapter = String::new();
     let mut keyword_heads = heads
         .iter()
         .zip(&anchors)
@@ -610,6 +671,7 @@ pub fn render(banner: &Banner, blocks: &[Block]) -> String {
         match block {
             Block::Heading { number, title } => {
                 seen_heading = true;
+                chapter = number.clone();
                 if number.is_empty() {
                     level = 2;
                     out.push_str(&format!("## {title}\n\n"));
@@ -652,6 +714,7 @@ pub fn render(banner: &Banner, blocks: &[Block]) -> String {
                     Some(a) => format!("[{shown}](#{a})"),
                     None => shown,
                 };
+                out.push_str(&anchor_block(&keyword_anchors(name, &chapter, &titles)));
                 out.push_str(&format!("{} {shown}\n\n", "#".repeat((level + 1).min(6))));
                 fence(syntax, &mut out);
                 if *deprecated {
@@ -825,6 +888,29 @@ fn inline_title(title: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_keyword_answers_to_the_anchors_of_the_html_manual() {
+        let titles: HashMap<String, String> = [("4", "Proxies"), ("4.2", "Keywords")]
+            .into_iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
+        let anchors = keyword_anchors("option httpchk", "4.2", &titles);
+        assert_eq!(
+            anchors[..5],
+            [
+                "option",
+                "4-option",
+                "4.2-option",
+                "option (Proxies)",
+                "option (Keywords)"
+            ]
+        );
+        assert!(anchors.contains(&"4.2-option httpchk".to_string()));
+        let no = keyword_anchors("no log", "4.2", &titles);
+        assert!(no.iter().all(|a| !a.ends_with("-no") && a != "no"));
+        assert!(keyword_anchors("a b c d e", "4.2", &titles).is_empty());
+    }
 
     #[test]
     fn the_names_on_stacked_syntax_lines_link_to_the_same_definition() {
