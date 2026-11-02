@@ -228,10 +228,17 @@ fn after_lede(content: &str) -> String {
 /// The Markdown of a document: the file itself, or the conversion of a text that is not Markdown.
 fn read_document(root: &Path, entry: &Entry) -> Result<String> {
     let path = root.join(&entry.src);
-    let text = fs::read_to_string(&path).with_context(|| format!("cannot read {}", entry.src))?;
-    let markdown = entry.format.markdown_in(&text, path.parent());
-    let markdown =
-        fromfile::expand(&markdown, path.parent()).with_context(|| format!("in {}", entry.src))?;
+    // A document at an address has no folder of its own: the files it names are read from the site.
+    let at_address = crate::fetch::is_url(&entry.src);
+    let text = if at_address {
+        crate::fetch::fetch(&entry.src)?
+    } else {
+        fs::read_to_string(&path).with_context(|| format!("cannot read {}", entry.src))?
+    };
+    let dir = if at_address { None } else { path.parent() };
+    let markdown = entry.format.markdown_in(&text, dir);
+    let markdown = fromfile::expand(&markdown, dir.or(Some(root)))
+        .with_context(|| format!("in {}", entry.src))?;
     Ok(match &entry.title {
         Some(title) => with_title(&markdown, title),
         None => markdown,
@@ -491,6 +498,8 @@ fn expand(root: &Path, pattern: &str) -> Result<Vec<String>> {
 }
 
 fn stem(src: &str) -> String {
+    // An address is named by its path, without its query and its fragment.
+    let src = src.split(['?', '#']).next().unwrap_or(src);
     let name = src.rsplit('/').next().unwrap_or(src);
     name.rsplit_once('.')
         .map_or(name, |(s, _)| s)

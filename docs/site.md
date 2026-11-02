@@ -136,7 +136,7 @@ It is a TOML file.
 | `[[nav]]`     | a menu entry: `name`, `url`, and `section` to keep it current in a section                                         |
 | `[home]`      | the page at the root: its `template`, and a `src` document that the template shows                                 |
 | `[[section]]` | a group of pages with an index of its own: `name`, `url`, `title`, `description`, `template`, `sidebar`            |
-| `[[page]]`    | documents to serve: a `src` with its `url` and `title`, or a `glob` such as `docs/guides/*.md`, and their `format` |
+| `[[page]]`    | documents to serve: a `src`, a file or an address, with its `url` and `title`, or a `glob` such as `docs/guides/*.md`, and their `format` |
 | `[[asset]]`   | a directory of files the pages point at: `src`, the `url` it is served at, and `exclude`, the patterns it leaves out |
 | `[[mirror]]`  | an address that the documents write for a file of another tree: `url`, and the `src` directory of the tree      |
 | `[figures]`   | where a figure given by name is found: `src` and `dark`, with `{name}` replaced                                    |

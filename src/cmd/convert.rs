@@ -33,8 +33,7 @@ fn read_input(path: Option<&Path>) -> Result<String> {
     let mut text = String::new();
     match path {
         Some(p) if p.as_os_str() != "-" => {
-            text = std::fs::read_to_string(p)
-                .with_context(|| format!("cannot read {}", p.display()))?;
+            text = crate::fetch::read(&p.to_string_lossy())?;
         }
         _ => {
             io::stdin()

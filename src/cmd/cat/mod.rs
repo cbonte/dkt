@@ -22,8 +22,7 @@ fn read_input(path: &Path) -> Result<String> {
             .read_to_string(&mut text)
             .context("cannot read stdin")?;
     } else {
-        text = std::fs::read_to_string(path)
-            .with_context(|| format!("cannot read {}", path.display()))?;
+        text = crate::fetch::read(&path.to_string_lossy())?;
     }
     Ok(text)
 }

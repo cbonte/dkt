@@ -14,7 +14,7 @@ Doc Optimized Components kit (dk:t) is a set of tools for documents, in one bina
 | [dkt html](docs/html.md)       | render a document as HTML, in a template                 |
 | [dkt site](docs/site.md)       | build a static site from documents and a properties file |
 
-The commands share one parser and one model. A command that takes a document reads a file or the
+The commands share one parser and one model. A command that takes a document reads a file, an address or the
 standard input, and writes to the standard output unless an option says otherwise.
 
 ## Formats

@@ -64,6 +64,7 @@ content is HTML already, so it is not escaped, and everything else is.
 | `-o`, `--output FILE` | write to this file instead of stdout                      |
 
 Without a file, or for `-`, `dkt html` reads stdin.
+An address that starts with `http://` or `https://` is read as a file is.
 
 ## Diagrams
 

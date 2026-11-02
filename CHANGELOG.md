@@ -14,6 +14,7 @@
 - formats: pick a table widget for a long table.
 - rst: read the tabs of Sphinx as a tabs widget.
 - asciidoc: read the tabs block as a tabs widget.
+- formats: read a document from an http or https address.
 
 ## Changed
 
