@@ -14,9 +14,14 @@ url = "/commands/"
 section = "commands"
 
 [[nav]]
-name = "Examples"
-url = "/examples/"
-section = "examples"
+name = "Formats"
+url = "/formats/"
+section = "formats"
+
+[[nav]]
+name = "Features"
+url = "/features/"
+section = "features"
 
 [[nav]]
 name = "HAProxy demo"
@@ -33,40 +38,100 @@ sidebar = true
 pager = true
 
 [[section]]
-name = "examples"
-title = "Examples"
-description = "What a page looks like, in several formats, themes and components."
+name = "formats"
+title = "Formats"
+description = "The formats that dkt reads, each with an example."
 sidebar = true
 pager = true
 
+[[section]]
+name = "features"
+title = "Features"
+description = "What a site and the terminal offer, with examples."
+sidebar = true
+pager = true
+
+[[section.group]]
+title = "Widgets"
+pages = ["docs/widgets.md", "examples/widgets.md"]
+
+[[section.group]]
+title = "Look"
+pages = ["examples/themes.md", "examples/terminal.md"]
+
+[[section.group]]
+title = "Publishing"
+pages = ["docs/versions.md"]
+
 [[page]]
-glob = "docs/*.md"
+src = "docs/cat.md"
 section = "commands"
-order = ["cat", "fmt", "toc", "lint", "convert", "html", "site", "widgets", "rst", "asciidoc", "haproxy"]
 
 [[page]]
-glob = "examples/*.md"
-section = "examples"
-order = ["markdown", "formats", "widgets", "themes", "terminal"]
+src = "docs/fmt.md"
+section = "commands"
 
 [[page]]
-src = "examples/rst/api.rst"
-url = "/examples/rst-sample/"
-section = "examples"
-title = "reStructuredText sample"
+src = "docs/toc.md"
+section = "commands"
 
 [[page]]
-src = "examples/asciidoc/guide.adoc"
-url = "/examples/asciidoc-sample/"
-section = "examples"
-title = "AsciiDoc sample"
+src = "docs/lint.md"
+section = "commands"
 
 [[page]]
-src = "examples/haproxy/excerpt.txt"
-format = "haproxy"
-url = "/examples/haproxy-sample/"
-section = "examples"
-title = "HAProxy sample"
+src = "docs/convert.md"
+section = "commands"
+
+[[page]]
+src = "docs/html.md"
+section = "commands"
+
+[[page]]
+src = "docs/site.md"
+section = "commands"
+
+[[page]]
+src = "examples/formats.md"
+url = "/formats/several/"
+section = "formats"
+
+[[page]]
+src = "examples/markdown.md"
+section = "formats"
+
+[[page]]
+src = "docs/rst.md"
+section = "formats"
+
+[[page]]
+src = "docs/asciidoc.md"
+section = "formats"
+
+[[page]]
+src = "docs/haproxy.md"
+section = "formats"
+
+[[page]]
+src = "docs/widgets.md"
+section = "features"
+
+[[page]]
+src = "docs/versions.md"
+section = "features"
+
+[[page]]
+src = "examples/widgets.md"
+url = "/features/widgets-example/"
+section = "features"
+
+[[page]]
+src = "examples/themes.md"
+section = "features"
+
+[[page]]
+src = "examples/terminal.md"
+section = "features"
 
 [figures]
 src = "/brand/{name}.svg"

@@ -1,8 +1,8 @@
 # The rst format
 
-A document written in reStructuredText, as Sphinx documents are, is read as Markdown by every
-command that takes a format: `dkt html api.rst`, or a page of a site with `format = "rst"`, which
-the extension `.rst` gives.
+Every command that takes a format reads a reStructuredText document as Markdown.
+The extension `.rst` gives the format.
+A page of a site names it with `format = "rst"`.
 
 ```
 [[page]]
@@ -11,102 +11,647 @@ title = "API"
 section = "api"
 ```
 
-The text is read as blocks. A directive that has no meaning for a reader of Markdown stays as
-preformatted text, so the conversion does not lose a line.
+The text is read as blocks.
+A directive with no meaning for a reader of Markdown stays as preformatted text.
+No line is lost.
+
+Each example below has 3 tabs.
+`Source` is the text.
+`Markdown` is what dkt reads.
+`Result` is the page.
 
 ## Titles and paragraphs
 
-| In the text                                         | In the Markdown                                           |
-| --------------------------------------------------- | --------------------------------------------------------- |
-| a title with an underline, and maybe an overline    | a heading, one level per adornment in the order it came   |
-| a title that is alone at its level                  | the title of the document, and the others move up         |
-| a paragraph                                         | a paragraph                                               |
-| a transition, a line of punctuation alone           | a rule                                                    |
-| a line block with `\|`                              | lines that keep their breaks and their indent             |
+A title with an underline is a heading.
+The adornments take their level in the order they come.
+A title alone at its level is the title of the document.
+A transition is a rule.
+A line block keeps its breaks and its indents.
+
+<!-- site: widget tabs id=rst-titles-example frame=Result -->
+
+### Source
+
+```rst
+Guide
+=====
+
+Part
+----
+
+A paragraph.
+
+----
+
+| a line block
+|   with an indent
+```
+
+### Markdown
+
+```markdown
+# Guide
+
+## Part
+
+A paragraph.
+
+---
+
+a line block\
+&nbsp;&nbsp;with an indent
+```
+
+### Result
+
+#### Guide
+
+##### Part
+
+A paragraph.
+
+---
+
+a line block\
+&nbsp;&nbsp;with an indent
+
+<!-- site: end -->
 
 ## Inline text
 
-| In the text                                          | In the Markdown                                         |
-| ---------------------------------------------------- | ------------------------------------------------------- |
-| `**strong**`, `*emphasis*` and ` ``code`` `          | the same                                                |
-| `` `text` ``                                         | code                                                    |
-| `` `text <address>`_ `` and `` `Title`_ ``           | a link                                                  |
-| an address that starts with `http`                   | a link to itself                                        |
-| `:kbd:`, `:sup:`, `:sub:`, `:abbr:`                  | the matching HTML                                       |
-| `:guilabel:` and `:menuselection:`                   | bold text                                               |
-| `:math:`                                             | inline math                                             |
+`:kbd:`, `:sup:`, `:sub:` and `:abbr:` give HTML.
+`:guilabel:` and `:menuselection:` give bold text.
+A backslash before a space joins the markup to the word.
 
-## Lists and tables
+<!-- site: widget tabs id=rst-inline-example frame=Result -->
 
-| In the text                                                                | In the Markdown                                                    |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| a bullet list, a numbered list, `(1)` and `1)` numbers, and what is under an item | a list, with the blocks under each item                     |
-| a definition list, with `term : classifier`                                | a list with the term in bold and the definition under it           |
-| a field list such as `:param str name: text`                               | a list of the fields, with the name and the type                   |
-| an option list such as `-a, --all  text`                                   | a list with the options in code                                    |
-| a grid table, a simple table, `.. list-table::`, `.. csv-table::`          | a table, with the first row as header when the text gives none     |
+### Source
+
+```rst
+A *emphasis*, a **strong**, ``code`` and `a link <https://example.org>`_.
+
+Press :kbd:`Ctrl+C`, see x\ :sup:`2` and H\ :sub:`2`\ O.
+
+Use :guilabel:`OK` and the formula :math:`a^2 + b^2`.
+
+An address https://example.org stands for itself.
+```
+
+### Markdown
+
+```markdown
+A *emphasis*, a **strong**, `code` and [a link](https://example.org).
+
+Press <kbd>Ctrl+C</kbd>, see x<sup>2</sup> and H<sub>2</sub>O.
+
+Use **OK** and the formula $`a^2 + b^2`$.
+
+An address <https://example.org> stands for itself.
+```
+
+### Result
+
+A *emphasis*, a **strong**, `code` and [a link](https://example.org).
+
+Press <kbd>Ctrl+C</kbd>, see x<sup>2</sup> and H<sub>2</sub>O.
+
+Use **OK** and the formula $`a^2 + b^2`$.
+
+An address <https://example.org> stands for itself.
+
+<!-- site: end -->
+
+## Lists
+
+A definition list gives the term in bold.
+A field list gives its fields in a list.
+An option list gives the options in code.
+What is under an item stays under it.
+
+<!-- site: widget tabs id=rst-lists-example frame=Result -->
+
+### Source
+
+```rst
+* alpha
+* beta
+
+  .. note::
+
+     Under an item.
+
+1. first
+2. second
+
+term : classifier
+    The definition.
+
+:param str name: the name
+:returns: nothing
+
+-a, --all  Show all.
+```
+
+### Markdown
+
+```markdown
+- alpha
+- beta
+
+  > [!NOTE]
+  > Under an item.
+
+1. first
+2. second
+
+- **term** (*classifier*)
+
+  The definition.
+
+- **name** (*str*): the name
+- **Returns**: nothing
+
+- `-a`, `--all`: Show all.
+```
+
+### Result
+
+- alpha
+- beta
+
+  > [!NOTE]
+  > Under an item.
+
+1. first
+2. second
+
+- **term** (*classifier*)
+
+  The definition.
+
+- **name** (*str*): the name
+- **Returns**: nothing
+
+- `-a`, `--all`: Show all.
+
+<!-- site: end -->
+
+## Tables
+
+A simple table, a grid table, `.. list-table::` and `.. csv-table::` give a table.
+The first row is the header when the text gives none.
+
+<!-- site: widget tabs id=rst-tables-example frame=Result -->
+
+### Source
+
+```rst
+=====  =====
+Name   Role
+=====  =====
+Ada    Dev
+=====  =====
+
+.. list-table::
+   :header-rows: 1
+
+   * - Key
+     - Value
+   * - a
+     - 1
+
+.. csv-table::
+   :header: "x", "y"
+
+   1, 2
+```
+
+### Markdown
+
+```markdown
+| Name | Role |
+| --- | --- |
+| Ada | Dev |
+
+| Key | Value |
+| --- | --- |
+| a | 1 |
+
+| x | y |
+| --- | --- |
+| 1 | 2 |
+```
+
+### Result
+
+| Name | Role |
+| --- | --- |
+| Ada | Dev |
+
+| Key | Value |
+| --- | --- |
+| a | 1 |
+
+| x | y |
+| --- | --- |
+| 1 | 2 |
+
+<!-- site: end -->
 
 ## Code and math
 
-| In the text                                                  | In the Markdown                            |
-| ------------------------------------------------------------ | ------------------------------------------ |
-| a paragraph that ends with `::`, then an indented block      | a paragraph, and a code block              |
-| `>>>` lines of a doctest                                     | a code block in `pycon`                    |
-| `.. code-block:: lua`, `.. code::`, `.. parsed-literal::`    | a code block with its language             |
-| `.. math::`                                                  | a `math` block                             |
+A paragraph that ends with `::` is followed by a code block.
+`.. code::` and `.. parsed-literal::` give a code block too.
+
+<!-- site: widget tabs id=rst-code-example frame=Result -->
+
+### Source
+
+```rst
+Run it::
+
+    $ dkt cat guide.rst
+
+.. code-block:: lua
+
+   print("hello")
+
+>>> 1 + 1
+2
+
+.. math::
+
+   a^2 + b^2 = c^2
+```
+
+### Markdown
+
+````markdown
+Run it:
+
+```text
+$ dkt cat guide.rst
+```
+
+```lua
+print("hello")
+```
+
+```pycon
+>>> 1 + 1
+2
+```
+
+```math
+a^2 + b^2 = c^2
+```
+````
+
+### Result
+
+Run it:
+
+```text
+$ dkt cat guide.rst
+```
+
+```lua
+print("hello")
+```
+
+```pycon
+>>> 1 + 1
+2
+```
+
+```math
+a^2 + b^2 = c^2
+```
+
+<!-- site: end -->
 
 ## Alerts and quotes
 
-| In the text                                                                   | In the Markdown                              |
-| ----------------------------------------------------------------------------- | -------------------------------------------- |
-| `.. note::`, `.. warning::`, `.. important::`, `.. tip::`, `.. caution::`, `.. seealso::` | an alert of the matching kind   |
-| `.. versionadded::`, `.. versionchanged::`, `.. deprecated::`                 | an alert that says it, with the version      |
-| `.. topic::`, `.. sidebar::`, `.. admonition::`                               | an alert with the title in bold              |
-| `.. rubric::`, `.. centered::`                                                | a line in bold                               |
-| `.. epigraph::`, `.. pull-quote::`, `.. highlights::`                         | a quote                                      |
+`.. tip::`, `.. important::`, `.. caution::` and `.. seealso::` give an alert of their kind.
+`.. sidebar::` and `.. admonition::` give an alert with a title.
+`.. rubric::` and `.. centered::` give a line in bold.
+`.. pull-quote::` and `.. highlights::` give a quote.
 
-## Images and files
+<!-- site: widget tabs id=rst-alerts-example frame=Result -->
 
-| In the text                          | In the Markdown                                                     |
-| ------------------------------------ | ------------------------------------------------------------------- |
-| `.. image::`                         | an image, named by its file when it has no `:alt:`                  |
-| `.. figure::`                        | the image, then its caption and its legend as paragraphs            |
-| `.. raw:: html`                      | the HTML                                                            |
-| `.. include::`                       | the text of the file, found next to the document                    |
+### Source
 
-An `include` takes the options `:start-after:`, `:end-before:`, `:start-line:`, `:end-line:`,
-`:literal:` and `:code:`. A file that cannot be read leaves the directive as it was written. The
-files are looked for next to the document, so `dkt html` and `dkt convert` take the folder of their
-file, and `dkt site` the folder of each page.
+```rst
+.. note::
+
+   A note.
+
+.. warning::
+
+   A warning.
+
+.. versionadded:: 0.3
+
+   Added in this version.
+
+.. topic:: A topic
+
+   Its text.
+
+.. epigraph::
+
+   A quote.
+```
+
+### Markdown
+
+```markdown
+> [!NOTE]
+> A note.
+
+> [!WARNING]
+> A warning.
+
+> [!NOTE]
+> **New in version 0.3.**
+>
+> Added in this version.
+
+> [!NOTE]
+> **A topic**
+>
+> Its text.
+
+> A quote.
+```
+
+### Result
+
+> [!NOTE]
+> A note.
+
+> [!WARNING]
+> A warning.
+
+> [!NOTE]
+> **New in version 0.3.**
+>
+> Added in this version.
+
+> [!NOTE]
+> **A topic**
+>
+> Its text.
+
+> A quote.
+
+<!-- site: end -->
+
+## Images
+
+An image with no `:alt:` is named by its file.
+A figure keeps its caption and its legend.
+
+<!-- site: widget tabs id=rst-images-example frame=Result -->
+
+### Source
+
+```rst
+.. image:: ../examples/img/before.svg
+
+.. figure:: ../examples/img/after.svg
+   :alt: After
+
+   The caption.
+```
+
+### Markdown
+
+```markdown
+![before](../examples/img/before.svg)
+
+![After](../examples/img/after.svg)
+
+The caption.
+```
+
+### Result
+
+![before](../examples/img/before.svg)
+
+![After](../examples/img/after.svg)
+
+The caption.
+
+<!-- site: end -->
+
+## Included files
+
+The files are found next to the document.
+`dkt html` and `dkt convert` look in the folder of their file.
+`dkt site` looks in the folder of each page.
+A file that cannot be read leaves the directive as it was.
+
+```
+.. include:: part.rst
+   :start-after: START
+   :end-before: END
+
+.. literalinclude:: code.py
+   :language: python
+   :lines: 1-5,8
+
+.. csv-table::
+   :file: data.csv
+   :header-rows: 1
+```
+
+| Directive           | Options                                                                              |
+| ------------------- | ------------------------------------------------------------------------------------ |
+| `include`           | `:start-after:`, `:end-before:`, `:start-line:`, `:end-line:`, `:literal:`, `:code:` |
+| `literalinclude`    | `:language:`, `:lines:`, `:start-after:`, `:end-before:`                             |
+
+`include` gives the text of the file.
+`literalinclude` gives a code block.
+`.. csv-table::` with `:file:` gives a table of the file.
+`.. raw:: html` gives the HTML.
 
 ## References and notes
 
-| In the text                                                       | In the Markdown                                        |
-| ----------------------------------------------------------------- | ------------------------------------------------------ |
-| `.. _label:` above a title                                        | the anchor that `:ref:` leads to                       |
-| `.. _name: address`, `.. __: address`, `name_` and `` `text`__ `` | a link                                                 |
-| `:ref:`, `:func:`, `:class:`, `:attr:` and the roles of a domain  | a link to the title or to the object                   |
-| `.. [1]`, `.. [#]`, `.. [#name]`, `.. [*]`, `.. [CIT]` and `[1]_` | a footnote, numbered as the text numbers it            |
-| `.. \|name\| replace::`, `image::` and `unicode::`, and `\|name\|` | the text, the image or the character where the name is used |
-| `.. toctree::`                                                    | the list of its entries, unless it is `:hidden:`       |
+A label above a title is the anchor that `:ref:` leads to.
+`:doc:` links to the file of a document, `.rst` by default.
+`.. toctree::` gives a list of links to its documents.
+A `toctree` marked `:hidden:` gives nothing.
+A glob entry is written as code.
+
+<!-- site: widget tabs id=rst-references-example frame=Result -->
+
+### Source
+
+```rst
+Top
+===
+
+.. _where:
+
+Here
+----
+
+See :ref:`where` and `Here`_ and `an address`_.
+
+A footnote [1]_ and a substitution |name|.
+
+.. [1] The note.
+
+.. _an address: https://example.org
+
+.. |name| replace:: the text
+```
+
+### Markdown
+
+```markdown
+# Top
+
+## Here
+
+See [Here](#here) and [Here](#here) and [an address](https://example.org).
+
+A footnote [^1] and a substitution the text.
+
+[^1]: The note.
+```
+
+### Result
+
+#### Top
+
+##### Here
+
+See [Here](#here) and [Here](#here) and [an address](https://example.org).
+
+A footnote [^1] and a substitution the text.
+
+[^1]: The note.
+
+<!-- site: end -->
+
+## Conditions
+
+`.. only::` keeps its content.
+A tag of another builder drops it: `latex`, `pdf`, `epub`, `man`, `texinfo`, `text` and `xml`.
+`not html` drops it too.
+Any other tag keeps it.
+
+<!-- site: widget tabs id=rst-conditions-example frame=Result -->
+
+### Source
+
+```rst
+.. only:: latex
+
+   Print only.
+
+.. only:: html
+
+   Page only.
+
+.. only:: not latex
+
+   Kept too.
+
+.. comment line
+
+.. contents::
+
+Text after.
+```
+
+### Markdown
+
+```markdown
+Page only.
+
+Kept too.
+
+Text after.
+```
+
+### Result
+
+Page only.
+
+Kept too.
+
+Text after.
+
+<!-- site: end -->
 
 ## Domain objects
 
-| In the text                                                                      | In the Markdown                                |
-| -------------------------------------------------------------------------------- | ---------------------------------------------- |
-| `.. function::`, `.. class::`, `.. attribute::` and the like, with a domain such as `py:` or `js:` | a heading with the signature, then what describes it |
+`.. function::`, `.. class::`, `.. attribute::` and the like become a heading with the signature.
+A domain such as `py:` or `js:` can come before the name.
+`:param:` and `:returns:` become a list under the heading.
 
-The fields of an object, `:param:`, `:returns:` and the like, become a list under its heading.
+<!-- site: widget tabs id=rst-objects-example frame=Result -->
+
+### Source
+
+```rst
+Top
+===
+
+Part
+----
+
+.. py:function:: run(cmd, n)
+
+   Runs the command.
+
+   :param str cmd: the command
+   :param n: the count
+   :returns: nothing
+```
+
+### Markdown
+
+```markdown
+# Top
+
+## Part
+
+### `run(cmd, n)`
+
+Runs the command.
+
+- **cmd** (*str*): the command
+- **n**: the count
+- **Returns**: nothing
+```
+
+### Result
+
+#### Top
+
+##### Part
+
+###### `run(cmd, n)`
+
+Runs the command.
+
+- **cmd** (*str*): the command
+- **n**: the count
+- **Returns**: nothing
+
+<!-- site: end -->
 
 ## Anchors
 
-The anchors are the ones GitHub gives, so 2 headings with the same text get the numbers that a page
-gives them. A check that stops on repeated headings is turned off for such a site with `[lint]` and
-`disable = ["heading-dup"]`.
+The anchors are the ones GitHub gives.
+2 headings with the same text get a number.
+A site with such headings turns off the check with `[lint]` and `disable = ["heading-dup"]`.
 
 ## Left out
-
-These have no counterpart in Markdown and are left out:
 
 - a comment
 - `.. contents::` and `.. index::`
@@ -115,17 +660,12 @@ These have no counterpart in Markdown and are left out:
 
 ## Limitations
 
-| In the text                                                  | What the conversion does                                                   |
-| ------------------------------------------------------------ | -------------------------------------------------------------------------- |
-| a directive that the lists above do not name                 | its text as a code block, with its options                                 |
-| `.. literalinclude::` and the `:file:` of `.. csv-table::`   | not read, the directive stays as a code block                              |
-| `.. only::`                                                  | the content is kept whatever builder the condition names                   |
-| a list inside a cell of a `list-table`                       | the list is flattened to text with line breaks                             |
-| a role that is not known                                     | the text in code                                                           |
-| `:doc:` and a reference to a label that does not exist       | the text, with no link                                                     |
-| a substitution that is not defined                           | the name as written, with its bars escaped                                 |
-| an entry of `.. toctree::` with a glob                       | not expanded, and the item is cut to what follows the last slash           |
+| In the text                                  | What the conversion does                   |
+| -------------------------------------------- | ------------------------------------------ |
+| a directive not named above                  | its text as a code block                   |
+| a list inside a cell of a `list-table`       | flattened to text with line breaks         |
+| a role that is not known                     | the text in code                           |
+| a glob entry of `.. toctree::`               | not expanded                               |
 
-The conversion reads the text of a document, not the project around it. It does not run Sphinx, so
-nothing that an extension adds is known, and a cross reference to another document stays what the
-text says.
+The conversion does not run Sphinx.
+An extension adds nothing.

@@ -1,0 +1,113 @@
+//! The examples of the pages of the formats show the conversion that the formats give.
+
+use std::path::Path;
+
+/// The level of the first heading of a result, under the tabs that hold it.
+const FIRST: usize = 4;
+
+/// The examples of a page: for each widget of tabs whose id holds `example`, its source, its
+/// Markdown and the text of its tab `Result`. The source and the Markdown are the first 2 fenced
+/// blocks of the widget.
+fn examples(page: &str) -> Vec<(String, String, String)> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(page);
+    let text = std::fs::read_to_string(&path).expect("read the page");
+    let mut found = Vec::new();
+    for chunk in text.split("<!-- site: widget tabs id=").skip(1) {
+        let (id, rest) = chunk.split_once(" -->").expect("the end of the comment");
+        if !id.contains("example") {
+            continue;
+        }
+        let body = rest.split_once("<!-- site: end -->").expect("the end").0;
+        let mut blocks: Vec<String> = Vec::new();
+        let mut open: Option<(usize, Vec<&str>)> = None;
+        for line in body.lines() {
+            let ticks = line.chars().take_while(|&c| c == '`').count();
+            match &mut open {
+                None if ticks >= 3 => open = Some((ticks, Vec::new())),
+                Some((n, lines)) if ticks == *n && line.trim() == "`".repeat(*n) => {
+                    blocks.push(lines.join("\n"));
+                    open = None;
+                }
+                Some((_, lines)) => lines.push(line),
+                None => {}
+            }
+            if blocks.len() == 2 {
+                break;
+            }
+        }
+        assert_eq!(blocks.len(), 2, "{page}, {id}: a source and its Markdown");
+        let result = body
+            .split_once("\n### Result\n")
+            .expect("a Result tab")
+            .1
+            .trim()
+            .to_string();
+        found.push((blocks.remove(0), blocks.remove(0), result));
+    }
+    assert!(!found.is_empty(), "{page} holds an example");
+    found
+}
+
+/// The Markdown with its headings moved under the tabs that hold it, outside the code blocks.
+/// The distinct levels, shallowest first, take the levels `FIRST`, `FIRST + 1` and so on.
+fn demoted(markdown: &str) -> String {
+    let level_of = |line: &str| {
+        let level = line.chars().take_while(|&c| c == '#').count();
+        ((1..=6).contains(&level) && line[level..].starts_with(' ')).then_some(level)
+    };
+    let mut levels: Vec<usize> = Vec::new();
+    let mut fence = 0;
+    let mut lines: Vec<(String, Option<usize>)> = Vec::new();
+    for line in markdown.lines() {
+        let ticks = line.chars().take_while(|&c| c == '`').count();
+        let mut heading = None;
+        if fence == 0 && ticks >= 3 {
+            fence = ticks;
+        } else if fence > 0 && ticks == fence && line.trim() == "`".repeat(fence) {
+            fence = 0;
+        } else if fence == 0 {
+            heading = level_of(line);
+        }
+        if let Some(level) = heading
+            && !levels.contains(&level)
+        {
+            levels.push(level);
+        }
+        lines.push((line.to_string(), heading));
+    }
+    levels.sort_unstable();
+    lines
+        .into_iter()
+        .map(|(line, heading)| match heading {
+            Some(level) => {
+                let at = levels.iter().position(|&l| l == level).unwrap_or(0);
+                format!("{}{}", "#".repeat((FIRST + at).min(6)), &line[level..])
+            }
+            None => line,
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn check(page: &str, convert: fn(&str) -> String) {
+    for (source, markdown, result) in examples(page) {
+        let converted = convert(&source);
+        assert_eq!(converted.trim_end(), markdown, "{page}: the Markdown tab");
+        assert_eq!(demoted(&markdown), result, "{page}: the Result tab");
+    }
+}
+
+#[test]
+fn the_example_of_rst_is_what_the_conversion_gives() {
+    check("docs/rst.md", |s| dkt::rst::convert(s).markdown);
+}
+
+#[test]
+fn the_example_of_asciidoc_is_what_the_conversion_gives() {
+    check("docs/asciidoc.md", |s| dkt::asciidoc::convert(s).markdown);
+}
+
+#[test]
+fn the_example_of_haproxy_is_what_the_conversion_gives() {
+    check("docs/haproxy.md", |s| dkt::haproxy::convert(s).markdown);
+}

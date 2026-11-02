@@ -4,17 +4,18 @@ A site mixes documents of several formats. Each one is converted to Markdown whe
 so the pages look alike and the same search, menus and widgets apply.
 
 The properties file does not change from one format to another. The extension gives the format of a
-`.md` or a `.rst` file, and any other file names it with `format`.
+`.md`, `.rst` or `.adoc` file, and any other file names it with `format`.
 
 ```
 [[page]]
-src = "examples/rst/api.rst"
-url = "/examples/rst-sample/"
+src = "guide/api.rst"
 
 [[page]]
-src = "examples/haproxy/excerpt.txt"
+src = "guide/intro.adoc"
+
+[[page]]
+src = "haproxy/configuration.txt"
 format = "haproxy"
-url = "/examples/haproxy-sample/"
 ```
 
 ## The formats
@@ -49,7 +50,23 @@ draw
     Put a component on a page.
 ```
 
-See the [whole page](rst/api.rst), served from a `.rst` file.
+The page of [the rst format](../docs/rst.md) has a full example.
+
+### AsciiDoc
+
+Read as Asciidoctor documents are. Attributes, conditions, tables, admonitions and included files
+all come out as Markdown.
+
+```
+= Guide
+
+NOTE: Read the next part.
+
+* one
+* two
+```
+
+The page of [the asciidoc format](../docs/asciidoc.md) has a full example.
 
 ### HAProxy
 
@@ -64,7 +81,7 @@ balance <algorithm> [ <arguments> ]
     <algorithm> is the algorithm used to select a server.
 ```
 
-See the [whole page](haproxy/excerpt.txt), served from the text of the manual. The [HAProxy
+The page of [the haproxy format](../docs/haproxy.md) has a full example. The [HAProxy
 demo](https://cbonte.github.io/dkt/demos/haproxy/) builds 20 versions of it.
 
 <!-- site: end -->
@@ -74,7 +91,7 @@ demo](https://cbonte.github.io/dkt/demos/haproxy/) builds 20 versions of it.
 The converters are also commands, so a document can be checked before it is served.
 
 ```
-dkt convert examples/rst/api.rst
+dkt convert guide/api.rst
 dkt html --format haproxy configuration.txt
 ```
 

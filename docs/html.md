@@ -90,23 +90,28 @@ A fenced block whose language is `mermaid` is drawn as an SVG figure too. It hol
 sequence diagram, a state diagram, a class diagram or an entity-relationship diagram. A pie chart is
 drawn as a pie with a legend. A block that is not drawn stays a code block.
 
-A fenced block whose language is `dot`, `graphviz` or `gv` holds a Graphviz graph. It is drawn as
-a flowchart is, with the same layout, nodes and edges.
+A fenced block whose language is `dot`, `graphviz` or `gv` holds a Graphviz graph.
+It is drawn like a flowchart, with the same layout.
 
-| Source                         | Drawn as                                                           |
-| ------------------------------ | ------------------------------------------------------------------ |
-| `digraph`                      | edges with an arrow head                                           |
-| `graph`                        | edges with no head                                                 |
-| `rankdir`                      | the direction of the diagram                                       |
-| a `cluster` subgraph           | a titled box around its nodes, titled by its `label`               |
-| `label` and `shape` of a node  | its text, and its shape, a plain box for a shape that is not known |
-| `label` of an edge             | text in a pill on the edge                                         |
-| `style` of an edge             | `dashed` and `dotted` are dotted, `bold` is thick, `invis` hides it |
-| `dir` and `arrowhead`          | the heads at both ends                                             |
+| In the DOT                     | In the figure                          |
+| ------------------------------ | -------------------------------------- |
+| `digraph`                      | edges with an arrow head               |
+| `graph`                        | edges with no head                     |
+| `rankdir`                      | the direction                          |
+| a `cluster` subgraph           | a box titled by its `label`            |
+| `label` of a node              | its text                               |
+| `shape` of a node              | its shape                              |
+| `label` of an edge             | a pill on the edge                     |
+| `style=dashed` and `dotted`    | a dotted edge                          |
+| `style=bold`                   | a thick edge                           |
+| `style=invis`                  | no edge                                |
+| `dir` and `arrowhead`          | the heads of the edge                  |
 
-A node statement and an edge statement take the defaults of `node [...]` and `edge [...]`. An edge
-may join sets of nodes, `a -> {b c}`, and a port after a node name is ignored. A graph with a
-`record` node or a label written in HTML stays a code block.
+A shape that is not known is a box.
+`node [...]` and `edge [...]` set defaults.
+`a -> {b c}` makes 2 edges.
+A port after a node name is ignored.
+A graph with a `record` node or a label in HTML stays a code block.
 
 The figure is a vector drawing made for the page:
 

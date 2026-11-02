@@ -1,8 +1,9 @@
 # The haproxy format
 
-A page of a site can be a documentation text of HAProxy, such as `doc/configuration.txt`,
-`doc/intro.txt` or `doc/management.txt`. The site converts it to Markdown when it reads it, for the
-check and for the build, so the text stays as HAProxy writes it.
+Every command that takes a format reads a HAProxy documentation text as Markdown.
+A text such as `doc/configuration.txt`, `doc/intro.txt` or `doc/management.txt` is a page of a site.
+The site converts it when it builds and when it checks.
+The text stays as HAProxy writes it.
 
 ```
 [[page]]
@@ -11,49 +12,556 @@ format = "haproxy"
 section = "3.4"
 ```
 
-Every command that reads a format reads it with `--format haproxy`: `dkt convert` gives its
-Markdown, `dkt cat` shows it on the terminal, `dkt html` renders it and a `[[page]]` of a site
-publishes it. `dkt cat --section NAME` shows one keyword or one chapter.
+A `.txt` file is not a format of its own, so the `format` has to be written.
+The pages of a site are listed in its properties file.
+A version that has no management guide does not list one.
 
-The `format` has to be written, since a `.txt` file is not a format of its own. The pages of a site
-are listed in its properties file, so a version that has no management guide does not list one.
+| Command                       | What it does                          |
+| ----------------------------- | ------------------------------------- |
+| `dkt convert`                 | gives the Markdown                    |
+| `dkt cat`                     | shows the text on the terminal        |
+| `dkt cat --section NAME`      | shows 1 keyword or 1 chapter          |
+| `dkt html`                    | renders the text                      |
 
-## What the conversion gives
+Each of them takes `--format haproxy`.
 
-The text is read in one pass. Anything that is not recognised stays as preformatted text, so the
-conversion never loses a line.
+Each example below has 3 tabs.
+`Source` is the text.
+`Markdown` is what dkt reads.
+`Result` is the page.
 
-HAProxy wraps its text at 80 columns, so a line that ends with a full stop, a question mark, an
-exclamation mark, a colon, a semicolon or an ellipsis stops there on purpose. The conversion
-writes it as a line break, with 2 spaces at the end of the line, and joins the other lines with a
-space. A line that ends within 3 columns of the width, or whose next word could not have come in,
-only wraps: its punctuation is where the room ran out.
+## How the text is read
 
-| In the text                                                           | In the Markdown                                               |
-| --------------------------------------------------------------------- | ------------------------------------------------------------- |
-| the banner                                                            | the title, with the version after its first word              |
-| `Summary` and its numbered chapters                                   | a list of links                                               |
-| a numbered title underlined with dashes                               | a heading, one level per number                               |
-| a keyword and its syntax lines                                        | a heading with the name, then the syntax as code              |
-| a keyword defined in several chapters                                 | the name for the keyword reference, then the chapter title    |
-| `May be used in the following contexts`                               | a line of contexts                                            |
-| `May be used in sections`                                             | a line of the sections that have `yes`                        |
-| `Arguments`                                                           | a list of the arguments                                       |
-| `Example` and `Examples`                                              | the example as code                                           |
-| `See also`                                                            | a line                                                        |
-| `Note:` and its hanging text                                          | a GitHub alert                                                |
-| a table drawn with dashes and pluses                                  | a table, a header that groups columns naming each of them     |
-| a table drawn as a grid of borders and pipes                          | a table, a cell on several lines joined                       |
-| a drawing, with arrows, the borders of boxes or marks under a command | a diagram block, drawn as SVG on a site                       |
-| a list                                                                | a list, with the paragraphs, examples and lists under an item |
-| numbered items                                                        | an ordered list, from the first number                        |
-| names with descriptions that line up                                  | a list of definitions                                         |
-| columns lined up with spaces                                          | a table, a cell on several lines joined                       |
-| `Usable in:` and its marks                                            | a line of the places that have a mark                         |
-| a title underlined with dashes in a chapter                           | a bold line                                                   |
-| `Note:`, `Important note:`, `Warning:`                                | an alert of the matching kind                                 |
-| a keyword marked `(deprecated)`                                       | a warning under its heading                                   |
-| a keyword at the start of an item or of a row of the matrix           | a link to its definition                                      |
-| `section 7.3.6`, and a quoted keyword                                 | a link to the heading                                         |
-| an address that starts with `http`                                    | a link to itself                                              |
-| a comment that opens with a slash and a star in the first column      | left out                                                      |
+The text is read in one pass.
+What is not recognised stays as preformatted text.
+No line is lost.
+
+HAProxy wraps its text at 80 columns.
+A line that ends with `.`, `?`, `!`, `:`, `;` or an ellipsis stops there on purpose.
+The conversion writes it as a line break, with 2 spaces at the end of the line.
+The other lines join with a space.
+
+A line that ends within 3 columns of the width only wraps.
+So does a line whose next word could not have come in.
+Its punctuation is where the room ran out.
+
+## The banner and the chapters
+
+The banner gives the title, with the version after its first word.
+`Summary` gives a list of links.
+A numbered title underlined with dashes is a heading, 1 level per number.
+`section 2` in the text is a link to that heading.
+
+<!-- site: widget tabs id=haproxy-chapters-example frame=Result -->
+
+### Source
+
+```text
+                          ----------------------
+                          HAProxy
+                          Configuration Manual
+                          ----------------------
+                          version 3.4
+                          2026/06/03
+
+
+Summary
+-------
+
+1.    Quick introduction
+2.    Proxies
+
+1. Quick introduction
+---------------------
+
+HAProxy is a proxy.
+Its keywords are listed in section 2.
+
+2. Proxies
+----------
+
+A frontend listens.
+```
+
+### Markdown
+
+```markdown
+# HAProxy 3.4 Configuration Manual
+
+Version 3.4, 2026/06/03.
+
+## Summary
+
+- [1. Quick introduction](#1-quick-introduction)
+- [2. Proxies](#2-proxies)
+
+## 1. Quick introduction
+
+HAProxy is a proxy.  
+Its keywords are listed in [section 2](#2-proxies).
+
+## 2. Proxies
+
+A frontend listens.
+```
+
+### Result
+
+#### HAProxy 3.4 Configuration Manual
+
+Version 3.4, 2026/06/03.
+
+##### Summary
+
+- [1. Quick introduction](#1-quick-introduction)
+- [2. Proxies](#2-proxies)
+
+##### 1. Quick introduction
+
+HAProxy is a proxy.  
+Its keywords are listed in [section 2](#2-proxies).
+
+##### 2. Proxies
+
+A frontend listens.
+
+<!-- site: end -->
+
+## Keywords
+
+A keyword and its syntax lines give a heading with the name, then the syntax as code.
+A keyword defined in several chapters gets its name for the reference, then the chapter title.
+`May be used in sections` is a matrix in the text.
+It becomes a table of the sections and their marks.
+`Usable in:` becomes a line of the places that have a mark.
+`See also` becomes a line.
+A keyword marked `(deprecated)` gets a warning under its heading.
+
+<!-- site: widget tabs id=haproxy-keywords-example frame=Result -->
+
+### Source
+
+```text
+2. Keywords
+-----------
+
+bind <address>
+  Listens on an address.
+
+  May be used in the following contexts: tcp, http
+
+  May be used in sections :   defaults | frontend | listen | backend
+                                 no    |    yes   |   yes  |   no
+
+  Arguments :
+    <address> is the address to listen on.
+
+  Example :
+    listen www
+        bind :80
+
+  See also : "source"
+
+reqtarpit <search> [{if | unless} <cond>] (deprecated)
+  Tarpits a request.
+
+  May be used in sections :   defaults | frontend | listen | backend
+                                  no    |    yes   |   yes  |   yes
+```
+
+### Markdown
+
+````markdown
+# HAProxy documentation
+
+## 2. Keywords
+
+### [`bind`](#bind)
+
+```text
+bind <address>
+```
+
+Listens on an address.
+
+**Contexts:** tcp, http
+
+**Sections:**
+
+| defaults | frontend | listen | backend |
+| --- | --- | --- | --- |
+| no | yes | yes | no |
+
+**Arguments:**
+
+- `<address>` is the address to listen on.
+
+**Example:**
+
+```text
+listen www
+    bind :80
+```
+
+**See also:** "source"
+
+### [`reqtarpit`](#reqtarpit)
+
+```text
+reqtarpit <search> [{if | unless} <cond>] (deprecated)
+```
+
+> [!WARNING]
+> This keyword is deprecated.
+
+Tarpits a request.
+
+**Sections:**
+
+| defaults | frontend | listen | backend |
+| --- | --- | --- | --- |
+| no | yes | yes | yes |
+````
+
+### Result
+
+#### HAProxy documentation
+
+##### 2. Keywords
+
+###### [`bind`](#bind)
+
+```text
+bind <address>
+```
+
+Listens on an address.
+
+**Contexts:** tcp, http
+
+**Sections:**
+
+| defaults | frontend | listen | backend |
+| --- | --- | --- | --- |
+| no | yes | yes | no |
+
+**Arguments:**
+
+- `<address>` is the address to listen on.
+
+**Example:**
+
+```text
+listen www
+    bind :80
+```
+
+**See also:** "source"
+
+###### [`reqtarpit`](#reqtarpit)
+
+```text
+reqtarpit <search> [{if | unless} <cond>] (deprecated)
+```
+
+> [!WARNING]
+> This keyword is deprecated.
+
+Tarpits a request.
+
+**Sections:**
+
+| defaults | frontend | listen | backend |
+| --- | --- | --- | --- |
+| no | yes | yes | yes |
+
+<!-- site: end -->
+
+## Notes
+
+`Note:` and its hanging text give an alert.
+`Important note:` and `Warning:` give an alert of their kind.
+
+<!-- site: widget tabs id=haproxy-notes-example frame=Result -->
+
+### Source
+
+```text
+Note: this is a note,
+      on 2 lines.
+
+Important note: read it twice.
+
+Warning: this is risky.
+```
+
+### Markdown
+
+```markdown
+# HAProxy documentation
+
+> [!NOTE]
+> this is a note, on 2 lines.
+
+> [!IMPORTANT]
+> read it twice.
+
+> [!WARNING]
+> this is risky.
+```
+
+### Result
+
+#### HAProxy documentation
+
+> [!NOTE]
+> this is a note, on 2 lines.
+
+> [!IMPORTANT]
+> read it twice.
+
+> [!WARNING]
+> this is risky.
+
+<!-- site: end -->
+
+## Lists and definitions
+
+A list is a list.
+What is under an item stays under it.
+Numbered items give a numbered list, from the first number.
+Names with descriptions that line up give a list of definitions.
+A line that ends with a colon before a list is a bold line.
+
+<!-- site: widget tabs id=haproxy-lists-example frame=Result -->
+
+### Source
+
+```text
+The steps are :
+  1. read the file
+  2. parse it
+  3. write the result
+
+The methods are :
+  - round robin
+  - least connections
+      * with a nested item
+
+  roundrobin  Each server is used in turns.
+  static-rr   Each server is used in turns.
+```
+
+### Markdown
+
+```markdown
+# HAProxy documentation
+
+**The steps are:**
+
+1. read the file
+2. parse it
+3. write the result
+
+**The methods are:**
+
+- round robin
+- least connections
+
+  - with a nested item
+
+- `roundrobin` Each server is used in turns.
+- `static-rr` Each server is used in turns.
+```
+
+### Result
+
+#### HAProxy documentation
+
+**The steps are:**
+
+1. read the file
+2. parse it
+3. write the result
+
+**The methods are:**
+
+- round robin
+- least connections
+
+  - with a nested item
+
+- `roundrobin` Each server is used in turns.
+- `static-rr` Each server is used in turns.
+
+<!-- site: end -->
+
+## Tables
+
+A table drawn as a grid of borders and pipes is a table.
+A table drawn with dashes and pipes is a table.
+Columns lined up with spaces are a table.
+A header that groups columns names each of them.
+A cell on several lines is joined.
+
+<!-- site: widget tabs id=haproxy-tables-example frame=Result -->
+
+### Source
+
+```text
+The grid :
+
+  +-------+---------+
+  | name  | status  |
+  +-------+---------+
+  | linux | yes     |
+  | bsd   | partial |
+  +-------+---------+
+
+The dashes and pipes :
+
+  Keyword       | Meaning
+  --------------+----------------
+  bind          | Listens.
+  server        | Sends traffic.
+
+The columns :
+
+  Name    Meaning
+  http    Layer 7 mode.
+  tcp     Layer 4 mode.
+```
+
+### Markdown
+
+```markdown
+# HAProxy documentation
+
+The grid :
+
+| name | status |
+| --- | --- |
+| linux | yes |
+| bsd | partial |
+
+The dashes and pipes :
+
+| Keyword | Meaning |
+| --- | --- |
+| bind | Listens. |
+| server | Sends traffic. |
+
+The columns :
+
+| Name | Meaning |
+| --- | --- |
+| http | Layer 7 mode. |
+| tcp | Layer 4 mode. |
+```
+
+### Result
+
+#### HAProxy documentation
+
+The grid :
+
+| name | status |
+| --- | --- |
+| linux | yes |
+| bsd | partial |
+
+The dashes and pipes :
+
+| Keyword | Meaning |
+| --- | --- |
+| bind | Listens. |
+| server | Sends traffic. |
+
+The columns :
+
+| Name | Meaning |
+| --- | --- |
+| http | Layer 7 mode. |
+| tcp | Layer 4 mode. |
+
+<!-- site: end -->
+
+## Links and comments
+
+A quoted keyword is a link to its heading.
+A keyword at the start of an item, or of a row of the keyword matrix, is a link to its definition.
+An address that starts with `http` is a link to itself.
+A comment that opens with a slash and a star in the first column is left out.
+
+<!-- site: widget tabs id=haproxy-links-example frame=Result -->
+
+### Source
+
+```text
+2. Keywords
+-----------
+
+The keyword "bind" is described in section 2.
+See https://www.haproxy.org for more.
+
+bind <address>
+  Listens on an address.
+
+/* This comment is left out. */
+
+Text after the comment.
+```
+
+### Markdown
+
+````markdown
+# HAProxy documentation
+
+## 2. Keywords
+
+The keyword [`bind`](#bind) is described in [section 2](#2-keywords).  
+See <https://www.haproxy.org> for more.
+
+### [`bind`](#bind)
+
+```text
+bind <address>
+```
+
+Listens on an address.
+
+Text after the comment.
+````
+
+### Result
+
+#### HAProxy documentation
+
+##### 2. Keywords
+
+The keyword [`bind`](#bind) is described in [section 2](#2-keywords).  
+See <https://www.haproxy.org> for more.
+
+###### [`bind`](#bind)
+
+```text
+bind <address>
+```
+
+Listens on an address.
+
+Text after the comment.
+
+<!-- site: end -->
+
+## Left out
+
+- a comment that opens with a slash and a star in the first column
+
+## Limitations
+
+| In the text                                          | What the conversion does                      |
+| ---------------------------------------------------- | --------------------------------------------- |
+| a layout that is not recognised                      | preformatted text                             |
+| aligned columns with a row of dashes under the header | the row of dashes stays a row                |
+| a drawing of boxes with arrows                       | may be read as a table                        |
