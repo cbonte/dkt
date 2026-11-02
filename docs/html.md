@@ -27,9 +27,10 @@ in a `div` with the class `table-wrap`, so that a wide table scrolls. An alert b
 | ---------- | --------- | --------------------------------------------------- |
 | `markdown` | `.md`     | Markdown, the default for the standard input        |
 | `rst`      | `.rst`    | [reStructuredText](rst.md), as Sphinx documents are |
+| `asciidoc` | `.adoc`   | [AsciiDoc](asciidoc.md), as Asciidoctor documents are |
 | `haproxy`  | none      | a [documentation text of HAProxy](haproxy.md)       |
 
-`--format` names the format. A file whose extension is not `.md` or `.rst` needs it, a `.txt` file
+`--format` names the format. A file whose extension is not `.md`, `.rst` or `.adoc` needs it, a `.txt` file
 included, and so does the format `haproxy`. Every other part of this page, the anchors, the diagrams
 and the template, works the same for each format, since each one is read as Markdown first.
 

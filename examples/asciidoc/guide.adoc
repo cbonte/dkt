@@ -1,0 +1,43 @@
+= Installation guide
+Jane Doe <jane@example.org>
+:product: Widget
+
+{product} is *fast*, _small_ and `safe`.
+
+== Requirements
+
+NOTE: A recent system is needed.
+
+.Supported systems
+[cols="2,1,1",options="header"]
+|===
+|System |Version |Status
+|Linux |6.x |yes
+|macOS |15 |beta
+|===
+
+* Disk space
+* Memory
+** At least 2 GB
+** Preferably 8 GB
+
+== Steps
+
+. Download the archive.
+. Unpack it.
++
+[source,bash]
+----
+$ tar xf widget.tar.gz
+----
+. Run it, see <<_requirements>>.
+
+CPU:: The processor.
+RAM:: The memory.
+
+[IMPORTANT]
+====
+Back up your data first.
+====
+
+See https://example.org/docs[the documentation] or press kbd:[Ctrl+Alt+Del].

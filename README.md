@@ -25,6 +25,7 @@ Every document is read as Markdown first.
 | ---------------------------------------- | --------- | ----------------------------------- |
 | Markdown                                 | `.md`     | every command                       |
 | [reStructuredText](docs/rst.md)          | `.rst`    | `cat`, `convert`, `html` and `site` |
+| [AsciiDoc](docs/asciidoc.md)             | `.adoc`   | `cat`, `convert`, `html` and `site` |
 | [HAProxy documentation](docs/haproxy.md) | none      | `cat`, `convert`, `html` and `site` |
 
 - A file with another extension needs `--format`, a `.txt` file included.

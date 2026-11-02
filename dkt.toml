@@ -42,7 +42,7 @@ pager = true
 [[page]]
 glob = "docs/*.md"
 section = "commands"
-order = ["cat", "fmt", "toc", "lint", "convert", "html", "site", "widgets", "rst", "haproxy"]
+order = ["cat", "fmt", "toc", "lint", "convert", "html", "site", "widgets", "rst", "asciidoc", "haproxy"]
 
 [[page]]
 glob = "examples/*.md"
@@ -54,6 +54,12 @@ src = "examples/rst/api.rst"
 url = "/examples/rst-sample/"
 section = "examples"
 title = "reStructuredText sample"
+
+[[page]]
+src = "examples/asciidoc/guide.adoc"
+url = "/examples/asciidoc-sample/"
+section = "examples"
+title = "AsciiDoc sample"
 
 [[page]]
 src = "examples/haproxy/excerpt.txt"

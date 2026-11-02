@@ -20,7 +20,7 @@
 | ------------ | --------------------------------------------------------------------------------------------------------------- | -------- | ------- |
 | `html`       | Draw a Graphviz DOT graph as a diagram, with the layered layout of the Mermaid drawer.                          | 1        | Done    |
 | formats      | Read an OpenAPI description as a reference page.                                                                | 1        | Planned |
-| formats      | Read an AsciiDoc document.                                                                                      | 1        | Planned |
+| formats      | Read an AsciiDoc document.                                                                                      | 1        | Done    |
 | `convert`    | Write a manual page, in roff, from a document.                                                                  | 2        | Planned |
 | `replay`     | Play a full screen session through a terminal emulator in the browser.                                          | 3        | Planned |
 | `confluence` | Render pages as storage format: blocks, inlines, links, anchors, images and attachments.                        | 1        | Planned |

@@ -65,6 +65,23 @@ fn the_extension_gives_the_format_and_an_unknown_one_is_an_error() {
 }
 
 #[test]
+fn an_asciidoc_file_comes_out_as_markdown() {
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("asciidoc-convert");
+    std::fs::create_dir_all(&dir).expect("create dir");
+    std::fs::write(
+        dir.join("main.adoc"),
+        "= Doc\n:name: dkt\n\n{name} reads *AsciiDoc*.\n\n== Part\n\ninclude::part.adoc[]\n",
+    )
+    .expect("write main");
+    std::fs::write(dir.join("part.adoc"), "* one\n* two\n").expect("write part");
+    let out = run(&[dir.join("main.adoc").to_str().expect("a path")], "");
+    let text = stdout(&out);
+    assert!(text.contains("# Doc"), "{text}");
+    assert!(text.contains("dkt reads **AsciiDoc**."), "{text}");
+    assert!(text.contains("## Part\n\n- one\n- two"), "{text}");
+}
+
+#[test]
 fn an_included_file_takes_the_place_of_its_directive() {
     let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("rst-include");
     std::fs::create_dir_all(dir.join("part")).expect("create dir");

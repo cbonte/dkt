@@ -153,9 +153,9 @@ comes after it in the title of the browser and in the search, so that the same p
 can be told apart.
 
 The `format` of a page says how its file is written. It is `markdown`, `rst` for reStructuredText,
-or `haproxy` for a documentation text of HAProxy. A document that is not Markdown is converted
-before the check and the build. The format comes from the extension when omitted for `.md` and
-`.rst`. Any other extension needs a `format`, and so does a `.txt` file, which is not a format of
+`asciidoc` for AsciiDoc, or `haproxy` for a documentation text of HAProxy. A document that is not
+Markdown is converted before the check and the build. The format comes from the extension when
+omitted for `.md`, `.rst` and `.adoc`. Any other extension needs a `format`, and so does a `.txt` file, which is not a format of
 its own.
 
 ```

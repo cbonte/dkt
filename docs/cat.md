@@ -12,8 +12,9 @@ dkt cat api.rst
 dkt cat --format haproxy --section tune.bufsize configuration.txt
 ```
 
-The format comes from the extension, `.md` giving Markdown and `.rst` giving reStructuredText, and
-it is Markdown for the standard input. `--format markdown|rst|haproxy` names it. A file with any
+The format comes from the extension, `.md` giving Markdown, `.rst` giving reStructuredText and
+`.adoc` giving AsciiDoc, and it is Markdown for the standard input.
+`--format markdown|rst|asciidoc|haproxy` names it. A file with any
 other extension, a `.txt` file included, is written as it is, as the standard `cat` does, with a
 warning on stderr that says to give the format. The document is read as Markdown first, so every
 option below applies to each format.
