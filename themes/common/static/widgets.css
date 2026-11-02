@@ -206,3 +206,14 @@ html pre.dkt-screen code { background: none; padding: 0; color: inherit; font: i
   .dkt-ready [data-dkt-part].dkt-lit, .dkt-ready [data-dkt-part].dkt-fresh { filter: none !important; animation: none; }
   .dkt-ready[data-widget="scene"] [data-dkt-end] { filter: drop-shadow(0 0 1.5px var(--dkt-scene-lit, var(--accent, #c2410c))) drop-shadow(0 0 5px var(--dkt-scene-lit, var(--accent, #c2410c))) !important; }
 }
+
+/* A name defined in several places */
+.dkt-choice-ready { position: relative; display: inline-block; }
+.dkt-choice-toggle { padding: 0; font: inherit; color: var(--accent, #c2410c); background: none; border: 0; border-bottom: 1px dotted currentColor; cursor: pointer; }
+.dkt-choice-toggle::after { content: ""; display: inline-block; margin-left: 4px; vertical-align: middle; border: 4px solid transparent; border-top-color: currentColor; border-bottom-width: 0; }
+.dkt-choice-menu { position: absolute; z-index: 10; left: 0; top: 100%; min-width: 14em; margin: 4px 0 0; padding: 4px 0; list-style: none; background: var(--bg, #fff); border: 1px solid var(--line, #e3e6eb); border-radius: 6px; box-shadow: 0 4px 16px rgba(0, 0, 0, .15); }
+.dkt-choice-menu[hidden] { display: none; }
+.dkt-choice-menu li { margin: 0; padding: 0; }
+.dkt-choice-menu a { display: block; padding: 4px 12px; color: var(--fg, #16181d); text-decoration: none; white-space: nowrap; }
+.dkt-choice-menu a:hover { color: var(--accent, #c2410c); background: var(--surface, #f6f7f9); }
+.dkt-choice-header { padding: 4px 12px; color: var(--muted, #5b6370); font-size: 12px; }

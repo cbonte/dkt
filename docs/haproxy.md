@@ -390,6 +390,157 @@ Each start of a name has them too, so `option` leads to the first `option` keywo
 The prefix `no` has none.  
 A name of more than 4 words has none.
 
+## A keyword of several chapters
+
+A name that several chapters define is written as a link, then the chapters in parentheses.  
+The link goes to the reference of the keywords when it defines the name, else to the first chapter.  
+Each chapter is a link to its own heading.
+
+The site turns them into a menu that opens on the name.  
+GitHub and the terminal show the links as they are.
+
+<!-- site: widget tabs id=haproxy-choices-example frame=Result -->
+
+### Source
+
+```text
+1. Introduction
+---------------
+
+A delay is set with "timeout".
+
+2. Proxies
+----------
+
+timeout <name>
+  Sets a delay.
+
+  May be used in sections :   defaults | frontend | listen | backend
+                                  yes   |    yes   |   yes  |   yes
+
+3. Peers
+--------
+
+timeout <name>
+  Sets a delay for the peers.
+
+  May be used in sections :   defaults | frontend | listen | backend
+                                  no    |    no    |   yes  |   no
+
+4. Notes
+--------
+
+Keep "timeout" short.
+```
+
+### Markdown
+
+````markdown
+# HAProxy documentation
+
+## 1. Introduction
+
+A delay is set with <span data-choice>[`timeout`](#timeout-proxies) ([Proxies](#timeout-proxies), [Peers](#timeout-peers))</span>.
+
+## 2. Proxies
+
+<a name="timeout"></a>
+<a name="2-timeout"></a>
+<a name="timeout (Proxies)"></a>
+
+### [`timeout` (Proxies)](#timeout-proxies)
+
+```text
+timeout <name>
+```
+
+Sets a delay.
+
+**May be used in sections:**
+
+| defaults | frontend | listen | backend |
+| --- | --- | --- | --- |
+| ✓ yes | ✓ yes | ✓ yes | ✓ yes |
+
+## 3. Peers
+
+<a name="timeout"></a>
+<a name="3-timeout"></a>
+<a name="timeout (Peers)"></a>
+
+### [`timeout` (Peers)](#timeout-peers)
+
+```text
+timeout <name>
+```
+
+Sets a delay for the peers.
+
+**May be used in sections:**
+
+| defaults | frontend | listen | backend |
+| --- | --- | --- | --- |
+| ✗ no | ✗ no | ✓ yes | ✗ no |
+
+## 4. Notes
+
+Keep <span data-choice>[`timeout`](#timeout-proxies) ([Proxies](#timeout-proxies), [Peers](#timeout-peers))</span> short.
+````
+
+### Result
+
+#### HAProxy documentation
+
+##### 1. Introduction
+
+A delay is set with <span data-choice>[`timeout`](#timeout-proxies) ([Proxies](#timeout-proxies), [Peers](#timeout-peers))</span>.
+
+##### 2. Proxies
+
+<a name="timeout"></a>
+<a name="2-timeout"></a>
+<a name="timeout (Proxies)"></a>
+
+###### [`timeout` (Proxies)](#timeout-proxies)
+
+```text
+timeout <name>
+```
+
+Sets a delay.
+
+**May be used in sections:**
+
+| defaults | frontend | listen | backend |
+| --- | --- | --- | --- |
+| ✓ yes | ✓ yes | ✓ yes | ✓ yes |
+
+##### 3. Peers
+
+<a name="timeout"></a>
+<a name="3-timeout"></a>
+<a name="timeout (Peers)"></a>
+
+###### [`timeout` (Peers)](#timeout-peers)
+
+```text
+timeout <name>
+```
+
+Sets a delay for the peers.
+
+**May be used in sections:**
+
+| defaults | frontend | listen | backend |
+| --- | --- | --- | --- |
+| ✗ no | ✗ no | ✓ yes | ✗ no |
+
+##### 4. Notes
+
+Keep <span data-choice>[`timeout`](#timeout-proxies) ([Proxies](#timeout-proxies), [Peers](#timeout-peers))</span> short.
+
+<!-- site: end -->
+
 ## The keyword matrix
 
 | In the text                     | In the Markdown          |

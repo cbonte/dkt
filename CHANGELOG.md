@@ -18,6 +18,7 @@
 - formats: read an OpenAPI description as a reference page.
 - convert: write a manual page, in roff, from a document.
 - haproxy: answer to the anchors of the HTML manual for a keyword.
+- haproxy: open a menu of the chapters on a keyword that several define.
 - openapi: put the examples of a body or of the responses in tabs.
 
 ## Changed

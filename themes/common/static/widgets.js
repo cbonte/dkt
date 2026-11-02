@@ -609,8 +609,56 @@
     }
   }
 
+  // A name that is defined in several places is written `<span data-choice>` around a link and the
+  // links of the places. The first link becomes a button that opens the others as a menu.
+  function choices() {
+    var open = null;
+    function close() {
+      if (!open) return;
+      open.menu.hidden = true;
+      open.toggle.setAttribute("aria-expanded", "false");
+      open = null;
+    }
+    document.addEventListener("click", function (event) {
+      if (open && !open.node.contains(event.target)) close();
+    });
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape") close();
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("span[data-choice]"), function (node) {
+      var links = node.querySelectorAll("a");
+      if (links.length < 3) return;
+      var toggle = make("button", "dkt-choice-toggle");
+      toggle.type = "button";
+      toggle.setAttribute("aria-expanded", "false");
+      toggle.setAttribute("aria-haspopup", "true");
+      toggle.innerHTML = links[0].innerHTML;
+      var menu = make("ul", "dkt-choice-menu");
+      menu.hidden = true;
+      menu.appendChild(make("li", "dkt-choice-header", "Defined in sections:"));
+      Array.prototype.slice.call(links, 1).forEach(function (link) {
+        var item = make("li");
+        item.appendChild(link);
+        menu.appendChild(item);
+      });
+      node.textContent = "";
+      node.appendChild(toggle);
+      node.appendChild(menu);
+      node.classList.add("dkt-choice-ready");
+      toggle.addEventListener("click", function () {
+        var wasOpen = open && open.node === node;
+        close();
+        if (wasOpen) return;
+        menu.hidden = false;
+        toggle.setAttribute("aria-expanded", "true");
+        open = { node: node, menu: menu, toggle: toggle };
+      });
+    });
+  }
+
   function start() {
     copyButtons();
+    choices();
     var later = [];
     Array.prototype.forEach.call(document.querySelectorAll(".dkt-widget"), function (root) {
       if (builders[root.getAttribute("data-widget")]) build(root);

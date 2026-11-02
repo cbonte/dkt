@@ -17,9 +17,26 @@ struct Links {
     /// The names that have a placeholder, such as `map_<match_type>`, with the anchor of their
     /// keyword: any name that fits the pattern links there.
     patterns: Vec<(String, String)>,
+    /// For a keyword defined in several chapters, the title and the anchor of its heading in each.
+    choices: HashMap<String, Vec<(String, String)>>,
 }
 
 impl Links {
+    /// The link to a keyword, with the places that define it when there are several.
+    fn reference(&self, shown: &str, name: &str, anchor: &str) -> String {
+        let link = format!("[{shown}](#{anchor})");
+        match self.choices.get(name) {
+            Some(places) => {
+                let places: Vec<String> = places
+                    .iter()
+                    .map(|(title, anchor)| format!("[{}](#{anchor})", inline_title(title)))
+                    .collect();
+                format!("<span data-choice>{link} ({})</span>", places.join(", "))
+            }
+            None => link,
+        }
+    }
+
     /// The anchor of the keyword that a name stands for.
     fn find(&self, name: &str) -> Option<&String> {
         self.keywords.get(name).or_else(|| {
@@ -195,12 +212,28 @@ fn links(banner: &Banner, blocks: &[Block]) -> Links {
     let mut sections = HashMap::new();
     let mut keywords: HashMap<String, (String, bool)> = HashMap::new();
     let mut groups: HashMap<String, String> = HashMap::new();
+    let mut choices: HashMap<String, Vec<(String, String)>> = HashMap::new();
+    let titles: HashMap<String, String> = blocks
+        .iter()
+        .filter_map(|b| match b {
+            Block::Heading { number, title } if !number.is_empty() => {
+                Some((number.clone(), title.clone()))
+            }
+            _ => None,
+        })
+        .collect();
+    let mut places: HashMap<String, Vec<(String, String, String)>> = HashMap::new();
     for head in headings(banner, blocks) {
         let anchor = github_anchor(&head.text, &mut seen);
         if let Some(n) = head.number {
             sections.entry(n).or_insert(anchor);
         } else if let Some((name, chapter)) = head.keyword {
             let preferred = chapter == PREFERRED;
+            let title = titles.get(&chapter).cloned().unwrap_or_default();
+            places
+                .entry(name.clone())
+                .or_default()
+                .push((chapter.clone(), title, anchor.clone()));
             // Every start of the name, such as `option` and `option pgsql-check` for
             // `option pgsql-check user`, stands for the group of the keywords that start with it.
             for (at, _) in name.match_indices(' ') {
@@ -215,6 +248,19 @@ fn links(banner: &Banner, blocks: &[Block]) -> Links {
                     keywords.insert(name, (anchor, preferred));
                 }
             }
+        }
+    }
+    for (name, found) in places {
+        let mut seen: Vec<&str> = Vec::new();
+        let mut list = Vec::new();
+        for (chapter, title, anchor) in &found {
+            if !seen.contains(&chapter.as_str()) {
+                seen.push(chapter);
+                list.push((title.clone(), anchor.clone()));
+            }
+        }
+        if list.len() > 1 {
+            choices.insert(name, list);
         }
     }
     let mut keywords: HashMap<String, String> =
@@ -252,6 +298,7 @@ fn links(banner: &Banner, blocks: &[Block]) -> Links {
         keywords,
         groups,
         patterns,
+        choices,
     }
 }
 
@@ -393,7 +440,11 @@ fn inline(text: &str, links: &Links) -> String {
                     if call_end(&inner) == inner.len()
                         && let Some(anchor) = links.find(call_name(&inner))
                     {
-                        out.push_str(&format!("[`{inner}`](#{anchor})"));
+                        out.push_str(&links.reference(
+                            &format!("`{inner}`"),
+                            call_name(&inner),
+                            anchor,
+                        ));
                         i += len + 2;
                         continue;
                     }
@@ -529,8 +580,8 @@ fn item_text(text: &str, links: &Links) -> String {
         && (text.len() == end || text[end..].starts_with([' ', ':']))
     {
         return format!(
-            "[`{}`](#{anchor}){}",
-            &text[..end],
+            "{}{}",
+            links.reference(&format!("`{}`", &text[..end]), call_name(text), anchor),
             inline(&text[end..], links)
         );
     }
@@ -541,7 +592,11 @@ fn item_text(text: &str, links: &Links) -> String {
         if let Some(anchor) = links.keywords.get(&name)
             && (rest.is_empty() || rest.starts_with([' ', ':']))
         {
-            return format!("[`{name}`](#{anchor}){}", inline(rest, links));
+            return format!(
+                "{}{}",
+                links.reference(&format!("`{name}`"), &name, anchor),
+                inline(rest, links)
+            );
         }
     }
     let word = words[0];
@@ -888,6 +943,28 @@ fn inline_title(title: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_defined_in_several_chapters_links_to_each() {
+        let md = markdown_of(
+            "2. A\n----\n\ntimeout <n>\n  Text.\n\n3. B\n----\n\ntimeout <n>\n  Text.\n\nUse \"timeout\" now.\n",
+        );
+        assert!(
+            md.contains("<span data-choice>[`timeout`](#timeout-a) ([A](#timeout-a), [B](#timeout-b))</span>"),
+            "{md}"
+        );
+    }
+
+    #[test]
+    fn a_name_defined_once_is_a_plain_link() {
+        let md = markdown_of("2. A\n----\n\ntimeout <n>\n  Text.\n\nUse \"timeout\" now.\n");
+        assert!(
+            md.contains("Use \"[`timeout`](#timeout)\" now")
+                || md.contains("[`timeout`](#timeout)"),
+            "{md}"
+        );
+        assert!(!md.contains("data-choice"));
+    }
 
     #[test]
     fn a_keyword_answers_to_the_anchors_of_the_html_manual() {
