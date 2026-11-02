@@ -20,6 +20,9 @@ pre.dkt-copyable:hover .dkt-copy, .dkt-copy:focus-visible, .dkt-copy[data-done] 
 .dkt-tab[aria-selected="true"] { color: var(--accent, #c2410c); border-bottom-color: var(--accent, #c2410c); }
 .dkt-tab:hover { color: var(--fg, #16181d); }
 .dkt-panel[hidden] { display: none; }
+.dkt-framed { padding: 16px 20px; border: 1px solid var(--line, #e3e6eb); border-radius: 10px; background: var(--surface, #f6f7f9); }
+.dkt-framed > :first-child { margin-top: 0; }
+.dkt-framed > :last-child { margin-bottom: 0; }
 
 /* Progress of a checklist or of steps */
 .dkt-progress { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; color: var(--muted, #5b6370); font-size: 13px; }

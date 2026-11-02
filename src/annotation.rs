@@ -28,7 +28,7 @@ pub enum Kind {
 /// The components a `widget` annotation can name, with the keys and the flags each one takes
 /// besides `id`.
 pub const WIDGETS: [(&str, &[&str], &[&str]); 16] = [
-    ("tabs", &["group"], &[]),
+    ("tabs", &["group", "frame"], &[]),
     ("checklist", &[], &[]),
     ("quiz", &["answer"], &[]),
     ("steps", &[], &[]),

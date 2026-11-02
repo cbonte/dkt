@@ -140,6 +140,8 @@
     var tabsList = [];
     var panels = groups.map(function (group, i) {
       var panel = make("div", "dkt-panel");
+      var named = (group.heading.querySelector("a") || group.heading).textContent.trim();
+      if (named === root.getAttribute("data-frame")) panel.classList.add("dkt-framed");
       panel.id = "dkt-" + id + "-panel-" + i;
       panel.setAttribute("role", "tabpanel");
       panel.setAttribute("aria-labelledby", "dkt-" + id + "-tab-" + i);

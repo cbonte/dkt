@@ -124,6 +124,7 @@ its panel. What comes before the first heading stays above the tabs.
 | Option  | Value  | Effect                                         |
 | ------- | ------ | ---------------------------------------------- |
 | `group` | a name | the tabs with the same group follow each other |
+| `frame` | a tab name | the panel of that tab gets the frame of a code block |
 
 A group matches the tabs by their text. A reader who picks `macOS` in one group gets `macOS` in all
 the others of the page and of the next pages, and a group that has no such tab stays as it is.

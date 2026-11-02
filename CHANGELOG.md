@@ -6,6 +6,7 @@
 - html: draw a Graphviz DOT graph as a diagram, from a dot block.
 - cat: draw a Graphviz DOT graph with box characters.
 - site: show the groups of a section in the menu and on the page of the section.
+- widgets: frame the panel of a tab, with frame on tabs.
 
 ## Fixed
 
