@@ -353,6 +353,11 @@ fn anchor_block(anchors: &[String]) -> String {
     out
 }
 
+/// A word that a block opens with, such as `Example:`, in bold and in a `span` that a theme styles.
+fn label(word: &str, kind: &str) -> String {
+    format!("**<span class=\"dkt-label dkt-label-{kind}\">{word}:</span>**")
+}
+
 fn fence(lines: &[String], out: &mut String) {
     fence_as("text", lines, out);
 }
@@ -749,11 +754,7 @@ pub fn render(banner: &Banner, blocks: &[Block]) -> String {
                 }
                 out.push('\n');
             }
-            Block::Keyword {
-                name,
-                syntax,
-                deprecated,
-            } => {
+            Block::Keyword { name, syntax, .. } => {
                 seen_heading = true;
                 let (head, anchor) = keyword_heads
                     .next()
@@ -772,9 +773,6 @@ pub fn render(banner: &Banner, blocks: &[Block]) -> String {
                 out.push_str(&anchor_block(&keyword_anchors(name, &chapter, &titles)));
                 out.push_str(&format!("{} {shown}\n\n", "#".repeat((level + 1).min(6))));
                 fence_as(super::colour::SYNTAX, syntax, &mut out);
-                if *deprecated {
-                    out.push_str("> [!WARNING]\n> (deprecated)\n\n");
-                }
             }
             other => content(other, &links, &mut out),
         }
@@ -825,11 +823,15 @@ fn content(block: &Block, links: &Links, out: &mut String) {
         }
         Block::Arguments { word, text, items } => {
             if items.is_empty() && !text.is_empty() {
-                out.push_str(&format!("**{word}:** {}\n\n", inline(text, links)));
+                out.push_str(&format!(
+                    "{} {}\n\n",
+                    label(word, "arguments"),
+                    inline(text, links)
+                ));
             } else if items.is_empty() {
-                out.push_str(&format!("**{word}:**\n\n"));
+                out.push_str(&format!("{}\n\n", label(word, "arguments")));
             } else {
-                out.push_str(&format!("**{word}:**\n\n"));
+                out.push_str(&format!("{}\n\n", label(word, "arguments")));
                 for (name, description) in items {
                     out.push_str(&format!("- `{name}` {}\n", inline(description, links)));
                 }
@@ -838,12 +840,20 @@ fn content(block: &Block, links: &Links, out: &mut String) {
         }
         Block::Example { word, text, code } => {
             if code.is_empty() {
-                out.push_str(&format!("**{word}:** {}\n\n", inline(text, links)));
+                out.push_str(&format!(
+                    "{} {}\n\n",
+                    label(word, "example"),
+                    inline(text, links)
+                ));
             } else {
                 if text.is_empty() {
-                    out.push_str(&format!("**{word}:**\n\n"));
+                    out.push_str(&format!("{}\n\n", label(word, "example")));
                 } else {
-                    out.push_str(&format!("**{word}:** {}\n\n", inline(text, links)));
+                    out.push_str(&format!(
+                        "{} {}\n\n",
+                        label(word, "example"),
+                        inline(text, links)
+                    ));
                 }
                 // An example may draw a schema as well as show a configuration.
                 if super::blocks::is_figure(code) {
@@ -925,7 +935,11 @@ fn content(block: &Block, links: &Links, out: &mut String) {
             }
             out.push('\n');
         }
-        Block::SeeAlso(text) => out.push_str(&format!("**See also:** {}\n\n", inline(text, links))),
+        Block::SeeAlso(text) => out.push_str(&format!(
+            "{} {}\n\n",
+            label("See also", "seealso"),
+            inline(text, links)
+        )),
         Block::Heading { .. } | Block::Summary(_) | Block::Keyword { .. } => {}
     }
 }

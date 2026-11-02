@@ -91,12 +91,24 @@ math { font-size: 1.1em; }
 math[display="block"] { display: block; margin: 1em 0; overflow-x: auto; }
 
 /* The code blocks of the documentation of HAProxy */
-:root { --hl-optional: #1d4ed8; --hl-choice: #b91c1c; --hl-argument: #15803d; --hl-comment: #6b7280; }
+:root { --hl-optional: #1d4ed8; --hl-choice: #b91c1c; --hl-argument: #15803d; --hl-comment: #6b7280; --hl-deprecated: #b45309; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) { --hl-optional: #7aa7ff; --hl-choice: #f58a8a; --hl-argument: #6fd58c; --hl-comment: #9aa3b2; }
+  :root:not([data-theme="light"]) { --hl-optional: #7aa7ff; --hl-choice: #f58a8a; --hl-argument: #6fd58c; --hl-comment: #9aa3b2; --hl-deprecated: #f0a050; }
 }
-:root[data-theme="dark"] { --hl-optional: #7aa7ff; --hl-choice: #f58a8a; --hl-argument: #6fd58c; --hl-comment: #9aa3b2; }
+:root[data-theme="dark"] { --hl-optional: #7aa7ff; --hl-choice: #f58a8a; --hl-argument: #6fd58c; --hl-comment: #9aa3b2; --hl-deprecated: #f0a050; }
 .hl-optional { color: var(--hl-optional); }
 .hl-choice { color: var(--hl-choice); }
 .hl-argument { color: var(--hl-argument); }
 .hl-comment { color: var(--hl-comment); font-style: italic; }
+.hl-deprecated { color: var(--hl-deprecated); font-style: italic; }
+
+/* The words that open a block of the documentation of HAProxy */
+.dkt-label { font-size: .75em; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--label, inherit); }
+p:has(.dkt-label-arguments), p:has(.dkt-label-arguments) + :is(ul, pre) { --label: #0284c7; }
+p:has(.dkt-label-example), p:has(.dkt-label-example) + :is(ul, pre) { --label: #15803d; }
+p:has(.dkt-label-arguments, .dkt-label-example) { border-left: 3px solid var(--label); padding-left: 12px; }
+p:has(.dkt-label-arguments, .dkt-label-example) + ul { border-left: 3px solid var(--label); padding-left: calc(12px + 1.2em); }
+p:has(.dkt-label-arguments, .dkt-label-example) + pre { border-left: 3px solid var(--label); border-radius: 0 6px 6px 0; }
+p:has(.dkt-label-arguments, .dkt-label-example) { margin-bottom: 0; }
+p:has(.dkt-label-arguments, .dkt-label-example) + :is(ul, pre) { margin-top: 0; }
+.dkt-label-seealso { font-size: inherit; font-weight: inherit; letter-spacing: normal; text-transform: none; }

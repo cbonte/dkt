@@ -20,6 +20,7 @@
 - haproxy: answer to the anchors of the HTML manual for a keyword.
 - haproxy: open a menu of the chapters on a keyword that several define.
 - haproxy: colour the brackets of a syntax and the comments of an example.
+- haproxy: draw the labels of arguments and examples.
 - openapi: put the examples of a body or of the responses in tabs.
 
 ## Changed

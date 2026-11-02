@@ -48,6 +48,10 @@ impl Highlighter {
             Kind::Optional => style.fg = Some(Color::Rgb(96, 150, 255)),
             Kind::Choice => style.fg = Some(Color::Rgb(240, 110, 110)),
             Kind::Argument => style.fg = Some(Color::Rgb(90, 200, 120)),
+            Kind::Deprecated => {
+                style.fg = Some(Color::Rgb(220, 150, 60));
+                style.italic = true;
+            }
             Kind::Comment => {
                 style.fg = Some(Color::Rgb(140, 148, 160));
                 style.italic = true;

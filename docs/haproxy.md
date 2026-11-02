@@ -139,7 +139,6 @@ A frontend listens.
 | `May be used in sections`             | a table of the sections                            |
 | `Usable in`                           | a table of the places                              |
 | `See also`                            | a line                                             |
-| a keyword marked `(deprecated)`       | a warning that says `(deprecated)`                 |
 
 The labels of a keyword keep the words of the text:
 
@@ -217,18 +216,18 @@ Listens on an address.
 | --- | --- | --- | --- |
 | ✗ no | ✓ yes | ✓ yes | ✗ no |
 
-**Arguments:**
+**<span class="dkt-label dkt-label-arguments">Arguments:</span>**
 
 - `<address>` is the address to listen on.
 
-**Example:**
+**<span class="dkt-label dkt-label-example">Example:</span>**
 
 ```haproxy
 listen www
     bind :80
 ```
 
-**See also:** "source"
+**<span class="dkt-label dkt-label-seealso">See also:</span>** "source"
 
 <a name="reqtarpit"></a>
 <a name="2-reqtarpit"></a>
@@ -239,9 +238,6 @@ listen www
 ```haproxy-syntax
 reqtarpit <search> [{if | unless} <cond>] (deprecated)
 ```
-
-> [!WARNING]
-> (deprecated)
 
 Tarpits a request.
 
@@ -278,18 +274,18 @@ Listens on an address.
 | --- | --- | --- | --- |
 | ✗ no | ✓ yes | ✓ yes | ✗ no |
 
-**Arguments:**
+**<span class="dkt-label dkt-label-arguments">Arguments:</span>**
 
 - `<address>` is the address to listen on.
 
-**Example:**
+**<span class="dkt-label dkt-label-example">Example:</span>**
 
 ```haproxy
 listen www
     bind :80
 ```
 
-**See also:** "source"
+**<span class="dkt-label dkt-label-seealso">See also:</span>** "source"
 
 <a name="reqtarpit"></a>
 <a name="2-reqtarpit"></a>
@@ -300,9 +296,6 @@ listen www
 ```haproxy-syntax
 reqtarpit <search> [{if | unless} <cond>] (deprecated)
 ```
-
-> [!WARNING]
-> (deprecated)
 
 Tarpits a request.
 
@@ -390,13 +383,26 @@ Each start of a name has them too, so `option` leads to the first `option` keywo
 The prefix `no` has none.  
 A name of more than 4 words has none.
 
+## Labels
+
+The words that open a block are bold, in a `span` that the site draws as a label.  
+The site writes the label in small capitals and draws a bar of its colour along the block.
+
+| Word           | Colour of the label and the bar |
+| -------------- | ------------------------------- |
+| `Arguments`    | blue                            |
+| `Example`      | green                           |
+| `See also`     | none, bold text                 |
+
+GitHub and the terminal show the words in bold.
+
 ## Colours
 
 The syntax lines of a keyword and its examples are code blocks of their own languages.
 
 | Language         | Colours                                    |
 | ---------------- | ------------------------------------------ |
-| `haproxy-syntax` | `[optional]`, `{choice}` and `<argument>`  |
+| `haproxy-syntax` | `[optional]`, `{choice}`, `<argument>` and `(deprecated)` |
 | `haproxy`        | the comments, from `#` to the end of a line |
 
 A bracket inside another one takes its own colour.  

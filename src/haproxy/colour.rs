@@ -11,6 +11,7 @@ pub enum Kind {
     Choice,
     Argument,
     Comment,
+    Deprecated,
 }
 
 impl Kind {
@@ -22,9 +23,13 @@ impl Kind {
             Kind::Choice => "hl-choice",
             Kind::Argument => "hl-argument",
             Kind::Comment => "hl-comment",
+            Kind::Deprecated => "hl-deprecated",
         }
     }
 }
+
+/// The mark that ends the syntax line of a deprecated keyword.
+const MARK: &str = "(deprecated)";
 
 /// The language of a block of syntax lines.
 pub const SYNTAX: &str = "haproxy-syntax";
@@ -35,7 +40,7 @@ pub const EXAMPLE: &str = "haproxy";
 /// The runs of a line of a block in `lang`, or nothing when the language is not one of them.
 pub fn runs<'a>(lang: &str, line: &'a str) -> Option<Vec<(Kind, &'a str)>> {
     match lang {
-        SYNTAX => Some(syntax(line)),
+        SYNTAX => Some(deprecated(line)),
         EXAMPLE => Some(comments(line)),
         _ => None,
     }
@@ -57,6 +62,19 @@ fn comments(line: &str) -> Vec<(Kind, &str)> {
         Some(_) => vec![(Kind::Comment, line)],
         None => vec![(Kind::Plain, line)],
     }
+}
+
+/// The brackets of a syntax line, and the mark `(deprecated)` that ends it.
+fn deprecated(line: &str) -> Vec<(Kind, &str)> {
+    let body = line.trim_end();
+    let Some(head) = body.strip_suffix(MARK) else {
+        return syntax(line);
+    };
+    let mut out = syntax(head);
+    out.push((Kind::Deprecated, MARK));
+    out.push((Kind::Plain, &line[body.len()..]));
+    out.retain(|(_, run)| !run.is_empty());
+    out
 }
 
 /// The text between a bracket and its closing one, brackets included.
@@ -105,6 +123,19 @@ mod tests {
         for line in ["bind <addr> [{a | b}] c]", "", "  x <y", "é<ü>"] {
             assert_eq!(text(&syntax(line)), line);
         }
+    }
+
+    #[test]
+    fn the_mark_of_a_deprecated_keyword_has_its_own_kind() {
+        assert_eq!(
+            deprecated("a <b> (deprecated)"),
+            [
+                (Kind::Plain, "a "),
+                (Kind::Argument, "<b>"),
+                (Kind::Plain, " "),
+                (Kind::Deprecated, "(deprecated)"),
+            ]
+        );
     }
 
     #[test]
