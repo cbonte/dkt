@@ -410,6 +410,24 @@ fn call_end(text: &str) -> usize {
     name
 }
 
+/// Code written in the syntax of HAProxy, as HTML with the colours of an argument, of an optional
+/// part and of a choice.
+fn syntax_code(text: &str) -> String {
+    let mut out = String::from("<code>");
+    for (kind, run) in super::colour::runs(super::colour::SYNTAX, text).unwrap_or_default() {
+        let run = run
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;");
+        match kind.class() {
+            "" => out.push_str(&run),
+            class => out.push_str(&format!("<span class=\"{class}\">{run}</span>")),
+        }
+    }
+    out.push_str("</code>");
+    out
+}
+
 /// The text as Markdown inline: placeholders in code, special characters escaped, references to
 /// sections and to quoted keywords as links.
 fn inline(text: &str, links: &Links) -> String {
@@ -431,7 +449,7 @@ fn inline(text: &str, links: &Links) -> String {
                         if inner.contains("://") {
                             out.push_str(&format!("<{inner}>"));
                         } else {
-                            out.push_str(&format!("`<{inner}>`"));
+                            out.push_str(&syntax_code(&format!("<{inner}>")));
                         }
                         i += len + 2;
                         continue;
@@ -486,6 +504,28 @@ fn inline(text: &str, links: &Links) -> String {
                 && !alnum(i.checked_sub(1).and_then(|p| chars.get(p))) =>
             {
                 let start = i + "section ".len();
+                // A chapter named between quotes, with its number: "2.2. Quoting and escaping".
+                if chars.get(start) == Some(&'"')
+                    && let Some(len) = chars[start + 1..].iter().take(120).position(|&x| x == '"')
+                {
+                    let inner: String = chars[start + 1..start + 1 + len].iter().collect();
+                    let number: String = inner
+                        .chars()
+                        .take_while(|c| c.is_ascii_digit() || *c == '.')
+                        .collect();
+                    let number = number.trim_end_matches('.');
+                    if !number.is_empty()
+                        && number.len() < inner.len()
+                        && let Some(anchor) = links.sections.get(number)
+                    {
+                        out.push_str(&format!(
+                            "section \"[{}](#{anchor})\"",
+                            inline_title(&inner)
+                        ));
+                        i = start + len + 2;
+                        continue;
+                    }
+                }
                 let mut end = start;
                 while end < chars.len() && (chars[end].is_ascii_digit() || chars[end] == '.') {
                     end += 1;
@@ -500,6 +540,8 @@ fn inline(text: &str, links: &Links) -> String {
                 out.push('s');
             }
             '\\' => out.push_str("\\\\"),
+            // A dollar sign is a dollar sign, never the start of a formula.
+            '$' => out.push_str("\\$"),
             '`' => out.push_str("\\`"),
             '*' => out.push_str("\\*"),
             '~' => out.push_str("\\~"),
@@ -611,6 +653,19 @@ fn item_text(text: &str, links: &Links) -> String {
         return format!(
             "[`{word}`](#{anchor}){}",
             inline(&text[word.len()..], links)
+        );
+    }
+    // A predicate such as `awslc_api_atleast(<ver>)`, then a colon and its description.
+    let name = call_name(text);
+    let end = call_end(text);
+    if end > name.len()
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        && let Some(description) = text[end..].trim_start().strip_prefix(':')
+    {
+        return format!(
+            "{}: {}",
+            syntax_code(&text[..end]),
+            inline(description.trim_start(), links)
         );
     }
     inline(text, links)
@@ -794,8 +849,13 @@ fn content(block: &Block, links: &Links, out: &mut String) {
         Block::Figure(lines) => fence_as("diagram", lines, out),
         Block::Definitions(items) => {
             for (name, description) in items {
+                let name = if name.is_empty() {
+                    String::new()
+                } else {
+                    format!("`{name}` ")
+                };
                 out.push_str(&format!(
-                    "- `{name}` {}\n",
+                    "- {name}{}\n",
                     breaks(&inline(description, links), "  ")
                 ));
             }
@@ -821,7 +881,12 @@ fn content(block: &Block, links: &Links, out: &mut String) {
             out.push_str(&format!("|{}\n", " --- |".repeat(names.len())));
             out.push_str(&format!("| {} |\n\n", marks.join(" | ")));
         }
-        Block::Arguments { word, text, items } => {
+        Block::Arguments {
+            word,
+            text,
+            items,
+            subs,
+        } => {
             if items.is_empty() && !text.is_empty() {
                 out.push_str(&format!(
                     "{} {}\n\n",
@@ -832,8 +897,16 @@ fn content(block: &Block, links: &Links, out: &mut String) {
                 out.push_str(&format!("{}\n\n", label(word, "arguments")));
             } else {
                 out.push_str(&format!("{}\n\n", label(word, "arguments")));
-                for (name, description) in items {
-                    out.push_str(&format!("- `{name}` {}\n", inline(description, links)));
+                for (k, (name, description)) in items.iter().enumerate() {
+                    let shown = if name.starts_with('<') {
+                        syntax_code(name)
+                    } else {
+                        format!("`{name}`")
+                    };
+                    out.push_str(&format!("- {shown} {}\n", inline(description, links)));
+                    for (value, text) in subs.get(k).into_iter().flatten() {
+                        out.push_str(&format!("  - `{value}` {}\n", inline(text, links)));
+                    }
                 }
                 out.push('\n');
             }
@@ -952,6 +1025,7 @@ fn inline_title(title: &str) -> String {
         .replace('<', "\\<")
         .replace('>', "\\>")
         .replace('`', "\\`")
+        .replace('$', "\\$")
 }
 
 #[cfg(test)]
@@ -965,6 +1039,48 @@ mod tests {
         );
         assert!(
             md.contains("<span data-choice>[`timeout`](#timeout-a) ([A](#timeout-a), [B](#timeout-b))</span>"),
+            "{md}"
+        );
+    }
+
+    #[test]
+    fn a_dollar_sign_is_escaped_so_that_it_is_never_a_formula() {
+        let md = markdown_of("2. A\n----\n\nSet $HOME and $PATH, then escape one with \\$.\n");
+        assert!(md.contains("\\$HOME and \\$PATH"), "{md}");
+        assert!(md.contains("with \\\\\\$."), "{md}");
+    }
+
+    #[test]
+    fn a_chapter_named_with_its_number_between_quotes_is_a_link() {
+        let md =
+            markdown_of("2. A\n----\n\nSee section \"2. A\" and section \"2.1 Unknown\" now.\n");
+        assert!(md.contains("section \"[2. A](#2-a)\""), "{md}");
+        assert!(md.contains("section \"2.1 Unknown\""), "{md}");
+    }
+
+    #[test]
+    fn a_predicate_with_its_description_in_a_list_is_code_with_the_colours_of_its_arguments() {
+        let md = markdown_of(
+            "2. A\n----\n\nThe predicates are:\n\n  - awslc_api_atleast(<ver>): returns true if recent.\n\n  - fips_mode()           : returns true in FIPS mode.\n\n  - streq(<a>,<b>)  : returns true if equal.\n",
+        );
+        let arg = |x: &str| format!("<span class=\"hl-argument\">&lt;{x}&gt;</span>");
+        assert!(
+            md.contains(&format!(
+                "- <code>awslc_api_atleast({})</code>: returns true if recent.",
+                arg("ver")
+            )),
+            "{md}"
+        );
+        assert!(
+            md.contains("- <code>fips_mode()</code>: returns true in FIPS mode."),
+            "{md}"
+        );
+        assert!(
+            md.contains(&format!(
+                "- <code>streq({},{})</code>: returns true if equal.",
+                arg("a"),
+                arg("b")
+            )),
             "{md}"
         );
     }

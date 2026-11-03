@@ -218,7 +218,7 @@ Listens on an address.
 
 **<span class="dkt-label dkt-label-arguments">Arguments:</span>**
 
-- `<address>` is the address to listen on.
+- <code><span class="hl-argument">&lt;address&gt;</span></code> is the address to listen on.
 
 **<span class="dkt-label dkt-label-example">Example:</span>**
 
@@ -276,7 +276,7 @@ Listens on an address.
 
 **<span class="dkt-label dkt-label-arguments">Arguments:</span>**
 
-- `<address>` is the address to listen on.
+- <code><span class="hl-argument">&lt;address&gt;</span></code> is the address to listen on.
 
 **<span class="dkt-label dkt-label-example">Example:</span>**
 

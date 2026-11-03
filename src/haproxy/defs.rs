@@ -73,6 +73,7 @@ fn split(line: &Line<'_>) -> Option<(String, String, Option<usize>)> {
 
 /// The entries of a list of definitions, such as the arguments of a keyword: a name, then a
 /// description that starts at the same column for every entry, and goes on under itself.
+/// The first entry may have no name, when its text starts at that column.
 pub fn definitions(body: &[Line<'_>], least: usize) -> Option<Vec<(String, String)>> {
     let lines: Vec<&Line<'_>> = body.iter().filter(|l| !l.blank()).collect();
     let min = lines.iter().map(|l| l.indent).min()?;
@@ -90,6 +91,15 @@ pub fn definitions(body: &[Line<'_>], least: usize) -> Option<Vec<(String, Strin
                 name,
                 text,
                 col,
+                continued: Vec::new(),
+            });
+        } else if entries.is_empty() {
+            // A first entry with no name, as when the name is a space: its text starts at the column
+            // of the descriptions that follow.
+            entries.push(Entry {
+                name: String::new(),
+                text: l.text.to_string(),
+                col: Some(l.indent),
                 continued: Vec::new(),
             });
         } else {

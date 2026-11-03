@@ -52,6 +52,8 @@ pub enum Block {
         word: &'static str,
         text: String,
         items: Vec<(String, String)>,
+        /// The definitions that follow the description of each item, one list for each item.
+        subs: Vec<Vec<(String, String)>>,
     },
     /// What follows `Example :`, with the text that came after the colon.
     Example {
@@ -286,8 +288,16 @@ pub fn keyword_name(text: &str) -> Option<String> {
         return None;
     }
     let rest = text[at..].trim_start();
-    let parameters_ok =
-        rest.is_empty() || rest.starts_with(['<', '[', '{', '(']) || rest.starts_with(": ");
+    // Words that are the first of alternatives, as in `filter-api default | downgrade-to-legacy`,
+    // are values of the keyword and not part of its name.
+    let alternatives = words.len() > 1 && rest.starts_with("| ");
+    if alternatives {
+        words.pop();
+    }
+    let parameters_ok = alternatives
+        || rest.is_empty()
+        || rest.starts_with(['<', '[', '{', '('])
+        || rest.starts_with(": ");
     parameters_ok.then(|| words.join(" "))
 }
 
@@ -516,13 +526,32 @@ fn labelled(
     match key {
         "Arguments" | "Argument" => {
             let items = super::defs::definitions(body, 1);
-            out.push(Block::Arguments {
-                word: key,
-                text: text.to_string(),
-                items: items.clone().unwrap_or_default(),
-            });
-            if items.is_none() && !body.is_empty() {
-                region(body, out);
+            if let Some(items) = items {
+                let subs = vec![Vec::new(); items.len()];
+                out.push(Block::Arguments {
+                    word: key,
+                    text: text.to_string(),
+                    items,
+                    subs,
+                });
+            } else if let Some(nested) = nested_arguments(body) {
+                let (items, subs) = nested.into_iter().unzip();
+                out.push(Block::Arguments {
+                    word: key,
+                    text: text.to_string(),
+                    items,
+                    subs,
+                });
+            } else {
+                out.push(Block::Arguments {
+                    word: key,
+                    text: text.to_string(),
+                    items: Vec::new(),
+                    subs: Vec::new(),
+                });
+                if !body.is_empty() {
+                    region(body, out);
+                }
             }
         }
         "Example" | "Examples" => {
@@ -571,6 +600,42 @@ fn labelled(
         }
     }
     end
+}
+
+/// A name and its description.
+type Definition = (String, String);
+
+/// Arguments that each have a description, and after a blank line the definitions of their values.
+fn nested_arguments(body: &[Line<'_>]) -> Option<Vec<(Definition, Vec<Definition>)>> {
+    let min = body.iter().filter(|l| !l.blank()).map(|l| l.indent).min()?;
+    let mut starts: Vec<usize> = body
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| !l.blank() && l.indent == min)
+        .map(|(k, _)| k)
+        .collect();
+    starts.push(body.len());
+    let mut out = Vec::new();
+    for pair in starts.windows(2) {
+        let group = trim_blank(&body[pair[0]..pair[1]]);
+        let split = group.iter().position(Line::blank).unwrap_or(group.len());
+        let mut head = super::defs::definitions(&group[..split], 1)?;
+        if head.len() != 1 {
+            return None;
+        }
+        let sub = trim_blank(&group[split..]);
+        let values = if sub.is_empty() {
+            Vec::new()
+        } else {
+            super::defs::definitions(sub, 1)?
+        };
+        // Arguments that are only indented a little differently are siblings, not values.
+        if !values.is_empty() && values.iter().all(|(name, _)| name.starts_with('<')) {
+            return None;
+        }
+        out.push((head.remove(0), values));
+    }
+    out.iter().any(|(_, v)| !v.is_empty()).then_some(out)
 }
 
 fn list(ls: &[Line<'_>], i: usize, out: &mut Vec<Block>) -> usize {
@@ -1440,7 +1505,8 @@ mod tests {
             Block::Arguments {
                 word: "Arguments",
                 text: String::new(),
-                items: vec![("<conns>".into(), "is the number of connections.".into())]
+                items: vec![("<conns>".into(), "is the number of connections.".into())],
+                subs: vec![Vec::new()],
             }
         );
         assert_eq!(
@@ -1613,6 +1679,84 @@ mod layout_tests {
         assert_eq!(*start, 1);
         assert_eq!(items.len(), 2);
         assert!(items[0].text.ends_with("goes on."));
+    }
+
+    #[test]
+    fn a_first_entry_with_no_name_is_one_of_the_definitions() {
+        let b = blocks(
+            "Weak quoting prevents the interpretation of:\n\n       space or tab as a word separator\n  '    single quote as a strong quoting delimiter\n  #    hash as a comment start\n",
+        );
+        let Some(Block::Definitions(items)) = b.iter().find(|x| matches!(x, Block::Definitions(_)))
+        else {
+            panic!("no definitions in {b:?}");
+        };
+        assert_eq!(items.len(), 3);
+        assert_eq!(
+            items[0],
+            (
+                String::new(),
+                "space or tab as a word separator".to_string()
+            )
+        );
+        assert_eq!(items[1].0, "'");
+        assert!(!b.iter().any(|x| matches!(x, Block::Code(_))));
+    }
+
+    #[test]
+    fn words_that_are_alternatives_are_values_and_not_part_of_the_keyword() {
+        assert_eq!(
+            keyword_name("filter-api default | downgrade-to-legacy"),
+            Some("filter-api".to_string())
+        );
+        assert_eq!(
+            keyword_name("timeout client <timeout>"),
+            Some("timeout client".to_string())
+        );
+        let b = blocks(
+            "3. G\n----\n\nfilter-api default | downgrade-to-legacy\n  Set the API.\n\nfd-hard-limit <number>\n  Sets a bound.\n",
+        );
+        let names: Vec<&str> = b
+            .iter()
+            .filter_map(|x| match x {
+                Block::Keyword { name, .. } => Some(name.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(names, ["filter-api", "fd-hard-limit"], "{b:?}");
+    }
+
+    #[test]
+    fn an_argument_may_be_followed_by_the_definitions_of_its_values() {
+        let doc = "hash-type <method> <function>\n  Sets the hash.\n\n  Arguments :\n    <method> is the method used\n             by the <function> :\n\n      map-based   a static array.\n                  Weights are ignored.\n\n      consistent  a tree.\n\n    <function> is the function :\n\n       sdbm   the first one.\n       none   no hash.\n\nnext <x>\n  body\n";
+        let b = blocks(doc);
+        let Some(Block::Arguments { items, subs, .. }) =
+            b.iter().find(|x| matches!(x, Block::Arguments { .. }))
+        else {
+            panic!("no arguments in {b:?}");
+        };
+        assert_eq!(items.len(), 2, "{items:?}");
+        assert_eq!(items[0].0, "<method>");
+        assert_eq!(items[1].0, "<function>");
+        assert_eq!(
+            subs[0].iter().map(|v| v.0.as_str()).collect::<Vec<_>>(),
+            ["map-based", "consistent"]
+        );
+        assert_eq!(
+            subs[1].iter().map(|v| v.0.as_str()).collect::<Vec<_>>(),
+            ["sdbm", "none"]
+        );
+    }
+
+    #[test]
+    fn arguments_that_are_only_indented_differently_stay_siblings() {
+        let doc = "http-check set-var(<n>) <e>\n  Sets it.\n\n  Arguments :\n   <n>   The name.\n\n    <cond>   A condition.\n\n    <e>      An expression.\n";
+        let b = blocks(doc);
+        assert!(
+            !b.iter().any(
+                |x| matches!(x, Block::Arguments { subs, .. } if subs.iter().any(|s| !s.is_empty()))
+            ),
+            "{b:?}"
+        );
     }
 
     #[test]
