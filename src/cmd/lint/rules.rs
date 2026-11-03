@@ -520,7 +520,7 @@ fn check_widget_files(src: &Source<'_>, enabled: &HashSet<Rule>, out: &mut Vec<F
     let dir = src.path.parent().unwrap_or(Path::new("."));
     for (event, range) in Parser::new_ext(src.text, parser_options()).into_offset_iter() {
         let Event::Html(html) = event else { continue };
-        let Some((widget, file, columns)) = crate::site::fromfile::file_widget(&html) else {
+        let Some((widget, file, columns, live)) = crate::site::fromfile::file_widget(&html) else {
             continue;
         };
         let path = dir.join(&file);
@@ -533,7 +533,7 @@ fn check_widget_files(src: &Source<'_>, enabled: &HashSet<Rule>, out: &mut Vec<F
                 ));
             }
         } else if enabled.contains(&Rule::SiteAnnotation)
-            && let Err(why) = crate::site::fromfile::check(widget, &path, columns.as_deref())
+            && let Err(why) = crate::site::fromfile::check(widget, &path, columns.as_deref(), live)
         {
             out.push(src.finding(
                 range.start,

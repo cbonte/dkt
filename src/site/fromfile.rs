@@ -20,7 +20,7 @@ use std::path::Path;
 use anyhow::{Context, Result, bail};
 use serde::de::{self, Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
 
-use super::{scene, snapshots};
+use super::{scene, snapshots, terminal};
 use crate::annotation::{self, Kind};
 
 /// The document with the sessions of its `replay` widgets and the tables of its `table` widgets
@@ -93,7 +93,7 @@ pub fn expand(markdown: &str, dir: Option<&Path>) -> Result<String> {
             out.push_str(end.unwrap_or_default());
             continue;
         }
-        let Some((widget, src, columns)) = file_widget(line) else {
+        let Some((widget, src, columns, live)) = file_widget(line) else {
             continue;
         };
         let path = dir.map_or_else(|| src.clone().into(), |d| d.join(&src));
@@ -107,6 +107,11 @@ pub fn expand(markdown: &str, dir: Option<&Path>) -> Result<String> {
                 Session::Text(text) => {
                     let fence = fence_for(&text);
                     format!("{fence}\n{text}\n{fence}\n")
+                }
+                Session::Screen(recording) if live => {
+                    let html = terminal::html(&recording)
+                        .with_context(|| format!("cannot play the session {src}"))?;
+                    format!("\n{html}\n")
                 }
                 Session::Screen(recording) => {
                     series += 1;
@@ -156,12 +161,16 @@ fn closes(line: &str, fence: &str) -> bool {
 }
 
 /// Reads the file that a `table` or a `replay` widget names, as the site would.
-pub(crate) fn check(widget: &str, path: &Path, columns: Option<&str>) -> Result<()> {
+pub(crate) fn check(widget: &str, path: &Path, columns: Option<&str>, live: bool) -> Result<()> {
     let raw = std::fs::read_to_string(path)?;
     if widget == "table" {
         table(&raw, path, columns)?;
     } else if let Session::Screen(recording) = session(&raw)? {
-        snapshots::html(&recording, "check")?;
+        if live {
+            terminal::html(&recording)?;
+        } else {
+            snapshots::html(&recording, "check")?;
+        }
     }
     Ok(())
 }
@@ -173,9 +182,9 @@ fn fnv(text: &str) -> u32 {
     })
 }
 
-/// The widget, the file and the columns that a line names, when the line is a `replay` or a
-/// `table` widget with a `src`.
-pub(crate) fn file_widget(line: &str) -> Option<(&'static str, String, Option<String>)> {
+/// The widget, the file, the columns and whether the session is played on a terminal screen, that
+/// a line names, when the line is a `replay` or a `table` widget with a `src`.
+pub(crate) fn file_widget(line: &str) -> Option<(&'static str, String, Option<String>, bool)> {
     let body = annotation::comment(line)?;
     let Ok(note) = annotation::parse(body)? else {
         return None;
@@ -189,7 +198,12 @@ pub(crate) fn file_widget(line: &str) -> Option<(&'static str, String, Option<St
         _ => return None,
     };
     let src = note.get("src")?.to_string();
-    Some((widget, src, note.get("columns").map(str::to_string)))
+    Some((
+        widget,
+        src,
+        note.get("columns").map(str::to_string),
+        note.has("live"),
+    ))
 }
 
 /// Whether a line opens a `scene` widget.

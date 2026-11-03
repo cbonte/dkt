@@ -27,7 +27,7 @@ pub const MAX_ROWS: usize = 100;
 const STEP_GAP: f64 = 0.05;
 
 /// The longest pause between 2 steps, in seconds, when the recording sets none.
-const IDLE: f64 = 2.0;
+pub(super) const IDLE: f64 = 2.0;
 
 /// The width and the height of a cell, in the units of the drawing.
 const CELL_W: usize = 6;
@@ -199,7 +199,7 @@ fn steps(recording: &Recording) -> Result<Vec<Step>> {
     Ok(steps)
 }
 
-fn check_size(cols: usize, rows: usize) -> Result<()> {
+pub(super) fn check_size(cols: usize, rows: usize) -> Result<()> {
     if cols > MAX_COLUMNS || rows > MAX_ROWS {
         bail!(
             "the screen of {cols} by {rows} is larger than {MAX_COLUMNS} columns by {MAX_ROWS} rows"

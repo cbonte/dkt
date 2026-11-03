@@ -431,6 +431,22 @@ $ monitor
 <!-- site: end -->
 ```
 
+With `live`, the page holds the events of the recording and a script writes them to a terminal screen.
+The text of the screen can be selected and copied.
+
+<!-- site: widget replay id=monitor-live live src=../tests/fixtures/widgets/monitor.cast -->
+
+```
+$ monitor
+```
+
+<!-- site: end -->
+
+```
+<!-- site: widget replay id=monitor-live live src=monitor.cast -->
+<!-- site: end -->
+```
+
 ## Since a version
 
 The headings that start with a version cut the document, and the reader tells which version they

@@ -10,6 +10,7 @@ pub(crate) mod fromfile;
 mod links;
 pub(crate) mod scene;
 mod snapshots;
+mod terminal;
 pub mod versions;
 
 use std::collections::{BTreeMap, HashMap, HashSet};

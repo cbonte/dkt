@@ -1111,3 +1111,26 @@ fn the_logic_of_the_scenes_holds() {
         String::from_utf8_lossy(&out.stderr)
     );
 }
+
+#[test]
+fn a_live_session_holds_its_events_and_the_last_screen_as_text() {
+    let dir = TempDir::new("live-session");
+    dir.file(
+        "dkt.toml",
+        "[site]\ntitle = \"T\"\ntheme = \"docs\"\n\n[[page]]\nsrc = \"a.md\"\n",
+    );
+    dir.file("files/monitor.cast", &fixture("monitor.cast"));
+    dir.file(
+        "a.md",
+        "# A\n\n<!-- site: widget replay live src=files/monitor.cast -->\n```\n$ monitor\n```\n<!-- site: end -->\n",
+    );
+    let out = build(&dir, &[]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let page = dir.read("public/a/index.html");
+    assert!(page.contains("<div class=\"dkt-term\">"), "{page}");
+    assert!(page.contains("class=\"dkt-term-cast\""));
+    assert!(page.contains("\"cols\":60"));
+    assert!(page.contains("class=\"dkt-term-last\""));
+    assert!(!page.contains("<svg class=\"dkt-snap\""), "no snapshots");
+    assert!(page.contains("data-live"), "{page}");
+}

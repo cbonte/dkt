@@ -1,12 +1,719 @@
 // The widgets that a page loads only when it holds one: a filterable table, a comparison of 2
 // pictures, a diff, a chart, flashcards and the others. widgets.js loads this file.
-// Under node, the file gives the logic of the scenes, which needs no page.
+// Under node, the file gives the logic of the scenes and the terminal screen, which need no page.
 (function () {
   "use strict";
 
   if (typeof module === "object" && module.exports) {
-    module.exports = { sceneStates: sceneStates, scenePace: scenePace, scenePlayer: scenePlayer };
+    module.exports = {
+      sceneStates: sceneStates,
+      scenePace: scenePace,
+      scenePlayer: scenePlayer,
+      terminalScreen: terminalScreen,
+      terminalRows: terminalRows,
+      terminalMarkup: terminalMarkup
+    };
   }
+
+  // A terminal screen that the output of a program writes: the control characters and the
+  // escape sequences of a VT terminal. A sequence it does not know is read to its end and left out.
+  var WIDE = [
+    [0x1100, 0x115f], [0x2e80, 0x303e], [0x3041, 0x33ff], [0x3400, 0x4dbf], [0x4e00, 0x9fff],
+    [0xa000, 0xa4cf], [0xac00, 0xd7a3], [0xf900, 0xfaff], [0xfe30, 0xfe6f], [0xff00, 0xff60],
+    [0xffe0, 0xffe6], [0x1f300, 0x1f64f], [0x1f900, 0x1f9ff], [0x20000, 0x3fffd]
+  ];
+
+  // The columns a character takes: 0 for a mark that joins the character before, 2 for a wide one.
+  function charWidth(cp) {
+    if (cp < 32 || (cp >= 0x7f && cp < 0xa0)) return 0;
+    if (
+      (cp >= 0x300 && cp <= 0x36f) || (cp >= 0x200b && cp <= 0x200f) ||
+      (cp >= 0xfe00 && cp <= 0xfe0f) || cp === 0x20e3
+    ) return 0;
+    for (var i = 0; i < WIDE.length; i++) if (cp >= WIDE[i][0] && cp <= WIDE[i][1]) return 2;
+    return 1;
+  }
+
+  var DRAWING = {
+    "`": "◆", a: "▒", f: "°", g: "±", j: "┘", k: "┐", l: "┌",
+    m: "└", n: "┼", o: "⎺", p: "⎻", q: "─", r: "⎼", s: "⎽",
+    t: "├", u: "┤", v: "┴", w: "┬", x: "│", y: "≤", z: "≥",
+    "{": "π", "|": "≠", "}": "£", "~": "·"
+  };
+
+  var TAB = 8;
+  var MAX_PARAMS = 32;
+
+  // The look of a cell. A look is never changed: a change makes another one.
+  function look(props) {
+    var s = { fg: null, bg: null, b: false, d: false, i: false, u: false, s: false, r: false, h: false };
+    for (var k in props) s[k] = props[k];
+    s.key = [s.fg, s.bg, +s.b, +s.d, +s.i, +s.u, +s.s, +s.r, +s.h].join("/");
+    return Object.freeze(s);
+  }
+
+  var PLAIN = look({});
+
+  function terminalScreen(cols, rows) {
+    cols = Math.max(1, cols | 0);
+    rows = Math.max(1, rows | 0);
+    var grid, other, alternate, row, col, wrap, pen, top, bottom, origin, autowrap, insert;
+    var visible, saved, savedAlt, charsets, shifted, last, mode, params, addressed;
+
+    function blank(style) {
+      return { ch: " ", x: "", s: look({ bg: style.bg }) };
+    }
+    function blankLine() {
+      var line = [];
+      for (var c = 0; c < cols; c++) line.push(blank(pen));
+      return line;
+    }
+    function emptyGrid() {
+      var g = [];
+      for (var r = 0; r < rows; r++) {
+        var line = [];
+        for (var c = 0; c < cols; c++) line.push(blank(PLAIN));
+        g.push(line);
+      }
+      return g;
+    }
+    function reset() {
+      grid = emptyGrid();
+      other = emptyGrid();
+      alternate = false;
+      row = 0;
+      col = 0;
+      wrap = false;
+      pen = PLAIN;
+      top = 0;
+      bottom = rows - 1;
+      origin = false;
+      autowrap = true;
+      insert = false;
+      visible = true;
+      saved = { row: 0, col: 0, pen: PLAIN, origin: false, charsets: [false, false], shifted: false };
+      savedAlt = saved;
+      charsets = [false, false];
+      shifted = false;
+      last = null;
+      mode = "ground";
+      params = "";
+    }
+    reset();
+    addressed = false;
+
+    function isContinuation(cell) {
+      return cell.ch === "\0";
+    }
+    function rotate(arr, from, to, n, left) {
+      var part = arr.slice(from, to + 1);
+      var k = left ? n : part.length - n;
+      part = part.slice(k).concat(part.slice(0, k));
+      for (var i = 0; i < part.length; i++) arr[from + i] = part[i];
+    }
+
+    function save() {
+      return { row: row, col: col, pen: pen, origin: origin, charsets: charsets.slice(), shifted: shifted };
+    }
+    function restore(s) {
+      row = Math.min(s.row, rows - 1);
+      col = Math.min(s.col, cols - 1);
+      pen = s.pen;
+      origin = s.origin;
+      charsets = s.charsets.slice();
+      shifted = s.shifted;
+      wrap = false;
+    }
+
+    function go(r, c) {
+      var first = origin ? top : 0;
+      var end = origin ? bottom : rows - 1;
+      row = Math.min(first + r, end);
+      col = Math.min(c, cols - 1);
+      wrap = false;
+    }
+
+    function erase(r, from, to) {
+      to = Math.min(to, cols);
+      if (from >= to) return;
+      var line = grid[r];
+      if (from > 0 && isContinuation(line[from])) line[from - 1] = blank(pen);
+      if (to < cols && isContinuation(line[to])) line[to] = blank(pen);
+      for (var c = from; c < to; c++) line[c] = blank(pen);
+    }
+
+    function clearHalves(r, c, width) {
+      var line = grid[r];
+      if (isContinuation(line[c]) && c > 0) line[c - 1] = blank(PLAIN);
+      var end = c + width;
+      if (end < cols && isContinuation(line[end])) line[end] = blank(PLAIN);
+    }
+
+    function scrollUp(n) {
+      n = Math.min(n, bottom - top + 1);
+      rotate(grid, top, bottom, n, true);
+      for (var r = bottom + 1 - n; r <= bottom; r++) grid[r] = blankLine();
+    }
+    function scrollDown(n) {
+      n = Math.min(n, bottom - top + 1);
+      rotate(grid, top, bottom, n, false);
+      for (var r = top; r < top + n; r++) grid[r] = blankLine();
+    }
+    function index() {
+      wrap = false;
+      if (row === bottom) scrollUp(1);
+      else if (row + 1 < rows) row++;
+    }
+    function reverseIndex() {
+      wrap = false;
+      if (row === top) scrollDown(1);
+      else row = Math.max(0, row - 1);
+    }
+    function linefeed() {
+      wrap = false;
+      index();
+    }
+    function tab(n) {
+      for (var i = 0; i < n; i++) col = Math.min((Math.floor(col / TAB) + 1) * TAB, cols - 1);
+      wrap = false;
+    }
+    function backTab(n) {
+      for (var i = 0; i < n; i++) col = Math.floor(Math.max(0, col - 1) / TAB) * TAB;
+      wrap = false;
+    }
+
+    function insertChars(n) {
+      n = Math.min(n, cols - col);
+      clearHalves(row, col, 0);
+      var line = grid[row];
+      rotate(line, col, cols - 1, n, false);
+      for (var c = col; c < col + n; c++) line[c] = blank(pen);
+      if (charWidth(line[cols - 1].ch.codePointAt(0)) === 2) line[cols - 1] = blank(pen);
+    }
+    function deleteChars(n) {
+      n = Math.min(n, cols - col);
+      clearHalves(row, col, n);
+      var line = grid[row];
+      rotate(line, col, cols - 1, n, true);
+      for (var c = cols - n; c < cols; c++) line[c] = blank(pen);
+    }
+    function insertLines(n) {
+      if (row < top || row > bottom) return;
+      n = Math.min(n, bottom - row + 1);
+      rotate(grid, row, bottom, n, false);
+      for (var r = row; r < row + n; r++) grid[r] = blankLine();
+      col = 0;
+      wrap = false;
+    }
+    function deleteLines(n) {
+      if (row < top || row > bottom) return;
+      n = Math.min(n, bottom - row + 1);
+      rotate(grid, row, bottom, n, true);
+      for (var r = bottom + 1 - n; r <= bottom; r++) grid[r] = blankLine();
+      col = 0;
+      wrap = false;
+    }
+
+    function combine(ch) {
+      var line = grid[row];
+      var at = wrap ? col : Math.max(0, col - 1);
+      if (at > 0 && isContinuation(line[at])) at--;
+      line[at] = { ch: line[at].ch, x: line[at].x + ch, s: line[at].s };
+    }
+
+    function print(ch) {
+      if (charsets[+shifted] && DRAWING[ch]) ch = DRAWING[ch];
+      var width = charWidth(ch.codePointAt(0));
+      if (width === 0) return combine(ch);
+      if (wrap && autowrap) {
+        col = 0;
+        linefeed();
+      }
+      wrap = false;
+      if (width === 2 && col + 1 >= cols) {
+        if (!autowrap || cols < 2) return;
+        grid[row][col] = blank(pen);
+        col = 0;
+        linefeed();
+      }
+      if (insert) insertChars(width);
+      clearHalves(row, col, width);
+      grid[row][col] = { ch: ch, x: "", s: pen };
+      if (width === 2) grid[row][col + 1] = { ch: "\0", x: "", s: pen };
+      last = ch;
+      col += width;
+      if (col >= cols) {
+        col = cols - 1;
+        wrap = autowrap;
+      }
+    }
+
+    function setAlternate(on) {
+      if (on === alternate) return;
+      var t = grid;
+      grid = other;
+      other = t;
+      alternate = on;
+      if (on) {
+        grid = emptyGrid();
+        addressed = true;
+      }
+    }
+
+    function setMode(isPrivate, list, on) {
+      list.forEach(function (p) {
+        if (!isPrivate && p === 4) insert = on;
+        else if (isPrivate && p === 6) {
+          origin = on;
+          go(0, 0);
+        } else if (isPrivate && p === 7) autowrap = on;
+        else if (isPrivate && p === 25) visible = on;
+        else if (isPrivate && (p === 47 || p === 1047)) setAlternate(on);
+        else if (isPrivate && p === 1048) {
+          if (on) savedAlt = save();
+          else restore(savedAlt);
+        } else if (isPrivate && p === 1049) {
+          if (on) {
+            savedAlt = save();
+            setAlternate(true);
+          } else {
+            setAlternate(false);
+            restore(savedAlt);
+          }
+        }
+      });
+    }
+
+    function extended(parts) {
+      function byte(v) {
+        return Math.min(v == null ? 0 : v, 255);
+      }
+      if (parts[0] === 5) return parts.length > 1 ? byte(parts[1]) : null;
+      if (parts[0] === 2) {
+        var rgb = parts.length >= 5 ? parts.slice(2, 5) : parts.slice(1, 4);
+        if (rgb.length < 3) return null;
+        return [byte(rgb[0]), byte(rgb[1]), byte(rgb[2])];
+      }
+      return null;
+    }
+
+    function sgr(groups) {
+      var p = {};
+      function set(changes) {
+        for (var k in changes) p[k] = changes[k];
+      }
+      for (var k in pen) if (k !== "key") p[k] = pen[k];
+      for (var i = 0; i < groups.length; i++) {
+        var group = groups[i];
+        var n = group[0] == null ? 0 : group[0];
+        if (n === 0) set(PLAIN);
+        else if (n === 1) p.b = true;
+        else if (n === 2) p.d = true;
+        else if (n === 3) p.i = true;
+        else if (n === 4) p.u = group[1] !== 0;
+        else if (n === 7) p.r = true;
+        else if (n === 8) p.h = true;
+        else if (n === 9) p.s = true;
+        else if (n === 21) p.u = true;
+        else if (n === 22) {
+          p.b = false;
+          p.d = false;
+        } else if (n === 23) p.i = false;
+        else if (n === 24) p.u = false;
+        else if (n === 27) p.r = false;
+        else if (n === 28) p.h = false;
+        else if (n === 29) p.s = false;
+        else if (n >= 30 && n <= 37) p.fg = n - 30;
+        else if (n === 39) p.fg = null;
+        else if (n >= 40 && n <= 47) p.bg = n - 40;
+        else if (n === 49) p.bg = null;
+        else if (n >= 90 && n <= 97) p.fg = n - 90 + 8;
+        else if (n >= 100 && n <= 107) p.bg = n - 100 + 8;
+        else if (n === 38 || n === 48 || n === 58) {
+          var color;
+          var used = 0;
+          if (group.length > 1) color = extended(group.slice(1));
+          else {
+            var rest = groups.slice(i + 1, i + 5).map(function (g) {
+              return g[0];
+            });
+            used = rest[0] === 5 ? 2 : rest[0] === 2 ? 4 : 0;
+            color = extended(rest);
+          }
+          i += Math.min(used, groups.length - i - 1);
+          if (color != null && n === 38) p.fg = color;
+          else if (color != null && n === 48) p.bg = color;
+        }
+      }
+      pen = look(p);
+    }
+
+    function csi(raw, fin) {
+      var isPrivate = /^[?><=]/.test(raw);
+      var body = raw.replace(/^[?><=]+/, "");
+      var intermediate = /[ -\/]/.test(body);
+      body = body.replace(/[ -\/]/g, "");
+      var groups = body
+        .split(";")
+        .slice(0, MAX_PARAMS)
+        .map(function (g) {
+          return g.split(":").map(function (v) {
+            return v === "" || isNaN(+v) ? null : +v;
+          });
+        });
+      var list = groups.map(function (g) {
+        return g[0] == null ? 0 : g[0];
+      });
+      var n = Math.max(list[0] || 0, 1);
+      var second = Math.max(list[1] || 0, 1);
+      var first = list[0] || 0;
+      if (intermediate) {
+        if (fin === "p" && raw.indexOf("!") >= 0) softReset();
+        return;
+      }
+      if (isPrivate) {
+        if (fin === "h") setMode(raw.charAt(0) === "?", list, true);
+        else if (fin === "l") setMode(raw.charAt(0) === "?", list, false);
+        return;
+      }
+      var r;
+      switch (fin) {
+        case "A":
+          row = Math.max(row - n, row >= top ? top : 0);
+          wrap = false;
+          break;
+        case "B":
+        case "e":
+          row = Math.min(row + n, row <= bottom ? bottom : rows - 1);
+          wrap = false;
+          break;
+        case "C":
+        case "a":
+          col = Math.min(col + n, cols - 1);
+          wrap = false;
+          break;
+        case "D":
+          col = Math.max(0, col - n);
+          wrap = false;
+          break;
+        case "E":
+          row = Math.min(row + n, rows - 1);
+          col = 0;
+          wrap = false;
+          break;
+        case "F":
+          row = Math.max(0, row - n);
+          col = 0;
+          wrap = false;
+          break;
+        case "G":
+        case "`":
+          col = Math.min(n - 1, cols - 1);
+          wrap = false;
+          break;
+        case "d":
+          go(n - 1, col);
+          break;
+        case "H":
+        case "f":
+          if (raw !== "") addressed = true;
+          go(n - 1, second - 1);
+          break;
+        case "I":
+          tab(n);
+          break;
+        case "Z":
+          backTab(n);
+          break;
+        case "J":
+          if (first === 0) {
+            erase(row, col, cols);
+            for (r = row + 1; r < rows; r++) erase(r, 0, cols);
+          } else if (first === 1) {
+            for (r = 0; r < row; r++) erase(r, 0, cols);
+            erase(row, 0, col + 1);
+          } else if (first === 2 || first === 3) {
+            addressed = true;
+            for (r = 0; r < rows; r++) erase(r, 0, cols);
+          }
+          break;
+        case "K":
+          if (first === 0) erase(row, col, cols);
+          else if (first === 1) erase(row, 0, col + 1);
+          else if (first === 2) erase(row, 0, cols);
+          break;
+        case "X":
+          erase(row, col, col + n);
+          break;
+        case "@":
+          insertChars(n);
+          break;
+        case "P":
+          deleteChars(n);
+          break;
+        case "L":
+          insertLines(n);
+          break;
+        case "M":
+          deleteLines(n);
+          break;
+        case "S":
+          scrollUp(n);
+          break;
+        case "T":
+          if (list.length <= 1) scrollDown(n);
+          break;
+        case "b":
+          if (last != null) for (var k = 0; k < Math.min(n, cols * rows); k++) print(last);
+          break;
+        case "r":
+          var t = n - 1;
+          var b = list[1] ? Math.min(list[1] - 1, rows - 1) : rows - 1;
+          if (t < b) {
+            top = t;
+            bottom = b;
+            go(0, 0);
+          }
+          break;
+        case "s":
+          saved = save();
+          break;
+        case "u":
+          restore(saved);
+          break;
+        case "h":
+          setMode(false, list, true);
+          break;
+        case "l":
+          setMode(false, list, false);
+          break;
+        case "m":
+          sgr(groups);
+          break;
+      }
+    }
+
+    function softReset() {
+      pen = PLAIN;
+      top = 0;
+      bottom = rows - 1;
+      origin = false;
+      autowrap = true;
+      insert = false;
+      visible = true;
+      charsets = [false, false];
+      shifted = false;
+    }
+
+    function isControl(ch) {
+      var c = ch.charCodeAt(0);
+      return c < 32 || (c >= 0x7f && c < 0xa0);
+    }
+
+    function control(ch) {
+      if (ch === "\n" || ch === "\v" || ch === "\f") linefeed();
+      else if (ch === "\r") {
+        col = 0;
+        wrap = false;
+      } else if (ch === "\b") {
+        col = Math.max(0, col - 1);
+        wrap = false;
+      } else if (ch === "\t") tab(1);
+      else if (ch === "\x0e") shifted = true;
+      else if (ch === "\x0f") shifted = false;
+    }
+
+    function escape(ch) {
+      mode = "ground";
+      if (ch === "[") {
+        params = "";
+        mode = "csi";
+      } else if (ch === "]" || ch === "P" || ch === "_" || ch === "^" || ch === "X") mode = "text";
+      else if ("()*+#% ".indexOf(ch) >= 0) mode = "escw" + ch;
+      else if (ch === "D") index();
+      else if (ch === "E") {
+        col = 0;
+        index();
+      } else if (ch === "M") reverseIndex();
+      else if (ch === "7") saved = save();
+      else if (ch === "8") restore(saved);
+      else if (ch === "c") {
+        reset();
+      }
+    }
+
+    function step(ch) {
+      if (mode === "ground") {
+        if (ch === "\x1b") mode = "esc";
+        else if (isControl(ch)) control(ch);
+        else print(ch);
+      } else if (mode === "esc") escape(ch);
+      else if (mode.indexOf("escw") === 0) {
+        var first = mode.charAt(4);
+        mode = "ground";
+        if (first === "(") charsets[0] = ch === "0";
+        else if (first === ")") charsets[1] = ch === "0";
+      } else if (mode === "csi") {
+        if (ch >= "@" && ch <= "~") {
+          mode = "ground";
+          var p = params;
+          params = "";
+          csi(p, ch);
+        } else if (ch === "\x1b") {
+          params = "";
+          mode = "esc";
+        } else if (isControl(ch)) control(ch);
+        else params += ch;
+      } else if (mode === "text") {
+        if (ch === "\x07") mode = "ground";
+        else if (ch === "\x1b") mode = "textesc";
+      } else if (mode === "textesc") mode = ch === "\\" ? "ground" : "text";
+    }
+
+    return {
+      feed: function (text) {
+        for (var ch of text) step(ch);
+      },
+      resize: function (c, r) {
+        c = Math.max(1, c | 0);
+        r = Math.max(1, r | 0);
+        [grid, other].forEach(function (g) {
+          while (g.length > r) g.pop();
+          while (g.length < r) g.push([]);
+          g.forEach(function (line, i) {
+            while (line.length > c) line.pop();
+            while (line.length < c) line.push(blank(PLAIN));
+            if (line.length && charWidth(line[c - 1].ch.codePointAt(0)) === 2) line[c - 1] = blank(PLAIN);
+          });
+        });
+        cols = c;
+        rows = r;
+        top = 0;
+        bottom = rows - 1;
+        row = Math.min(row, rows - 1);
+        col = Math.min(col, cols - 1);
+        wrap = false;
+      },
+      lines: function () {
+        return grid;
+      },
+      size: function () {
+        return [cols, rows];
+      },
+      cursor: function () {
+        return visible ? [row, col] : null;
+      },
+      addressed: function () {
+        return addressed;
+      }
+    };
+  }
+
+  // The text of the rows of a screen, without the spaces at their end.
+  function terminalRows(screen) {
+    return screen.lines().map(function (line) {
+      return line
+        .filter(function (c) {
+          return c.ch !== "\0";
+        })
+        .map(function (c) {
+          return c.ch + c.x;
+        })
+        .join("")
+        .replace(/ +$/, "");
+    });
+  }
+
+  var ANSI = [
+    "#8b93a1", "#f87171", "#4ade80", "#fbbf24", "#60a5fa", "#c084fc", "#22d3ee", "#cbd5e1",
+    "#9aa3b2", "#fca5a5", "#86efac", "#fde68a", "#93c5fd", "#d8b4fe", "#67e8f9", "#f8fafc"
+  ];
+  var LEVELS = [0, 95, 135, 175, 215, 255];
+  var FOREGROUND = "#e8ecf6";
+  var GROUND = "#0b1020";
+
+  // The CSS colour of a colour of a cell: one of the 16 of the theme, of the 256, or a true colour.
+  function cssColor(c) {
+    if (typeof c === "number") {
+      if (c < 16) return "var(--a" + c + "," + ANSI[c] + ")";
+      var n = c - 16;
+      var hex = function (v) {
+        return (v < 16 ? "0" : "") + v.toString(16);
+      };
+      if (c >= 232) {
+        var g = 8 + (c - 232) * 10;
+        return "#" + hex(g) + hex(g) + hex(g);
+      }
+      return "#" + hex(LEVELS[Math.floor(n / 36)]) + hex(LEVELS[Math.floor(n / 6) % 6]) + hex(LEVELS[n % 6]);
+    }
+    return "rgb(" + c[0] + "," + c[1] + "," + c[2] + ")";
+  }
+
+  function htmlText(text) {
+    return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  // The markup of a look: the classes and the colours that a run of cells carries.
+  function lookAttributes(s, cursor) {
+    var fg = s.fg;
+    var bg = s.bg;
+    if (s.r) {
+      var t = fg === null ? FOREGROUND : fg;
+      fg = bg === null ? GROUND : bg;
+      bg = t;
+    }
+    if (s.h) fg = bg === null ? GROUND : bg;
+    var style = "";
+    if (fg !== null) style += "color:" + (typeof fg === "string" ? fg : cssColor(fg)) + ";";
+    if (bg !== null) style += "background-color:" + (typeof bg === "string" ? bg : cssColor(bg)) + ";";
+    var classes = [];
+    if (s.b) classes.push("dkt-tb");
+    if (s.d) classes.push("dkt-td");
+    if (s.i) classes.push("dkt-ti");
+    if (s.u) classes.push("dkt-tu");
+    if (s.s) classes.push("dkt-ts");
+    if (cursor) classes.push("dkt-cur");
+    if (!style && !classes.length) return "";
+    return (
+      "<span" +
+      (classes.length ? ' class="' + classes.join(" ") + '"' : "") +
+      (style ? ' style="' + style + '"' : "") +
+      ">"
+    );
+  }
+
+  // The markup of a screen: a row on each line, a run of cells of one look in a span.
+  function terminalMarkup(screen) {
+    var cursor = screen.cursor();
+    return screen
+      .lines()
+      .map(function (line, r) {
+        var out = "";
+        var run = "";
+        var key = null;
+        var open = "";
+        function close() {
+          if (key === null) return;
+          out += open + htmlText(run) + (open ? "</span>" : "");
+          run = "";
+        }
+        line.forEach(function (cell, c) {
+          if (cell.ch === "\0") return;
+          var here = cursor && cursor[0] === r && cursor[1] === c;
+          var k = cell.s.key + (here ? "/c" : "");
+          if (k !== key) {
+            close();
+            key = k;
+            open = lookAttributes(cell.s, here);
+          }
+          run += cell.ch + cell.x;
+        });
+        close();
+        return out;
+      })
+      .join("\n");
+  }
+
   var dkt = typeof window === "undefined" ? null : window.dkt;
   if (!dkt) return;
   var make = dkt.make;
@@ -675,9 +1382,119 @@
     return true;
   }
 
+  // A full screen session played back through a terminal screen: the events of the recording are
+  // written to the screen at the pace of the recording, a pause cut to the longest one it allows.
+  function terminal(root, box) {
+    var cast;
+    try {
+      cast = JSON.parse(box.querySelector(".dkt-term-cast").textContent);
+    } catch (e) {
+      return false;
+    }
+    var events = cast.events;
+    if (!events.length) return false;
+    var speed = parseFloat(root.getAttribute("data-speed")) || 1;
+    var reduced = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var view = make("pre", "dkt-term-screen");
+    view.setAttribute("role", "img");
+    view.setAttribute("aria-label", "A terminal screen");
+    var screen = null;
+    var timer = null;
+    var at = 0;
+    var running = false;
+    var finished = false;
+    var play = dkt.button("Play", function () {
+      if (finished) restart();
+      else toggle();
+    });
+    var again = dkt.button("Restart", function () {
+      restart();
+    });
+    var bar = make("div", "dkt-controls");
+    bar.appendChild(play);
+    bar.appendChild(again);
+    function label() {
+      play.textContent = finished ? "Replay" : running ? "Pause" : "Play";
+    }
+    function fresh() {
+      screen = terminalScreen(cast.cols, cast.rows);
+      at = 0;
+      finished = false;
+    }
+    function draw() {
+      view.innerHTML = terminalMarkup(screen);
+    }
+    function apply(event) {
+      if (event[1] === "r") {
+        var size = event[2].split("x");
+        screen.resize(parseInt(size[0], 10), parseInt(size[1], 10));
+      } else screen.feed(event[2]);
+    }
+    function gap(i) {
+      var before = i ? events[i - 1][0] : 0;
+      return Math.min(Math.max(events[i][0] - before, 0), cast.idle);
+    }
+    function stop() {
+      running = false;
+      clearTimeout(timer);
+      label();
+    }
+    function step() {
+      if (!running) return;
+      apply(events[at++]);
+      while (at < events.length && gap(at) < 0.016) apply(events[at++]);
+      draw();
+      if (at >= events.length) {
+        finished = true;
+        stop();
+        return;
+      }
+      timer = setTimeout(step, (gap(at) * 1000) / speed);
+    }
+    function toggle() {
+      if (running) return stop();
+      running = true;
+      label();
+      if (at === 0) timer = setTimeout(step, (gap(0) * 1000) / speed);
+      else step();
+    }
+    function restart() {
+      stop();
+      fresh();
+      draw();
+      toggle();
+    }
+    function finish() {
+      fresh();
+      while (at < events.length) apply(events[at++]);
+      finished = true;
+      draw();
+      label();
+    }
+    box.classList.add("dkt-live");
+    box.appendChild(view);
+    root.appendChild(bar);
+    fresh();
+    draw();
+    label();
+    if (reduced) finish();
+    else if ("IntersectionObserver" in window) {
+      var seen = new IntersectionObserver(function (entries) {
+        if (entries[0].isIntersecting && !finished && !running && at === 0) {
+          seen.disconnect();
+          toggle();
+        }
+      });
+      seen.observe(box);
+    }
+    return true;
+  }
+
   // A terminal session played back: the lines that start with `$ ` are typed, the others appear.
-  // A full screen session is a series of snapshots instead.
+  // A full screen session is a series of snapshots, or a screen that a script writes to.
   function replay(root, id) {
+    var live = root.querySelector(".dkt-term");
+    if (live) return terminal(root, live);
     var box = root.querySelector(".dkt-snaps");
     if (box) return snapshots(root, box);
     var model = root.querySelector("pre code");

@@ -146,6 +146,16 @@ html pre.dkt-screen code { background: none; padding: 0; color: inherit; font: i
 .dkt-cursor { animation: dkt-blink 1.1s steps(1) infinite; }
 @keyframes dkt-blink { 50% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .dkt-cursor { animation: none; } }
+/* A full screen session written to a terminal screen by the script */
+html .dkt-term pre { margin: 0 0 8px; padding: 14px 16px; overflow-x: auto; color: #e8ecf6; background: #0b1020; border-radius: 10px; font: 13px/1.25 var(--mono, ui-monospace, monospace); white-space: pre; }
+.dkt-term.dkt-live .dkt-term-last { display: none; }
+.dkt-tb { font-weight: 700; }
+.dkt-td { opacity: .7; }
+.dkt-ti { font-style: italic; }
+.dkt-tu { text-decoration: underline; }
+.dkt-ts { text-decoration: line-through; }
+.dkt-tu.dkt-ts { text-decoration: underline line-through; }
+.dkt-cur { box-shadow: inset 0 0 0 1em rgba(232, 236, 246, .6); }
 
 /* Since: the version that the reader runs */
 .dkt-since { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; font-size: 14px; }

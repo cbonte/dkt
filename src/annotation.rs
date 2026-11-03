@@ -40,7 +40,7 @@ pub const WIDGETS: [(&str, &[&str], &[&str]); 16] = [
     ("flashcards", &[], &[]),
     ("annotated", &["pins"], &[]),
     ("builder", &[], &[]),
-    ("replay", &["speed", "src"], &[]),
+    ("replay", &["speed", "src"], &["live"]),
     ("since", &[], &[]),
     ("progress", &[], &[]),
     ("scene", &["autoplay"], &[]),

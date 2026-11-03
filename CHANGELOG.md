@@ -9,6 +9,7 @@
 - site: show the groups of a section in the menu and on the page of the section.
 - docker: publish an image of dkt for the CI of a site.
 - widgets: frame the panel of a tab, with frame on tabs.
+- replay: play a full screen session on a terminal screen, with live.
 - rst: read the file of a literalinclude and of a csv-table.
 - rst: link a doc role and the entries of a toctree to their documents.
 - html: draw a formula as MathML, from a math block and from dollar signs.

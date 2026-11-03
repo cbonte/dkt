@@ -30,11 +30,11 @@ Give an `id` to any widget whose state matters, because an edit that adds a widg
 
 A conversion picks a widget when the source has the construct.
 
-| Source                                                 | Widget  |
-| ------------------------------------------------------ | ------- |
-| a table of more than 10 rows, in any format            | `table` |
-| `.. tabs::` and `.. tab-set::` of reStructuredText     | `tabs`  |
-| `[tabs]` of AsciiDoc                                   | `tabs`  |
+| Source                                                        | Widget  |
+| ------------------------------------------------------------- | ------- |
+| a table of more than 10 rows, in any format                   | `table` |
+| `.. tabs::` and `.. tab-set::` of reStructuredText            | `tabs`  |
+| `[tabs]` of AsciiDoc                                          | `tabs`  |
 | 2 examples or more of a body, or of the responses, of OpenAPI | `tabs`  |
 
 ## Rules
@@ -95,21 +95,21 @@ A change of `id`, or a move of the page to another address, forgets the state.
 | Widget                      | Blocks it holds                                            | Options                            |
 | --------------------------- | ---------------------------------------------------------- | ---------------------------------- |
 | [`tabs`](#tabs)             | a heading for each tab, and what follows                   | `group`                            |
-| [`checklist`](#checklist)   | a task list                                                |                                    |
-| [`steps`](#steps)           | an ordered list                                            |                                    |
+| [`checklist`](#checklist)   | a task list                                                | ---------------------------------- |
+| [`steps`](#steps)           | an ordered list                                            | ---------------------------------- |
 | [`quiz`](#quiz)             | a question, a list of choices and what explains the answer | `answer`                           |
 | [`carousel`](#carousel)     | slides, separated by thematic breaks                       | `show`, `autoplay`, `loop`, `zoom` |
-| [`table`](#table)           | a table                                                    |                                    |
-| [`compare`](#compare)       | 2 pictures                                                 |                                    |
-| [`diff`](#diff)             | a code block of the language `diff`                        |                                    |
+| [`table`](#table)           | a table                                                    | ---------------------------------- |
+| [`compare`](#compare)       | 2 pictures                                                 | ---------------------------------- |
+| [`diff`](#diff)             | a code block of the language `diff`                        | ---------------------------------- |
 | [`chart`](#chart)           | a table of numbers                                         | `type`                             |
-| [`flashcards`](#flashcards) | a table of 2 columns                                       |                                    |
+| [`flashcards`](#flashcards) | a table of 2 columns                                       | ---------------------------------- |
 | [`annotated`](#annotated)   | a picture and a list                                       | `pins`                             |
 | [`scene`](#scene)           | an SVG figure and an ordered list                          | `autoplay`                         |
-| [`builder`](#builder)       | a table of fields and a code block                         |                                    |
-| [`replay`](#replay)         | a code block of a terminal session                         | `speed`                            |
-| [`since`](#since)           | headings that start with a version                         |                                    |
-| [`progress`](#progress)     | nothing                                                    |                                    |
+| [`builder`](#builder)       | a table of fields and a code block                         | ---------------------------------- |
+| [`replay`](#replay)         | a code block of a terminal session                         | `speed`, `live`                    |
+| [`since`](#since)           | headings that start with a version                         | ---------------------------------- |
+| [`progress`](#progress)     | nothing                                                    | ---------------------------------- |
 
 Every widget also takes `id`.
 
@@ -130,9 +130,9 @@ Every widget also takes `id`.
 The shallowest level of heading among the blocks gives the tabs, and the text under each heading is its panel.  
 What comes before the first heading stays above the tabs.
 
-| Option  | Value  | Effect                                         |
-| ------- | ------ | ---------------------------------------------- |
-| `group` | a name | the tabs with the same group follow each other |
+| Option  | Value      | Effect                                               |
+| ------- | ---------- | ---------------------------------------------------- |
+| `group` | a name     | the tabs with the same group follow each other       |
 | `frame` | a tab name | the panel of that tab gets the frame of a code block |
 
 The headings of the tabs are not in the menu of the page, nor in the search.  
@@ -212,10 +212,10 @@ A picture that comes from a `figure` annotation and lies after the slides that t
 
 A Markdown table, which gets a filter and headings that sort.
 
-| Option    | Value                | Effect                                                         |
-| --------- | -------------------- | -------------------------------------------------------------- |
-| `src`     | a path               | a file of values, JSON or YAML that gives the table            |
-| `columns` | headings, with commas | the columns to keep, in that order, with `src`                |
+| Option    | Value                 | Effect                                              |
+| --------- | --------------------- | --------------------------------------------------- |
+| `src`     | a path                | a file of values, JSON or YAML that gives the table |
+| `columns` | headings, with commas | the columns to keep, in that order, with `src`      |
 
 With `src`, the site builds the table from a file written relative to the document, and it takes the place of the blocks the widget holds.  
 The extension of the file gives its format.
@@ -293,8 +293,8 @@ The legend names the series, a bar or a point shows its value when the pointer r
 
 ```
 <!-- site: widget flashcards id=terms -->
-| Term | Meaning |
-| ---- | ------- |
+| Term   | Meaning                   |
+| ------ | ------------------------- |
 | Widget | blocks between 2 comments |
 <!-- site: end -->
 ```
@@ -427,10 +427,10 @@ The message names the step and the id.
 
 ~~~
 <!-- site: widget builder id=command -->
-| Field | Label   | Values              |
-| ----- | ------- | ------------------- |
+| Field | Label   | Values               |
+| ----- | ------- | -------------------- |
 | bread | Bread   | sourdough, rye, rice |
-| root  | Project | .                   |
+| oven  | Oven    | 220                  |
 
 ```
 bake --bread {bread} --oven {oven}
@@ -455,10 +455,11 @@ dkt site: 19 pages written to public
 <!-- site: end -->
 ```
 
-| Option  | Value                   | Effect                                |
-| ------- | ----------------------- | ------------------------------------- |
-| `speed` | a number from 0.25 to 8 | the speed of the replay, 1 by default |
-| `src`   | a path                  | a file that holds the session         |
+| Option  | Value                   | Effect                                          |
+| ------- | ----------------------- | ----------------------------------------------- |
+| `speed` | a number from 0.25 to 8 | the speed of the replay, 1 by default           |
+| `src`   | a path                  | a file that holds the session                   |
+| `live`  | a flag                  | play a full screen session on a terminal screen |
 
 The first code block is a terminal session.  
 A line that starts with `$ ` is typed one character after the other, and the other lines appear one after the other.  
@@ -490,6 +491,22 @@ Their 16 colours come from the variables `--a0` to `--a15`, with a fallback for 
 A row is drawn once, and the pictures that show it again use it, which keeps the page light.  
 A session holds at most 200 steps, on a screen of at most 300 columns by 100 rows.  
 A longer session or a larger screen stops the build, and the recording has to be cut.
+
+### On a terminal screen
+
+With `live`, the page holds the events of the recording and a script writes them to a terminal screen.  
+The text of the screen can be selected and copied.  
+The screen reads the control characters and the escape sequences of a VT terminal.  
+The colours, the look of the text, the wide characters and the lines of the line drawing set are the ones of the pictures.
+
+The pictures cut a session into steps, and the terminal screen writes every event.  
+The screen of a session has the same size limits as the pictures.
+
+The pauses follow the same rules as the pictures.  
+`Pause`, `Restart` and `Replay` are the buttons.  
+Without the script, the last screen stays on show as text.  
+A reader whose system asks for less motion gets the last screen.  
+A recording larger than a page holds stops the build, and the recording has to be cut.
 
 ## Since
 
