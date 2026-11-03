@@ -47,7 +47,7 @@ code { font: 13px var(--mono); background: var(--surface2); padding: 1px 6px; bo
 .side b.group { margin-top: 14px; }
 .side a { padding: 5px 10px; border-radius: 6px; color: var(--soft); flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .side a:hover { background: var(--surface2); text-decoration: none; }
-.side a[aria-current="page"] { background: var(--accent-bg); color: var(--accent); font-weight: 600; box-shadow: inset 2px 0 0 var(--accent); }
+.side a[aria-current="page"] { background: var(--accent-bg); color: var(--accent); font-weight: 600; border-radius: 0 6px 6px 0; box-shadow: inset 2px 0 0 var(--accent); }
 .prose { flex: 999 1 520px; min-width: 0; padding: 28px 0 72px; }
 .toc { flex: 0 0 190px; padding: 32px 0; font-size: 13.5px; display: flex; flex-direction: column; gap: 6px; align-self: flex-start; position: sticky; top: 58px; max-height: calc(100vh - 58px); overflow-y: auto; overscroll-behavior: contain; }
 .toc b { padding: 0 0 4px; }
@@ -66,7 +66,7 @@ code { font: 13px var(--mono); background: var(--surface2); padding: 1px 6px; bo
 .crumbs { font-size: 13px; color: var(--muted); margin-bottom: 14px; }
 
 .prose h1 { margin: 0 0 8px; font-size: 38px; line-height: 1.15; letter-spacing: -0.02em; }
-.prose h1 + p { font-size: 18px; color: var(--soft); max-width: 680px; margin: 0 0 22px; }
+.prose h1 + p { font-size: 18px; color: var(--soft); margin: 0 0 22px; }
 .prose h2 { margin: 36px 0 10px; font-size: 24px; letter-spacing: -0.01em; }
 .prose h3 { margin: 26px 0 8px; font-size: 18px; }
 .prose :is(h1, h2, h3, h4, h5, h6) { font-weight: 700; }
@@ -81,7 +81,6 @@ code { font: 13px var(--mono); background: var(--surface2); padding: 1px 6px; bo
 .heading-link:hover { color: var(--accent); }
 .heading-link.copied { color: var(--accent); }
 .heading-link.copied::after { content: " copied"; font-family: var(--sans); font-size: 0.75em; }
-.prose p, .prose li { max-width: 720px; }
 .prose ul, .prose ol { padding-left: 22px; }
 .prose pre { margin: 0 0 24px; padding: 16px 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; font: 13.5px/1.7 var(--mono); overflow-x: auto; }
 .prose pre code { background: none; padding: 0; border-radius: 0; font: inherit; }
@@ -114,7 +113,7 @@ dialog.search .results { overflow-y: auto; padding: 4px 8px 8px; }
 dialog.search .group { padding: 10px 10px 4px; font: 600 11px/1.4 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 dialog.search .results a { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 8px; color: var(--fg); }
 dialog.search .results a:hover { text-decoration: none; background: var(--surface2); }
-dialog.search .results a[aria-selected="true"] { background: var(--accent-bg); box-shadow: inset 2px 0 0 var(--accent); }
+dialog.search .results a[aria-selected="true"] { background: var(--accent-bg); border-radius: 0 8px 8px 0; box-shadow: inset 2px 0 0 var(--accent); }
 dialog.search .results b { font-weight: 600; }
 dialog.search .results span { color: var(--muted); font-size: 13px; }
 dialog.search mark { background: none; color: var(--accent); font-weight: 700; }

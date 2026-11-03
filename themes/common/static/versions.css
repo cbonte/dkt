@@ -11,7 +11,7 @@
 .dkt-versions li a { display: block; padding: 6px 10px; color: inherit; border-radius: 6px; text-decoration: none; white-space: nowrap; }
 .dkt-versions li a:hover, .dkt-versions li a:focus-visible { background: var(--surface2, color-mix(in srgb, CanvasText 10%, Canvas)); }
 .dkt-versions li a[aria-current="true"] { font-weight: 700; }
-.dkt-version-note, .dkt-version-moved { box-sizing: border-box; max-width: 720px; margin: 16px auto; padding: 10px 14px; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--fg, CanvasText); background: var(--accent-bg, color-mix(in srgb, CanvasText 6%, Canvas)); border: 1px solid var(--line, GrayText); border-left: 4px solid var(--accent, LinkText); border-radius: 6px; }
+.dkt-version-note, .dkt-version-moved { box-sizing: border-box; max-width: 720px; margin: 16px auto; padding: 10px 14px; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--fg, CanvasText); background: var(--accent-bg, color-mix(in srgb, CanvasText 6%, Canvas)); border: 1px solid var(--line, GrayText); border-left: 4px solid var(--accent, LinkText); border-radius: 0 6px 6px 0; }
 .top + .dkt-version-note, .top + .dkt-version-note + .dkt-version-moved, .top + .dkt-version-moved { max-width: min(1232px, calc(100% - 32px)); }
 .rule + .dkt-version-note, .rule + .dkt-version-note + .dkt-version-moved, .rule + .dkt-version-moved { max-width: min(672px, calc(100% - 48px)); }
 .dkt-version-note[hidden], .dkt-version-moved[hidden] { display: none; }

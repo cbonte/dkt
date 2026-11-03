@@ -1,7 +1,7 @@
 /* What a document holds that the themes do not style on their own: the alerts, the footnotes and the drawings. */
 
 /* An alert is a quote that starts with a kind, such as a note or a warning. */
-blockquote[class*="markdown-alert-"] { --alert: var(--accent, #c2410c); margin: 1em 0; padding: 8px 16px; font-style: normal; color: var(--fg, inherit); border: 0; border-left: 4px solid var(--alert); border-radius: 6px; background: color-mix(in srgb, var(--alert) 9%, transparent); }
+blockquote[class*="markdown-alert-"] { --alert: var(--accent, #c2410c); margin: 1em 0; padding: 8px 16px; font-style: normal; color: var(--fg, inherit); border: 0; border-left: 4px solid var(--alert); border-radius: 0 6px 6px 0; background: color-mix(in srgb, var(--alert) 9%, transparent); }
 blockquote[class*="markdown-alert-"] > :first-child { margin-top: 0; }
 blockquote[class*="markdown-alert-"] > :last-child { margin-bottom: 0; }
 blockquote[class*="markdown-alert-"]::before { display: block; margin-bottom: 4px; font-weight: 700; color: var(--alert); }
