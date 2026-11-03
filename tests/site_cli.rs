@@ -1271,3 +1271,21 @@ fn colours_whose_contrast_is_too_low_are_reported() {
     );
     assert!(build(&dir, &[]).status.success());
 }
+
+#[test]
+fn two_pages_at_the_same_address_stop_the_build() {
+    let dir = TempDir::new("same-address");
+    dir.file(
+        "dkt.toml",
+        "[site]\ntitle = \"T\"\n\n[[page]]\nsrc = \"a/x.md\"\n\n[[page]]\nsrc = \"b/x.md\"\n",
+    );
+    dir.file("a/x.md", "# A\n");
+    dir.file("b/x.md", "# B\n");
+    let out = build(&dir, &[]);
+    assert!(!out.status.success());
+    assert!(
+        stderr(&out).contains("a/x.md and b/x.md have the same address /x/: give one a url"),
+        "{}",
+        stderr(&out)
+    );
+}

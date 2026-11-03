@@ -2,6 +2,7 @@
 
 ## Added
 
+- site: stop the build when 2 pages have the same address.
 - site: report the text colours whose contrast is too low.
 - site: show the days a page was changed and read, and report the stale ones.
 - site: write llms.txt, llms-full.txt and the Markdown of each page, with llms.

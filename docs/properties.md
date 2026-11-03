@@ -41,6 +41,9 @@ For a `glob`, `section` puts the pages in a section and in its address, and `ord
 The pages of a `src` come in the order they are written.  
 A `page` annotation with a `weight` wins over that order.
 
+The address of a page is its `url`, or the section and the name of its file.  
+2 pages with the same address stop the build, and the `url` of one of them tells them apart.
+
 The `title` of a `src` page replaces the first level one heading of its document, which is how a site shortens the title of a document that repeats the name of its section.  
 The title of the section comes after it in the title of the browser and in the search, so that the same page of 2 sections can be told apart.
 

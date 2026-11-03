@@ -180,6 +180,7 @@ section = "site"
 
 [[page]]
 src = "examples/themes.md"
+url = "/site/themes-example/"
 section = "site"
 
 [[page]]

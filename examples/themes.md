@@ -1,4 +1,4 @@
-# Themes
+# Themes at work
 
 A theme is a set of templates and files that sites share. 3 come with the binary, and a site
 picks one with `theme` in its properties file. A site can replace any template of a theme and keep

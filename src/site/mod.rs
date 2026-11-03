@@ -557,6 +557,16 @@ fn entries(cfg: &Config, root: &Path, base: &str) -> Result<Vec<Entry>> {
             _ => bail!("a [[page]] needs a src or a glob, and not both"),
         }
     }
+    let mut seen: HashMap<&str, &str> = HashMap::new();
+    for entry in &out {
+        if let Some(other) = seen.insert(&entry.url, &entry.src) {
+            bail!(
+                "{other} and {} have the same address {}: give one a url",
+                entry.src,
+                entry.url
+            );
+        }
+    }
     Ok(out)
 }
 
