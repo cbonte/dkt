@@ -2,6 +2,7 @@
 
 ## Added
 
+- serve: serve a site and build it again when a source changes.
 - site: play animated scenes over an SVG figure, from a scenes block.
 - formats: read an AsciiDoc document.
 - html: draw a Graphviz DOT graph as a diagram, from a dot block.

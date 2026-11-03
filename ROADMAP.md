@@ -39,6 +39,7 @@
 | `confluence` | Archive or delete the pages that the site no longer holds, per the decided policy.                              | 1        | Done  |
 | `confluence` | Push to Confluence Data Center over REST v1 with personal access tokens.                                        | 1        | Done  |
 | `confluence` | Push a part of a site with `--only`.                                                                            | 2        | Done  |
+| `serve`      | Serve a site, build it again when a source changes and reload the open pages.                                   | 1        | Done  |
 
 ## 0.5.0 Playground and print
 

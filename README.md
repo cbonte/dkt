@@ -13,6 +13,7 @@ Doc Optimized Components kit (dk:t) is a set of tools for documents, in one bina
 | [dkt convert](docs/convert.md)       | convert a document to Markdown, a manual page or Confluence |
 | [dkt html](docs/html.md)             | render a document as HTML, in a template                    |
 | [dkt site](docs/site.md)             | build a static site from documents and a properties file    |
+| [dkt serve](docs/serve.md)           | serve a site and build it again when a source changes       |
 | [dkt confluence](docs/confluence.md) | check, plan and push the pages of a site to Confluence      |
 
 The commands share one parser and one model. A command that takes a document reads a file, an address or the

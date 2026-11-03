@@ -31,6 +31,7 @@ pub mod rst;
 pub mod scenes;
 pub mod screen;
 pub mod search;
+pub mod serve;
 pub mod site;
 pub mod slug;
 pub mod source;
