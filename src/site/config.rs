@@ -101,6 +101,10 @@ pub struct Site {
     /// when the pointer rests on it. Off unless the site turns it on, and it needs the index.
     #[serde(default)]
     pub previews: bool,
+    /// Whether the build writes the files that tell an agent what the site holds: `llms.txt`,
+    /// `llms-full.txt` and the Markdown of each page. Off unless the site turns it on.
+    #[serde(default)]
+    pub llms: bool,
 }
 
 fn default_search() -> bool {

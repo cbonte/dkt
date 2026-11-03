@@ -4,6 +4,7 @@ description = "Doc Optimized Components kit: document tools in one binary. Rende
 base_url = "https://cbonte.github.io/dkt"
 static = "static"
 previews = true
+llms = true
 
 [[nav]]
 name = "Home"

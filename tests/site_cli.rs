@@ -1134,3 +1134,59 @@ fn a_live_session_holds_its_events_and_the_last_screen_as_text() {
     assert!(!page.contains("<svg class=\"dkt-snap\""), "no snapshots");
     assert!(page.contains("data-live"), "{page}");
 }
+
+#[test]
+fn a_site_that_turns_llms_on_writes_the_files_for_agents() {
+    let dir = TempDir::new("llms");
+    dir.file(
+        "dkt.toml",
+        "[site]\ntitle = \"T\"\ndescription = \"A site.\"\nbase_url = \"https://example.org/t\"\nllms = true\n\n\
+         [[section]]\nname = \"guide\"\ntitle = \"Guide\"\n\n\
+         [[page]]\nsrc = \"a.md\"\nsection = \"guide\"\n\n[[page]]\nsrc = \"b.md\"\n",
+    );
+    dir.file(
+        "a.md",
+        "# Alpha\n\n<!-- site: page description=\"The first.\" -->\n<!-- site: widget tabs -->\n## One\n\ntext\n<!-- site: end -->\n",
+    );
+    dir.file("b.md", "# Beta\n\nSecond.\n");
+    let out = build(&dir, &[]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let index = dir.read("public/llms.txt");
+    assert!(index.starts_with("# T\n\n> A site.\n\n"), "{index}");
+    assert!(
+        index.contains("## Pages\n\n- [Beta](https://example.org/t/b/index.md)"),
+        "{index}"
+    );
+    assert!(
+        index.contains("## Guide\n\n- [Alpha](https://example.org/t/guide/a/index.md): The first."),
+        "{index}"
+    );
+    let page = dir.read("public/guide/a/index.md");
+    assert!(
+        page.contains("# Alpha") && page.contains("## One"),
+        "{page}"
+    );
+    assert!(
+        !page.contains("site:"),
+        "the annotations are left out: {page}"
+    );
+    let full = dir.read("public/llms-full.txt");
+    assert!(
+        full.contains("Source: https://example.org/t/guide/a/\n\n# Alpha"),
+        "{full}"
+    );
+    assert!(full.contains("# Beta"));
+}
+
+#[test]
+fn a_site_writes_no_file_for_agents_unless_it_asks() {
+    let dir = TempDir::new("no-llms");
+    dir.file(
+        "dkt.toml",
+        "[site]\ntitle = \"T\"\n\n[[page]]\nsrc = \"a.md\"\n",
+    );
+    dir.file("a.md", "# A\n");
+    assert!(build(&dir, &[]).status.success());
+    assert!(!dir.exists("public/llms.txt"));
+    assert!(!dir.exists("public/a/index.md"));
+}

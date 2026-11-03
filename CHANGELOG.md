@@ -2,6 +2,7 @@
 
 ## Added
 
+- site: write llms.txt, llms-full.txt and the Markdown of each page, with llms.
 - serve: serve a site and build it again when a source changes.
 - site: play animated scenes over an SVG figure, from a scenes block.
 - formats: read an AsciiDoc document.

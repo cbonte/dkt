@@ -23,12 +23,12 @@ The variable `DKT_JOBS` sets the number, and `DKT_JOBS=1` builds on one thread w
 `--only` builds a part of the site and leaves the rest of the output directory as it is.  
 It can be given several times.
 
-| Value          | What is built                                         |
-| -------------- | ----------------------------------------------------- |
-| `home`         | the home page                                         |
-| `section:NAME` | the pages of a section and the index of the section   |
-| `page:SRC`     | one page, by the `src` of its properties              |
-| `static`       | the files of the theme, of the site and of the assets |
+| Value          | What is built                                                                |
+| -------------- | ---------------------------------------------------------------------------- |
+| `home`         | the home page                                                                |
+| `section:NAME` | the pages of a section and the index of the section                          |
+| `page:SRC`     | one page, by the `src` of its properties                                     |
+| `static`       | the files of the theme, of the site and of the assets                        |
 | `versions`     | the root of the [versions of a documentation](versions.md), and nothing else |
 
 The documents out of the scope are not read, so a build can run where only the documents that changed are present.  
@@ -43,13 +43,13 @@ dkt site --only section:3.4 --only home -o public
 
 ## What the documents give
 
-| The site needs      | It comes from                                                        |
-| ------------------- | -------------------------------------------------------------------- |
-| title of a page     | the first level one heading                                          |
-| its description     | the paragraph that directly follows it                               |
-| anchors             | the ones GitHub gives, so a link written for GitHub holds            |
-| links between pages | the relative links of the documents, such as `guides/a.md#start`     |
-| anything else       | a [site annotation](html.md#annotations) or the properties file      |
+| The site needs      | It comes from                                                    |
+| ------------------- | ---------------------------------------------------------------- |
+| title of a page     | the first level one heading                                      |
+| its description     | the paragraph that directly follows it                           |
+| anchors             | the ones GitHub gives, so a link written for GitHub holds        |
+| links between pages | the relative links of the documents, such as `guides/a.md#start` |
+| anything else       | a [site annotation](html.md#annotations) or the properties file  |
 
 A relative link to a served document becomes a link to its page, with its anchor.  
 A link to a file of an asset directory points to where the site serves it.  
@@ -105,12 +105,12 @@ The body of a page starts with its title and its first paragraph, as the documen
 An asset directory is copied as it is, so a draft or a file of work in it would be published.  
 `exclude` lists the patterns of what to leave out, written like the lines of a `.gitignore` file.
 
-| Pattern     | Leaves out                                                                       |
-| ----------- | -------------------------------------------------------------------------------- |
-| `*.dot`     | the files and directories of that name, at any depth                             |
-| `draft/`    | the directories of that name, at any depth, and what they hold                   |
-| `raw/*.png` | the paths from the root of the asset directory, when the pattern holds a slash   |
-| `**/old-*`  | the same, with `**` for any number of directories, none included                 |
+| Pattern     | Leaves out                                                                     |
+| ----------- | ------------------------------------------------------------------------------ |
+| `*.dot`     | the files and directories of that name, at any depth                           |
+| `draft/`    | the directories of that name, at any depth, and what they hold                 |
+| `raw/*.png` | the paths from the root of the asset directory, when the pattern holds a slash |
+| `**/old-*`  | the same, with `**` for any number of directories, none included               |
 
 `*` stands for any run of characters and `?` for 1 character, neither of them a slash.  
 A link to a file that an asset directory leaves out is refused by the check as `link-unserved`.
@@ -126,20 +126,20 @@ exclude = ["*.psd", "draft/"]
 
 It is a TOML file.
 
-| Table         | What it says                                                                                                       |
-| ------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `[site]`      | `title`, `description`, `base_url`, `templates`, `static`, `theme`, `search`, `previews`         |
-| `[[nav]]`     | a menu entry: `name`, `url`, and `section` to keep it current in a section                                         |
-| `[home]`      | the page at the root: its `template`, and a `src` document that the template shows                                 |
-| `[[section]]` | a group of pages with an index of its own: `name`, `url`, `title`, `description`, `template`, `sidebar`            |
+| Table         | What it says                                                                                                                              |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `[site]`      | `title`, `description`, `base_url`, `templates`, `static`, `theme`, `search`, `previews`, `llms`                                          |
+| `[[nav]]`     | a menu entry: `name`, `url`, and `section` to keep it current in a section                                                                |
+| `[home]`      | the page at the root: its `template`, and a `src` document that the template shows                                                        |
+| `[[section]]` | a group of pages with an index of its own: `name`, `url`, `title`, `description`, `template`, `sidebar`                                   |
 | `[[page]]`    | documents to serve: a `src`, a file or an address, with its `url` and `title`, or a `glob` such as `docs/guides/*.md`, and their `format` |
-| `[[asset]]`   | a directory of files the pages point at: `src`, the `url` it is served at, and `exclude`, the patterns it leaves out |
-| `[[mirror]]`  | an address that the documents write for a file of another tree: `url`, and the `src` directory of the tree      |
-| `[figures]`   | where a figure given by name is found: `src` and `dark`, with `{name}` replaced                                    |
-| `[colors]`    | `light` and `dark`, tables of colours that replace those of the theme                                              |
-| `[lint]`      | `disable` and `enable`, lists of rules for the check that runs first                                               |
-| `[data]`      | anything, read by the templates as `data`                                                                          |
-| `[[version]]` | a version of the documentation: `name`, `title` and `status`, read by `--only versions`                            |
+| `[[asset]]`   | a directory of files the pages point at: `src`, the `url` it is served at, and `exclude`, the patterns it leaves out                      |
+| `[[mirror]]`  | an address that the documents write for a file of another tree: `url`, and the `src` directory of the tree                                |
+| `[figures]`   | where a figure given by name is found: `src` and `dark`, with `{name}` replaced                                                           |
+| `[colors]`    | `light` and `dark`, tables of colours that replace those of the theme                                                                     |
+| `[lint]`      | `disable` and `enable`, lists of rules for the check that runs first                                                                      |
+| `[data]`      | anything, read by the templates as `data`                                                                                                 |
+| `[[version]]` | a version of the documentation: `name`, `title` and `status`, read by `--only versions`                                                   |
 
 For a `glob`, `section` puts the pages in a section and in its address, and `order` lists the file stems that come first.  
 The pages of a `src` come in the order they are written.  
@@ -308,6 +308,23 @@ The cards come from the index of the search, so the site needs it, and a page th
 A touch screen gets no card.  
 A template that is not one of the built-in themes adds `<meta name="dkt-previews" content="on">` to its `head`, and loads the script of the widgets.
 
+## Files for agents
+
+`llms = true` in `[site]` writes the files that tell an agent what the site holds.
+
+| File                 | Holds                                                              |
+| -------------------- | ------------------------------------------------------------------ |
+| `llms.txt`           | the title and the description, then a link to each page by section |
+| `llms-full.txt`      | the Markdown of every page, each after its address                 |
+| `index.md` in a page | the Markdown of that page                                          |
+
+The Markdown is the one the site read, so a document in another format gives its conversion.  
+The annotations of the site are left out.  
+A page that is hidden has no entry and no file.
+
+The links of `llms.txt` are full addresses when `base_url` has a host.  
+A partial build with `--only` does not write the files.
+
 ## Templates
 
 A template is a Jinja file in the `templates` directory.  
@@ -315,7 +332,7 @@ It can extend and include the others.
 
 | Name       | Value                                                                                          |
 | ---------- | ---------------------------------------------------------------------------------------------- |
-| `site`     | `title`, `description`, `base_url`, `base_path`, `search`, `nav` and `sections`        |
+| `site`     | `title`, `description`, `base_url`, `base_path`, `search`, `nav` and `sections`                |
 | `sections` | by name: `title`, `description`, `url`, `sidebar` and `pages`, in order                        |
 | `nav`      | the menu for the page being drawn, each entry with `name`, `url` and `current`                 |
 | `page`     | `title`, `description`, `content`, `headings`, `path`, `url`, `section`, `nav_title`, `weight` |

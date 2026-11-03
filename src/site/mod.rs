@@ -8,6 +8,7 @@ pub mod config;
 pub mod exclude;
 pub(crate) mod fromfile;
 mod links;
+mod llms;
 pub(crate) mod scene;
 mod snapshots;
 mod terminal;
@@ -1220,6 +1221,38 @@ pub fn build(opts: &Options) -> Result<Report> {
     })
     .into_iter()
     .collect::<Result<Vec<_>>>()?;
+    if cfg.site.llms && !scope.partial() {
+        let titles: Vec<String> = cfg
+            .section
+            .iter()
+            .filter_map(|s| site.sections.get(&s.name))
+            .map(|view| view.title.clone())
+            .collect();
+        let listed: Vec<llms::Page> = links_of_pages
+            .iter()
+            .zip(&kept_md)
+            .map(|(link, markdown)| llms::Page {
+                title: &link.title,
+                description: &link.description,
+                url: &link.url,
+                section: link
+                    .section
+                    .as_ref()
+                    .and_then(|n| site.sections.get(n))
+                    .map(|view| view.title.as_str()),
+                markdown,
+            })
+            .collect();
+        llms::write(
+            &out,
+            &base,
+            &base_url,
+            &cfg.site.title,
+            &cfg.site.description,
+            &titles,
+            &listed,
+        )?;
+    }
     drop(kept_md);
     let mut written = pages.len();
     for s in cfg.section.iter().filter(|s| scope.builds_section(&s.name)) {
