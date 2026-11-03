@@ -39,3 +39,10 @@
 | `confluence` | Archive or delete the pages that the site no longer holds, per the decided policy.                              | 1        | Done  |
 | `confluence` | Push to Confluence Data Center over REST v1 with personal access tokens.                                        | 1        | Done  |
 | `confluence` | Push a part of a site with `--only`.                                                                            | 2        | Done  |
+
+## 0.5.0 Playground and print
+
+| Area | Work | Priority | State |
+| ---- | ---- | -------- | ----- |
+| `playground` | Run dkt as WebAssembly in a page, so that a reader edits a document and sees its rendering. | 2 | Planned |
+| `convert` | Write a document as Typst source, for print and PDF. | 2 | Planned |
