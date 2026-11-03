@@ -42,6 +42,16 @@ url = "/demos/haproxy/"
 [home]
 template = "index.html"
 
+[slides]
+header = "{title}"
+footer = "{number} / {total}"
+
+[slides.cover]
+header = ""
+
+[slides.variant.quiet]
+footer = ""
+
 [[section]]
 name = "commands"
 title = "Commands"
@@ -80,11 +90,11 @@ pager = true
 
 [[section.group]]
 title = "Reference"
-pages = ["docs/widgets.md", "docs/scenes.md"]
+pages = ["docs/widgets.md", "docs/scenes.md", "docs/slides.md"]
 
 [[section.group]]
 title = "Examples"
-pages = ["examples/widgets.md", "examples/terminal.md"]
+pages = ["examples/widgets.md", "examples/slides.md", "examples/terminal.md"]
 
 [[section]]
 name = "publish"
@@ -194,6 +204,15 @@ section = "widgets"
 [[page]]
 src = "examples/widgets.md"
 url = "/widgets/widgets-example/"
+section = "widgets"
+
+[[page]]
+src = "docs/slides.md"
+section = "widgets"
+
+[[page]]
+src = "examples/slides.md"
+url = "/widgets/slides-example/"
 section = "widgets"
 
 [[page]]

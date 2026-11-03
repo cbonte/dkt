@@ -8,6 +8,7 @@
 - site: show the days a page was changed and read, and report the stale ones.
 - site: write llms.txt, llms-full.txt and the Markdown of each page, with llms.
 - serve: serve a site and build it again when a source changes.
+- site: present a page as slides, with notes and one slide per printed page.
 - site: play animated scenes over an SVG figure, from a scenes block.
 - formats: read an AsciiDoc document.
 - html: draw a Graphviz DOT graph as a diagram, from a dot block.

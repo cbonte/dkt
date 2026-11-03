@@ -795,7 +795,7 @@ mod tests {
         assert_eq!(
             out,
             [
-                "1:1: site-annotation: site annotation: unknown kind 'nope', expected one of page, figure, replace, end, alias, widget, light",
+                "1:1: site-annotation: site annotation: unknown kind 'nope', expected one of page, figure, replace, end, alias, widget, light, slide",
                 "3:1: site-annotation: an end with no replace or widget before it",
                 "5:1: site-annotation: a replace is never closed by an end",
             ]

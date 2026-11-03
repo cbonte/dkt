@@ -190,7 +190,7 @@ The kind sets what it applies to.
 
 | Kind               | Applies to                       | Keys and flags                                                                |
 | ------------------ | -------------------------------- | ----------------------------------------------------------------------------- |
-| `page`             | the page, wherever it is written | `title`, `description`, `nav-title`, `weight`, flags `hide` and `no-search`   |
+| `page`             | the page, wherever it is written | `title`, `description`, `nav-title`, `weight`, flags `hide`, `no-search` and `slides` |
 | `figure`           | the place where it is written    | `src` or `name`, `dark`, `alt`, `caption`                                     |
 | `replace` to `end` | the blocks between them          | the keys of `figure`, and the blocks give way to its figure                   |
 | `alias`            | the section it is written in     | `words`, the words that find the section in a search                          |

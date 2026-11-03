@@ -23,6 +23,7 @@ pub enum Kind {
     Alias,
     Widget,
     Light,
+    Slide,
 }
 
 /// The components a `widget` annotation can name, with the keys and the flags each one takes
@@ -101,7 +102,7 @@ const MAX_SHOWN: usize = 6;
 const MIN_AUTOPLAY: u32 = 500;
 
 impl Kind {
-    pub const ALL: [Kind; 7] = [
+    pub const ALL: [Kind; 8] = [
         Kind::Page,
         Kind::Figure,
         Kind::Replace,
@@ -109,6 +110,7 @@ impl Kind {
         Kind::Alias,
         Kind::Widget,
         Kind::Light,
+        Kind::Slide,
     ];
 
     pub fn name(self) -> &'static str {
@@ -120,6 +122,7 @@ impl Kind {
             Kind::Alias => "alias",
             Kind::Widget => "widget",
             Kind::Light => "light",
+            Kind::Slide => "slide",
         }
     }
 
@@ -132,17 +135,19 @@ impl Kind {
                 "weight",
                 "updated",
                 "reviewed",
+                "variant",
             ],
             Kind::Figure | Kind::Replace => &["name", "src", "dark", "alt", "caption"],
             Kind::End | Kind::Light => &[],
             Kind::Alias => &["words"],
             Kind::Widget => &["id"],
+            Kind::Slide => &["variant"],
         }
     }
 
     fn flags(self) -> &'static [&'static str] {
         match self {
-            Kind::Page => &["hide", "no-search"],
+            Kind::Page => &["hide", "no-search", "slides"],
             _ => &[],
         }
     }
@@ -398,6 +403,12 @@ fn parse_annotation(rest: &str) -> Result<Annotation, String> {
         if annotation.get("id").is_some_and(|id| !is_name(id)) {
             return Err("an id is letters, digits, hyphens and underscores".to_string());
         }
+    }
+    if kind == Kind::Slide && annotation.get("variant").is_none() {
+        return Err("'slide' needs a variant".to_string());
+    }
+    if annotation.get("variant").is_some_and(|name| !is_name(name)) {
+        return Err("a variant is letters, digits, hyphens and underscores".to_string());
     }
     if kind == Kind::Alias && annotation.get("words").is_none_or(|w| w.trim().is_empty()) {
         return Err("'alias' needs words".to_string());

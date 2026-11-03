@@ -39,6 +39,9 @@ pub struct Config {
     /// Free data for the templates, read there as `data`.
     #[serde(default)]
     pub data: toml::Table,
+    /// The header, the footer and the variants of the slides of a page.
+    #[serde(default)]
+    pub slides: crate::slides::Slides,
     /// The versions of the documentation, newest first, read by the refresh of the root.
     #[serde(default)]
     pub version: Vec<Version>,

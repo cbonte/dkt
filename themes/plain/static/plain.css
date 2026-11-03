@@ -1,5 +1,5 @@
 /* The plain theme: the system fonts and colours, and nothing else. */
-:root { color-scheme: light dark; }
+:root { color-scheme: light dark; --bg: Canvas; --fg: CanvasText; --muted: GrayText; --line: GrayText; --accent: LinkText; --surface: color-mix(in srgb, CanvasText 7%, Canvas); }
 body { margin: 0 auto; max-width: 760px; padding: 0 20px 60px; font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 header { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: baseline; padding: 16px 0; border-bottom: 1px solid GrayText; }
 header nav { display: flex; gap: 14px; flex-grow: 1; }

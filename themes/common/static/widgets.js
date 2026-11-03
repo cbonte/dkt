@@ -676,9 +676,85 @@
     }, Promise.resolve());
   }
 
+  // A page with slides gets a button that shows one slide at a time on the whole screen.
+  function slides() {
+    var root = document.querySelector(".dkt-slides");
+    if (!root) return;
+    var list = Array.prototype.slice.call(root.querySelectorAll(":scope > .slide"));
+    var current = 0;
+    var bar = make("div", "dkt-slides-bar");
+    var count = make("span", "dkt-slides-count");
+    var open = button("Present", function () {
+      enter(0);
+    });
+    open.className += " dkt-slides-open";
+
+    function show(index) {
+      current = Math.max(0, Math.min(list.length - 1, index));
+      list.forEach(function (slide, at) {
+        slide.classList.toggle("dkt-slide-current", at === current);
+      });
+      count.textContent = current + 1 + " / " + list.length;
+      history.replaceState(null, "", "#slide-" + (current + 1));
+    }
+
+    function enter(index) {
+      root.classList.add("dkt-presenting");
+      document.documentElement.classList.add("dkt-presenting");
+      show(index);
+      if (root.requestFullscreen && !document.fullscreenElement) {
+        root.requestFullscreen().catch(function () {});
+      }
+    }
+
+    function leave() {
+      root.classList.remove("dkt-presenting", "dkt-notes");
+      document.documentElement.classList.remove("dkt-presenting");
+      if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen();
+      history.replaceState(null, "", location.pathname + location.search);
+    }
+
+    var previous = button("Previous", function () {
+      show(current - 1);
+    });
+    var next = button("Next", function () {
+      show(current + 1);
+    });
+    var notes = button("Notes", function () {
+      root.classList.toggle("dkt-notes");
+    });
+    var close = button("Close", leave);
+    [previous, count, next, notes, close].forEach(function (node) {
+      bar.appendChild(node);
+    });
+    root.insertBefore(bar, root.firstChild);
+    root.parentNode.insertBefore(open, root);
+
+    document.addEventListener("keydown", function (event) {
+      if (!root.classList.contains("dkt-presenting")) return;
+      var keys = {
+        ArrowRight: 1, PageDown: 1, " ": 1, ArrowDown: 1,
+        ArrowLeft: -1, PageUp: -1, ArrowUp: -1
+      };
+      if (event.key in keys) show(current + keys[event.key]);
+      else if (event.key === "Home") show(0);
+      else if (event.key === "End") show(list.length - 1);
+      else if (event.key === "n") root.classList.toggle("dkt-notes");
+      else if (event.key === "Escape") leave();
+      else return;
+      event.preventDefault();
+    });
+    document.addEventListener("fullscreenchange", function () {
+      if (!document.fullscreenElement && root.classList.contains("dkt-presenting")) leave();
+    });
+    var at = /^#slide-(\d+)$/.exec(location.hash);
+    if (at) enter(Number(at[1]) - 1);
+  }
+
   function start() {
     copyButtons();
     choices();
+    slides();
     var later = [];
     Array.prototype.forEach.call(document.querySelectorAll(".dkt-widget"), function (root) {
       if (builders[root.getAttribute("data-widget")]) build(root);

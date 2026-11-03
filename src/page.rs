@@ -38,6 +38,12 @@ pub struct Page {
     pub hidden: bool,
     /// True when a `page` annotation asks to leave the page out of the search.
     pub no_search: bool,
+    /// True when a `page` annotation asks to present the page as slides.
+    pub slides: bool,
+    /// The variant of slides that a `page` annotation chooses.
+    pub variant: Option<String>,
+    /// The variants that the slides of the page choose, the page included.
+    pub variants: Vec<String>,
     /// The words that `alias` annotations give to sections, in order.
     pub aliases: Vec<Alias>,
     /// What a reader can finish in the widgets of the page: boxes, steps, quizzes and cards.
@@ -135,6 +141,7 @@ pub type Figure<'a> = &'a dyn Fn(&Annotation) -> Option<String>;
 pub struct Hooks<'a> {
     pub rewrite: Option<Rewrite<'a>>,
     pub figure: Option<Figure<'a>>,
+    pub slides: Option<&'a crate::slides::Slides>,
 }
 
 /// Plain text of the events of an inline run, with breaks as spaces.
@@ -240,6 +247,7 @@ pub fn render(md: &str, rewrite: Option<Rewrite<'_>>) -> Page {
         &Hooks {
             rewrite,
             figure: None,
+            slides: None,
         },
     )
 }
@@ -263,6 +271,10 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
     let mut open_widgets = 0;
     // The `tabs` widgets that are open: how deep each one is, and where its headings start.
     let mut tabs_open: Vec<(usize, usize)> = Vec::new();
+    // Where a slide may end: a place in the body, and whether a thematic break sits there.
+    let mut cuts: Vec<(usize, bool)> = Vec::new();
+    // The slides that choose a variant: a place in the body and its name.
+    let mut marks: Vec<(usize, String)> = Vec::new();
     let mut i = 0;
     while i < events.len() {
         match &events[i] {
@@ -283,6 +295,9 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
                 let text = plain_text(&events[i + 1..end]);
                 let id = github_anchor(&text, &mut seen);
                 let level_number = *level as u8;
+                if level_number == 2 && open_widgets == 0 {
+                    cuts.push((body.len(), false));
+                }
                 body.push(Event::Start(Tag::Heading {
                     level: *level,
                     id: Some(CowStr::from(id.clone())),
@@ -394,6 +409,11 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
                     }
                     // What a step of a scene lights is read by the site before the page.
                     Kind::Light => {}
+                    Kind::Slide => {
+                        if let Some(name) = note.get("variant") {
+                            marks.push((body.len(), name.to_string()));
+                        }
+                    }
                     Kind::Alias => {
                         if let Some(words) = note.get("words") {
                             page.aliases.push(Alias {
@@ -449,6 +469,11 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
                 body.push(Event::Html(CowStr::from(
                     "</div>\n<div class=\"dkt-slide\">\n",
                 )));
+                i += 1;
+            }
+            Event::Rule if open_widgets == 0 => {
+                cuts.push((body.len(), true));
+                body.push(Event::Rule);
                 i += 1;
             }
             // Text with the escape sequences of a terminal keeps its colours.
@@ -633,8 +658,32 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
         }
         page.hidden |= note.has("hide");
         page.no_search |= note.has("no-search");
+        page.slides |= note.has("slides");
+        if let Some(variant) = note.get("variant") {
+            page.variant = Some(variant.to_string());
+        }
     }
     drop(events);
+    if page.slides {
+        page.variants = page
+            .variant
+            .iter()
+            .chain(marks.iter().map(|(_, name)| name))
+            .cloned()
+            .collect();
+        let settings = hooks.slides.cloned().unwrap_or_default();
+        body = crate::slides::cut(
+            body,
+            &cuts,
+            &marks,
+            &crate::slides::Context {
+                settings: &settings,
+                title: page.title.as_deref().unwrap_or_default(),
+                updated: page.updated.as_deref().unwrap_or_default(),
+                variant: page.variant.as_deref(),
+            },
+        );
+    }
     html::push_html(&mut page.content, body.into_iter());
     page
 }
@@ -708,5 +757,69 @@ mod tests {
                 ("Plain", false),
             ]
         );
+    }
+
+    #[test]
+    fn a_page_with_slides_is_cut_at_its_headings_and_its_breaks() {
+        let md = "<!-- site: page slides -->\n\n# Talk\n\nIntro\n\n## One\n\ntext\n\n---\n\nmore\n\n> Notes: say it\n\n## Two\n\nend\n";
+        let html = render(md, None).content;
+        assert_eq!(html.matches("<section class=\"slide").count(), 4);
+        assert!(html.contains("<aside class=\"slide-notes\">\n<p>say it</p>"));
+        assert!(!html.contains("<hr"));
+    }
+
+    #[test]
+    fn a_page_without_the_flag_keeps_its_breaks() {
+        let html = render("# Talk\n\n## One\n\n---\n\n> Notes: x\n", None).content;
+        assert!(html.contains("<hr"));
+        assert!(!html.contains("slide"));
+    }
+
+    #[test]
+    fn a_heading_inside_a_widget_does_not_cut_a_slide() {
+        let md = "<!-- site: page slides -->\n\n# Talk\n\n<!-- site: widget tabs id=t -->\n\n## A\n\nx\n\n## B\n\ny\n\n<!-- site: end -->\n";
+        let html = render(md, None).content;
+        assert_eq!(html.matches("<section class=\"slide").count(), 1);
+    }
+
+    fn framed(md: &str) -> String {
+        let settings: crate::slides::Slides = toml::from_str(
+            "header = \"{title}\"\nfooter = \"{number} / {total}\"\n[cover]\nheader = \"\"\nclass = \"big\"\n[variant.dark]\nfooter = \"\"\nclass = \"night\"\n",
+        )
+        .expect("settings");
+        render_with(
+            md,
+            &Hooks {
+                slides: Some(&settings),
+                ..Hooks::default()
+            },
+        )
+        .content
+    }
+
+    #[test]
+    fn the_slides_get_the_header_and_the_footer_of_the_settings() {
+        let html = framed("<!-- site: page slides -->\n\n# Talk\n\n## One\n\nx\n");
+        assert!(html.contains("<section class=\"slide slide-cover big\">\n<div"));
+        assert!(html.contains("<header class=\"slide-head\">Talk</header>"));
+        assert!(html.contains("<footer class=\"slide-foot\">1 / 2</footer>"));
+        assert!(html.contains("<footer class=\"slide-foot\">2 / 2</footer>"));
+    }
+
+    #[test]
+    fn a_slide_and_a_page_choose_a_variant() {
+        let md = "<!-- site: page slides variant=dark -->\n\n# Talk\n\n## One\n\nx\n\n<!-- site: slide variant=other -->\n\n## Two\n\ny\n";
+        let page = render_with(
+            md,
+            &Hooks {
+                slides: Some(&crate::slides::Slides::default()),
+                ..Hooks::default()
+            },
+        );
+        assert_eq!(page.variants, ["dark", "other"]);
+        let html = framed(md);
+        assert!(html.contains("class=\"slide night\" data-variant=\"dark\""));
+        assert!(html.contains("data-variant=\"other\""));
+        assert!(!html.contains("slide-foot\">2 / 3"), "{html}");
     }
 }

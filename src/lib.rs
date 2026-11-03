@@ -34,6 +34,7 @@ pub mod screen;
 pub mod search;
 pub mod serve;
 pub mod site;
+pub mod slides;
 pub mod slug;
 pub mod source;
 pub mod style;

@@ -33,6 +33,7 @@ It is a TOML file.
 | `[[mirror]]`  | an address that the documents write for a file of another tree: `url`, and the `src` directory of the tree                                |
 | `[figures]`   | where a figure given by name is found: `src` and `dark`, with `{name}` replaced                                                           |
 | `[colors]`    | `light` and `dark`, tables of colours that replace those of the theme                                                                     |
+| `[slides]`    | `header`, `footer` and `class` of every slide, `[slides.cover]` and `[slides.variant.NAME]`, see [slides](slides.md)                      |
 | `[lint]`      | `disable` and `enable`, lists of rules for the check that runs first                                                                      |
 | `[data]`      | anything, read by the templates as `data`                                                                                                 |
 | `[[version]]` | a version of the documentation: `name`, `title` and `status`, read by `--only versions`                                                   |

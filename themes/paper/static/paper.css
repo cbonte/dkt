@@ -1,14 +1,14 @@
 /* The paper theme: one column of text in a serif, with as little around it as possible. */
 :root {
-  --bg: #fbfaf7; --fg: #1f1d1a; --soft: #4a453e; --muted: #6b645a; --line: #ddd8cd; --accent: #9a3412; --code: #f3f1ea;
+  --bg: #fbfaf7; --fg: #1f1d1a; --soft: #4a453e; --muted: #6b645a; --line: #ddd8cd; --accent: #9a3412; --code: #f3f1ea; --surface: #f3f1ea;
   --serif: "Source Serif 4", Charter, "Iowan Old Style", Georgia, serif;
   --sans: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, "DejaVu Sans Mono", monospace;
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) { --bg: #191815; --fg: #ebe7de; --soft: #cfc9bd; --muted: #a39b8d; --line: #34312b; --accent: #e8965f; --code: #23211d; color-scheme: dark; }
+  :root:not([data-theme="light"]) { --bg: #191815; --fg: #ebe7de; --soft: #cfc9bd; --muted: #a39b8d; --line: #34312b; --accent: #e8965f; --code: #23211d; --surface: #23211d; color-scheme: dark; }
 }
-:root[data-theme="dark"] { --bg: #191815; --fg: #ebe7de; --soft: #cfc9bd; --muted: #a39b8d; --line: #34312b; --accent: #e8965f; --code: #23211d; color-scheme: dark; }
+:root[data-theme="dark"] { --bg: #191815; --fg: #ebe7de; --soft: #cfc9bd; --muted: #a39b8d; --line: #34312b; --accent: #e8965f; --code: #23211d; --surface: #23211d; color-scheme: dark; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 19px/1.7 var(--serif); }
 a { color: var(--accent); text-underline-offset: 3px; text-decoration-thickness: 1px; }
