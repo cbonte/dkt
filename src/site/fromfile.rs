@@ -38,6 +38,30 @@ pub fn expand(markdown: &str, dir: Option<&Path>) -> Result<String> {
     let mut fence: Option<String> = None;
     while let Some(line) = lines.next() {
         line_no += 1;
+        if fence.is_none() && is_scenes_fence(line) {
+            let start = line_no;
+            let open = opens(line).unwrap_or_default();
+            let mut held = String::new();
+            let mut closed = None;
+            for inner in lines.by_ref() {
+                line_no += 1;
+                if closes(inner, &open) {
+                    closed = Some(inner);
+                    break;
+                }
+                held.push_str(inner);
+            }
+            if closed.is_none() {
+                bail!("the scenes block of line {start} is not closed");
+            }
+            scenes += 1;
+            let prefix = format!("dkt-f{:08x}-{scenes}", fnv(&held));
+            let html = crate::scenes::figure::expand(&held, dir, &prefix)
+                .with_context(|| format!("in the scenes block of line {start}"))?;
+            out.push_str(&html);
+            out.push_str("\n\n");
+            continue;
+        }
         out.push_str(line);
         if let Some(open) = &fence {
             if closes(line, open) {
@@ -103,6 +127,16 @@ pub fn expand(markdown: &str, dir: Option<&Path>) -> Result<String> {
         }
     }
     Ok(out)
+}
+
+/// Whether a line opens a code block whose language is `scenes`.
+fn is_scenes_fence(line: &str) -> bool {
+    opens(line).is_some_and(|run| {
+        line.trim()
+            .trim_start_matches(run.chars().next().unwrap_or('`'))
+            .trim()
+            == "scenes"
+    })
 }
 
 /// The fence that a line opens: its run of 3 or more backticks or tildes.

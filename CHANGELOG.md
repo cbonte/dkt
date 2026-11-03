@@ -2,6 +2,7 @@
 
 ## Added
 
+- site: play animated scenes over an SVG figure, from a scenes block.
 - formats: read an AsciiDoc document.
 - html: draw a Graphviz DOT graph as a diagram, from a dot block.
 - cat: draw a Graphviz DOT graph with box characters.

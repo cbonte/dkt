@@ -656,6 +656,26 @@
     });
   }
 
+  // The animated scenes: their style, then their scripts in the order they need one another.
+  function loadScenes() {
+    var dir = script.replace(/[^\/]*$/, "");
+    var sheet = document.createElement("link");
+    sheet.rel = "stylesheet";
+    sheet.href = dir + "scenes.css";
+    document.head.appendChild(sheet);
+    ["scenes-run.js", "scenes-kit.js", "scenes.js"].reduce(function (before, file) {
+      return before.then(function () {
+        return new Promise(function (done) {
+          var one = document.createElement("script");
+          one.src = dir + file;
+          one.onload = done;
+          one.onerror = done;
+          document.head.appendChild(one);
+        });
+      });
+    }, Promise.resolve());
+  }
+
   function start() {
     copyButtons();
     choices();
@@ -664,6 +684,7 @@
       if (builders[root.getAttribute("data-widget")]) build(root);
       else later.push(root);
     });
+    if (document.querySelector(".dkt-scenes") && script) loadScenes();
     var previews = !!document.querySelector('meta[name="dkt-previews"]');
     if ((!later.length && !previews) || !script) return;
     var extra = document.createElement("script");

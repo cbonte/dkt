@@ -87,7 +87,7 @@ static PLAIN: Builtin = Builtin {
 
 /// The files of the widgets and of the content style, written to every site whatever its theme.
 /// A file of the theme or of the site with the same name replaces them.
-pub const WIDGET_FILES: [(&str, &str); 4] = [
+pub const WIDGET_FILES: [(&str, &str); 8] = [
     (
         "content.css",
         include_str!("../themes/common/static/content.css"),
@@ -103,6 +103,22 @@ pub const WIDGET_FILES: [(&str, &str); 4] = [
     (
         "widgets-extra.js",
         include_str!("../themes/common/static/widgets-extra.js"),
+    ),
+    (
+        "scenes.css",
+        include_str!("../themes/common/static/scenes.css"),
+    ),
+    (
+        "scenes-run.js",
+        include_str!("../themes/common/static/scenes-run.js"),
+    ),
+    (
+        "scenes-kit.js",
+        include_str!("../themes/common/static/scenes-kit.js"),
+    ),
+    (
+        "scenes.js",
+        include_str!("../themes/common/static/scenes.js"),
     ),
 ];
 

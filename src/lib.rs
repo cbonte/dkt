@@ -28,6 +28,7 @@ pub mod pager;
 pub mod parallel;
 pub mod parse;
 pub mod rst;
+pub mod scenes;
 pub mod screen;
 pub mod search;
 pub mod site;

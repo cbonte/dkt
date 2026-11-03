@@ -466,6 +466,18 @@ pub(crate) fn expand(held: &str, dir: Option<&Path>, prefix: &str) -> Result<Str
     Ok(out)
 }
 
+/// The figure of an animated scenes block: the SVG as HTML, its ids prefixed and its style scoped.
+pub(crate) fn plain_figure(svg: &str, prefix: &str, alt: &str) -> Result<String> {
+    let (list, _) = tokens(svg).context("the figure does not read")?;
+    Ok(figure(
+        &list,
+        prefix,
+        alt,
+        &BTreeSet::new(),
+        &BTreeSet::new(),
+    ))
+}
+
 /// A piece of the text of an SVG figure.
 #[derive(Debug)]
 enum Token<'a> {

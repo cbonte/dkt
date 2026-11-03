@@ -1,0 +1,135 @@
+[
+ {
+  "name": "an empty list is false",
+  "src": "scene a\n  log(\"t\" if [] else \"f\")\n  log(\"t\" if {} else \"f\")\n  log(\"t\" if 0 / 0 else \"f\")\n  log(\"t\" if [0] else \"f\")\nend\n",
+  "expect": [
+   "\"f\"",
+   "\"f\"",
+   "\"f\"",
+   "\"t\""
+  ]
+ },
+ {
+  "name": "a chain holds between neighbours",
+  "src": "scene a\n  log(1 < 2 < 3)\n  log(3 < 2 < 4)\nend\n",
+  "expect": [
+   "true",
+   "false"
+  ]
+ },
+ {
+  "name": "equal content is equal",
+  "src": "scene a\n  log([1, [2]] == [1, [2]])\n  log({a: 1} == {a: 1})\n  log([1] != [2])\nend\n",
+  "expect": [
+   "true",
+   "true",
+   "true"
+  ]
+ },
+ {
+  "name": "things of the drawing compare by identity",
+  "src": "scene a\n  let x = thing()\n  log(x == thing())\n  log(x == x)\nend\n",
+  "expect": [
+   "false",
+   "true"
+  ]
+ },
+ {
+  "name": "a missing property is an error",
+  "src": "scene a\n  let o = {a: 1}\n  log(o.b)\nend\n",
+  "error": "line 3: o has no property b"
+ },
+ {
+  "name": "a negative index counts from the end",
+  "src": "scene a\n  log([1, 2, 3][-1])\nend\n",
+  "expect": [
+   "3"
+  ]
+ },
+ {
+  "name": "an index out of range is an error",
+  "src": "scene a\n  log([1][5])\nend\n",
+  "error": "line 2: index out of range"
+ },
+ {
+  "name": "start twice keeps the second block under the name",
+  "src": "scene a\n  start x\n    wait 40ms\n    log(\"first\")\n  end\n  start x\n    log(\"second\")\n  end\n  finish x\n  log(\"after\")\nend\n",
+  "expect": [
+   "\"second\"",
+   "\"after\""
+  ]
+ },
+ {
+  "name": "finish of a name never started is an error",
+  "src": "scene a\n  finish x\nend\n",
+  "error": "line 2: nothing started as x"
+ },
+ {
+  "name": "a word of the language names a property",
+  "src": "scene a\n  let o = {end: 1}\n  log(o.end)\nend\n",
+  "expect": [
+   "1"
+  ]
+ },
+ {
+  "name": "shared statements run before the scene",
+  "src": "log(\"shared\")\nscene a\n  log(\"a\")\nend\nscene b\n  log(\"b\")\nend\n",
+  "scene": "b",
+  "expect": [
+   "\"shared\"",
+   "\"b\""
+  ]
+ },
+ {
+  "name": "together waits for every branch",
+  "src": "scene a\n  together\n    wait 40ms\n    log(\"slow\")\n  also\n    log(\"fast\")\n  end\n  log(\"after\")\nend\n",
+  "expect": [
+   "\"fast\"",
+   "\"slow\"",
+   "\"after\""
+  ]
+ },
+ {
+  "name": "a procedure returns a value",
+  "src": "to twice(x)\n  return x * 2\nend\nscene a\n  log(twice(4))\nend\n",
+  "expect": [
+   "8"
+  ]
+ },
+ {
+  "name": "a list is made by a rule",
+  "src": "scene a\n  log([x * x for x in range(4) if x > 0])\n  log(range(5)[1:3])\nend\n",
+  "expect": [
+   "[1,4,9]",
+   "[1,2]"
+  ]
+ },
+ {
+  "name": "a change needs a declared name",
+  "src": "scene a\n  x = 1\nend\n",
+  "error": "line 2: x was not declared; use let"
+ },
+ {
+  "name": "names of lets, loops and procedures are defined",
+  "src": "to f(p)\n  return p\nend\nscene a\n  let y = 1\n  for z in [y]\n    log(f(z))\n  end\nend\n",
+  "expect": [
+   "1"
+  ]
+ },
+ {
+  "name": "a procedure given to a function of the figure can be called by it",
+  "src": "to twice(x)\n  log(x * 2)\nend\n\nscene a\n  each_of([1, 2], twice)\nend\n",
+  "expect": [
+   "2",
+   "4"
+  ]
+ },
+ {
+  "name": "the maths functions are built in",
+  "src": "scene a\n  log(sqrt(16))\n  log(round(sin(0) + cos(0)))\nend\n",
+  "expect": [
+   "4",
+   "1"
+  ]
+ }
+]
