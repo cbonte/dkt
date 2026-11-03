@@ -18,10 +18,11 @@ pub enum Rule {
     TrailingSpace,
     LineLength,
     PageStale,
+    ColorsContrast,
 }
 
 /// Rules that run unless disabled. The others need `--enable`.
-pub const DEFAULT_RULES: [Rule; 7] = [
+pub const DEFAULT_RULES: [Rule; 8] = [
     Rule::LinkFile,
     Rule::LinkAnchor,
     Rule::LinkRef,
@@ -29,6 +30,7 @@ pub const DEFAULT_RULES: [Rule; 7] = [
     Rule::HeadingDup,
     Rule::ImageAlt,
     Rule::SiteAnnotation,
+    Rule::ColorsContrast,
 ];
 
 impl Rule {
@@ -46,6 +48,7 @@ impl Rule {
             Rule::TrailingSpace => "trailing-space",
             Rule::LineLength => "line-length",
             Rule::PageStale => "page-stale",
+            Rule::ColorsContrast => "colors-contrast",
         }
     }
 

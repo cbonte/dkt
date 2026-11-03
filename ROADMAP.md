@@ -41,6 +41,7 @@
 | `confluence` | Push a part of a site with `--only`.                                                                            | 2        | Done  |
 | `serve`      | Serve a site, build it again when a source changes and reload the open pages.                                   | 1        | Done  |
 | `site`       | Show the days a page was changed and read, and report the pages that are overdue for a review.                  | 1        | Done  |
+| `site`       | Report text colours of a site whose contrast is too low for a reader.                                           | 2        | Done  |
 | `site`       | Write `llms.txt`, `llms-full.txt` and the Markdown of each page for agents.                                     | 1        | Done  |
 
 ## 0.5.0 Playground and print

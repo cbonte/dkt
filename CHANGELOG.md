@@ -2,6 +2,7 @@
 
 ## Added
 
+- site: report the text colours whose contrast is too low.
 - site: show the days a page was changed and read, and report the stale ones.
 - site: write llms.txt, llms-full.txt and the Markdown of each page, with llms.
 - serve: serve a site and build it again when a source changes.

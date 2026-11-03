@@ -263,6 +263,13 @@ A value is a colour and nothing else.
 Any other name or value stops the build.  
 The docs theme reads these variables, and the other themes have their own.
 
+The check that runs before the build reads the contrast of the text on its ground.  
+It reports a pair under 4.5 to 1, the ratio that WCAG 2.1 level AA asks for, when the site sets one of its colours.  
+The pairs are `fg`, `soft`, `muted` and `link` on `bg`, `fg` and `muted` on `surface`, and `accent` on `accent-bg`.  
+A colour is read when it is written `#rgb`, `#rrggbb` or `rgb(r, g, b)`, and another form is not checked.  
+The colours the site leaves out are the ones of its theme.  
+`colors-contrast` in `disable` turns the check off.
+
 ## Search
 
 Every site gets `search.json` at the root, and `search = false` in `[site]` leaves it out.  

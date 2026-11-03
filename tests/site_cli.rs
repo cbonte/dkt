@@ -1242,3 +1242,32 @@ fn a_page_that_goes_past_the_days_it_may_is_reported() {
     );
     assert!(build(&dir, &[]).status.success(), "no threshold, no check");
 }
+
+#[test]
+fn colours_whose_contrast_is_too_low_are_reported() {
+    let dir = TempDir::new("contrast");
+    dir.file(
+        "dkt.toml",
+        "[site]\ntitle = \"T\"\ntheme = \"docs\"\n\n[colors.light]\nbg = \"#ffffff\"\nmuted = \"#cccccc\"\n\n[[page]]\nsrc = \"a.md\"\n",
+    );
+    dir.file("a.md", "# A\n");
+    let out = build(&dir, &[]);
+    assert!(!out.status.success());
+    let message = stderr(&out);
+    assert!(
+        message.contains(
+            "[colors]: colors-contrast: light: muted #cccccc on bg #ffffff has a contrast of 1.6"
+        ),
+        "{message}"
+    );
+    dir.file(
+        "dkt.toml",
+        "[site]\ntitle = \"T\"\ntheme = \"docs\"\n\n[colors.light]\nbg = \"#ffffff\"\nmuted = \"#595959\"\n\n[[page]]\nsrc = \"a.md\"\n",
+    );
+    assert!(build(&dir, &[]).status.success());
+    dir.file(
+        "dkt.toml",
+        "[site]\ntitle = \"T\"\ntheme = \"docs\"\n\n[lint]\ndisable = [\"colors-contrast\"]\n\n[colors.light]\nmuted = \"#cccccc\"\n\n[[page]]\nsrc = \"a.md\"\n",
+    );
+    assert!(build(&dir, &[]).status.success());
+}

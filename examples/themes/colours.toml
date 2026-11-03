@@ -29,7 +29,7 @@ order = ["welcome", "tour"]
 
 [colors.light]
 accent = "#15803d"
-accent-bg = "#e6f4ea"
+accent-bg = "#edf7f0"
 link = "#15803d"
 
 [colors.dark]

@@ -5,6 +5,7 @@
 //! between pages, and the check of `dkt lint` runs before anything is written.
 
 pub mod config;
+mod contrast;
 pub mod exclude;
 mod fresh;
 pub(crate) mod fromfile;
@@ -575,6 +576,10 @@ fn check(cfg: &Config, root: &Path, documents: &[(&Entry, &str)]) -> Result<Vec<
     for name in cfg.lint.disable.iter().filter(|n| *n != UNSERVED) {
         enabled.remove(&rule(name)?);
     }
+    let mut palette = Vec::new();
+    if enabled.contains(&Rule::ColorsContrast) {
+        palette = low_contrast(cfg, root)?;
+    }
     let stale_after = cfg
         .lint
         .stale_after
@@ -594,7 +599,48 @@ fn check(cfg: &Config, root: &Path, documents: &[(&Entry, &str)]) -> Result<Vec<
             }
             lines
         });
-    Ok(found.into_iter().flatten().collect())
+    let mut all: Vec<String> = found.into_iter().flatten().collect();
+    all.extend(palette);
+    Ok(all)
+}
+
+/// The style sheets of the theme of a site, which give the colours the site does not set.
+fn theme_css(cfg: &Config, root: &Path) -> Result<String> {
+    let (dir, builtin) = resolve_theme(root, cfg.site.theme.as_deref())?;
+    let mut css = String::new();
+    if let Some(builtin) = builtin {
+        for (path, text) in builtin.static_files() {
+            if path.ends_with(".css") {
+                css.push_str(text);
+            }
+        }
+    }
+    if let Some(dir) = dir
+        && let Ok(entries) = fs::read_dir(dir.join("static"))
+    {
+        for entry in entries.flatten() {
+            if entry.path().extension().is_some_and(|e| e == "css")
+                && let Ok(text) = fs::read_to_string(entry.path())
+            {
+                css.push_str(&text);
+            }
+        }
+    }
+    Ok(css)
+}
+
+/// The findings about the colours that a site sets.
+fn low_contrast(cfg: &Config, root: &Path) -> Result<Vec<String>> {
+    if cfg.colors.light.is_empty() && cfg.colors.dark.is_empty() {
+        return Ok(Vec::new());
+    }
+    let (light, dark) = contrast::defaults(&theme_css(cfg, root)?);
+    let mut out = contrast::low("light", &cfg.colors.light, &light);
+    out.extend(contrast::low("dark", &cfg.colors.dark, &dark));
+    Ok(out
+        .into_iter()
+        .map(|why| format!("[colors]: {}: {why}", Rule::ColorsContrast))
+        .collect())
 }
 
 /// The theme a site names, or the default one when it names none: a directory with `templates` or `static` next to the properties file,
