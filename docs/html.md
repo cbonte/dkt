@@ -1,7 +1,7 @@
 # dkt html
 
-Renders a document as HTML, as a body or as a page set in a template. The document is Markdown,
-reStructuredText or a documentation text of HAProxy.
+Renders a document as HTML, as a body or as a page set in a template.  
+The document is Markdown, reStructuredText or a documentation text of HAProxy.
 
 ```
 dkt html README.md                          # the body, on stdout
@@ -12,14 +12,13 @@ dkt html api.rst                            # reStructuredText, from the extensi
 dkt html --format haproxy configuration.txt # a format that the extension does not give
 ```
 
-The body is what CommonMark and the GitHub extensions give: tables, task lists, strikethrough,
-footnotes, alerts and raw HTML. A metadata block at the top of the file is left out.
+The body is what CommonMark and the GitHub extensions give: tables, task lists, strikethrough, footnotes, alerts and raw HTML.  
+A metadata block at the top of the file is left out.
 
-Every heading carries the anchor GitHub gives it, duplicates numbered the same way, so a link
-written for GitHub holds on the page. Every heading below the title is a link to itself. A table is
-in a `div` with the class `table-wrap`, so that a wide table scrolls. An alert becomes a
-`blockquote` with the class `markdown-alert-note`, `markdown-alert-tip`, `markdown-alert-important`,
-`markdown-alert-warning` or `markdown-alert-caution`.
+Every heading carries the anchor GitHub gives it, duplicates numbered the same way, so a link written for GitHub holds on the page.  
+Every heading below the title is a link to itself.  
+A table is in a `div` with the class `table-wrap`, so that a wide table scrolls.  
+An alert becomes a `blockquote` with the class `markdown-alert-note`, `markdown-alert-tip`, `markdown-alert-important`, `markdown-alert-warning` or `markdown-alert-caution`.
 
 ## Formats
 
@@ -31,15 +30,16 @@ in a `div` with the class `table-wrap`, so that a wide table scrolls. An alert b
 | `openapi`  | `openapi.yaml` | an [OpenAPI description](openapi.md), in YAML or JSON |
 | `haproxy`  | none      | a [documentation text of HAProxy](haproxy.md)       |
 
-`--format` names the format. A file whose extension is not `.md`, `.rst` or `.adoc` needs it, a `.txt` file
-included, and so does the format `haproxy`. A file named `openapi.yaml`, `openapi.json` or
-`swagger.json` does not. Every other part of this page, the anchors, the diagrams
-and the template, works the same for each format, since each one is read as Markdown first.
+`--format` names the format.  
+A file whose extension is not `.md`, `.rst` or `.adoc` needs it, a `.txt` file included, and so does the format `haproxy`.  
+A file named `openapi.yaml`, `openapi.json` or `swagger.json` does not.  
+Every other part of this page, the anchors, the diagrams and the template, works the same for each format, since each one is read as Markdown first.
 
 ## Template
 
-The template is a Jinja file. Another file it extends or includes is looked up next to it. The
-content is HTML already, so it is not escaped, and everything else is.
+The template is a Jinja file.  
+Another file it extends or includes is looked up next to it.  
+The content is HTML already, so it is not escaped, and everything else is.
 
 | Name               | Value                                                      |
 | ------------------ | ---------------------------------------------------------- |
@@ -65,13 +65,13 @@ content is HTML already, so it is not escaped, and everything else is.
 | `--set KEY=VALUE`     | a variable for the template, repeatable                   |
 | `-o`, `--output FILE` | write to this file instead of stdout                      |
 
-Without a file, or for `-`, `dkt html` reads stdin.
+Without a file, or for `-`, `dkt html` reads stdin.  
 An address that starts with `http://` or `https://` is read as a file is.
 
 ## Diagrams
 
-A fenced block whose language is `diagram` is drawn as an SVG figure. The block stays text on GitHub
-and in the terminal, and the figure holds that text for readers who cannot see the drawing.
+A fenced block whose language is `diagram` is drawn as an SVG figure.  
+The block stays text on GitHub and in the terminal, and the figure holds that text for readers who cannot see the drawing.
 
 ````
 ```diagram
@@ -81,19 +81,18 @@ cmd arg
 ```
 ````
 
-The dashes, bars, pluses, slashes, underscores, equal signs, colons and angle brackets that draw
-lines become strokes and arrow heads. A bar in the middle of a word, a dash between letters and an
-underscore in a name stay text. An underscore and the slashes that follow it are one stroke, and a
-stroke that rises to a span of dashes between 2 bars, or to a run of dashes, ends at the middle of
-that span. A backtick under a bar, or under the end of a span, followed by a dash is the foot of a
-line that turns right toward a label, and a row of `<--->` is a double arrow for each span of the
-text above it. The strokes and the text take the colour of the text of the page.
+The dashes, bars, pluses, slashes, underscores, equal signs, colons and angle brackets that draw lines become strokes and arrow heads.  
+A bar in the middle of a word, a dash between letters and an underscore in a name stay text.  
+An underscore and the slashes that follow it are one stroke, and a stroke that rises to a span of dashes between 2 bars, or to a run of dashes, ends at the middle of that span.  
+A backtick under a bar, or under the end of a span, followed by a dash is the foot of a line that turns right toward a label, and a row of `<--->` is a double arrow for each span of the text above it.  
+The strokes and the text take the colour of the text of the page.
 
-A fenced block whose language is `mermaid` is drawn as an SVG figure too. It holds a flowchart, a
-sequence diagram, a state diagram, a class diagram or an entity-relationship diagram. A pie chart is
-drawn as a pie with a legend. A block that is not drawn stays a code block.
+A fenced block whose language is `mermaid` is drawn as an SVG figure too.  
+It holds a flowchart, a sequence diagram, a state diagram, a class diagram or an entity-relationship diagram.  
+A pie chart is drawn as a pie with a legend.  
+A block that is not drawn stays a code block.
 
-A fenced block whose language is `dot`, `graphviz` or `gv` holds a Graphviz graph.
+A fenced block whose language is `dot`, `graphviz` or `gv` holds a Graphviz graph.  
 It is drawn like a flowchart, with the same layout.
 
 | In the DOT                     | In the figure                          |
@@ -110,10 +109,10 @@ It is drawn like a flowchart, with the same layout.
 | `style=invis`                  | no edge                                |
 | `dir` and `arrowhead`          | the heads of the edge                  |
 
-A shape that is not known is a box.
-`node [...]` and `edge [...]` set defaults.
-`a -> {b c}` makes 2 edges.
-A port after a node name is ignored.
+A shape that is not known is a box.  
+`node [...]` and `edge [...]` set defaults.  
+`a -> {b c}` makes 2 edges.  
+A port after a node name is ignored.  
 A graph with a `record` node or a label in HTML stays a code block.
 
 The figure is a vector drawing made for the page:
@@ -129,28 +128,26 @@ The figure is a vector drawing made for the page:
 | Colours  | a tint by the role of each part, over the colour of the text of the page                |
 | Fallback | the layout of `dkt cat` when the vector drawing cannot draw the diagram                 |
 
-A flowchart may hold subgraphs, nested or not. Each one is a titled box around its nodes, and an
-edge may cross its border. The shapes are the rectangle, the rounded box, the stadium, the circle,
-the double circle, the diamond, the hexagon, the subroutine, the cylinder, the flag, the
-parallelograms and the trapezoids. A link may be solid, dotted or thick, with an arrow, a circle or
-a cross at either end. A link `~~~` places its nodes and draws nothing.
+A flowchart may hold subgraphs, nested or not.  
+Each one is a titled box around its nodes, and an edge may cross its border.  
+The shapes are the rectangle, the rounded box, the stadium, the circle, the double circle, the diamond, the hexagon, the subroutine, the cylinder, the flag, the parallelograms and the trapezoids.  
+A link may be solid, dotted or thick, with an arrow, a circle or a cross at either end.  
+A link `~~~` places its nodes and draws nothing.
 
-A diagram keeps the direction of its source. One wider than the column is laid out more compactly
-first: smaller gaps, smaller padding and narrower lines of text. What is still too wide is scaled
-down.
+A diagram keeps the direction of its source.  
+One wider than the column is laid out more compactly first: smaller gaps, smaller padding and narrower lines of text.  
+What is still too wide is scaled down.
 
-A sequence diagram draws its participants and actors, the messages with their heads, the messages to
-oneself, the notes, the bars of `activate` and of `+` and `-`, and the blocks `loop`, `alt`, `opt`,
-`par`, `critical`, `break` and `rect` with their sections. A class diagram draws each class in
-compartments for its name, its fields and its methods. An entity-relationship diagram draws the
-attributes of an entity in columns, and the cardinalities as crow's feet.
+A sequence diagram draws its participants and actors, the messages with their heads, the messages to oneself, the notes, the bars of `activate` and of `+` and `-`, and the blocks `loop`, `alt`, `opt`, `par`, `critical`, `break` and `rect` with their sections.  
+A class diagram draws each class in compartments for its name, its fields and its methods.  
+An entity-relationship diagram draws the attributes of an entity in columns, and the cardinalities as crow's feet.
 
-The figure holds the source in its description, and its labels are text that a search finds. The
-same source gives the same figure.
+The figure holds the source in its description, and its labels are text that a search finds.  
+The same source gives the same figure.
 
-The colours of a figure come from custom properties of the page. Each one has a fallback that reads
-on a light and on a dark ground, so a figure opened alone keeps its colours. A theme sets them to
-match its own:
+The colours of a figure come from custom properties of the page.  
+Each one has a fallback that reads on a light and on a dark ground, so a figure opened alone keeps its colours.  
+A theme sets them to match its own:
 
 | Part                                      | Custom property           | Fallback |
 | ----------------------------------------- | ------------------------- | -------- |
@@ -161,14 +158,14 @@ match its own:
 | subgraph, `rect` block                    | `--muted`                 | slate    |
 | main path, edge label, activation bar     | `--accent`                | orange   |
 
-A node is tinted by its shape, never by its text. The shapes and the labels carry the meaning, and
-the colours only repeat it. The text keeps the colour of the text of the page.
+A node is tinted by its shape, never by its text.  
+The shapes and the labels carry the meaning, and the colours only repeat it.  
+The text keeps the colour of the text of the page.
 
-A fenced block whose language is `ansi` holds text with the escape sequences of a terminal, such as
-the output of `dkt cat --color always`. It is drawn on the dark ground of a terminal, with the 16
-colours, the 256 colours and the true colours, bold, dim, italic, underlined and struck text. GitHub
-draws such a block the same way. The sequences that are not about the look of the text, such as the
-ones that move the cursor, are dropped.
+A fenced block whose language is `ansi` holds text with the escape sequences of a terminal, such as the output of `dkt cat --color always`.  
+It is drawn on the dark ground of a terminal, with the 16 colours, the 256 colours and the true colours, bold, dim, italic, underlined and struck text.  
+GitHub draws such a block the same way.  
+The sequences that are not about the look of the text, such as the ones that move the cursor, are dropped.
 
 ## Formulas
 
@@ -181,14 +178,15 @@ A formula is drawn as MathML, which a browser draws with no script.
 | `$$` on 2 lines            | a formula on its own line          |
 | a `math` code block        | a formula on its own line          |
 
-A dollar sign that does not open a formula stays text.
-A formula that cannot be read stays as its text in code.
+A dollar sign that does not open a formula stays text.  
+A formula that cannot be read stays as its text in code.  
 The terminal shows the LaTeX as it is.
 
 ## Annotations
 
-A document can carry notes for the site in HTML comments, which GitHub does not show. A comment is
-an annotation when it starts with `site:` and a kind. The kind sets what it applies to.
+A document can carry notes for the site in HTML comments, which GitHub does not show.  
+A comment is an annotation when it starts with `site:` and a kind.  
+The kind sets what it applies to.
 
 | Kind               | Applies to                       | Keys and flags                                                                |
 | ------------------ | -------------------------------- | ----------------------------------------------------------------------------- |
@@ -211,10 +209,8 @@ the screen as text, which GitHub shows
 <!-- site: end -->
 ```
 
-A `page` annotation wins over what the text gives: the title is the first level one heading until a
-`page` annotation sets another, and the same goes for the description. A value with spaces goes in
-double quotes.
+A `page` annotation wins over what the text gives: the title is the first level one heading until a `page` annotation sets another, and the same goes for the description.  
+A value with spaces goes in double quotes.
 
-`dkt lint` reports an annotation that does not hold: an unknown kind, widget or key, a missing `src`
-or `name`, an `alias` with no words, a weight that is not a number, an `end` with no `replace`, a
-`replace` never closed, a `light` outside a scene. A comment that does not start with `site:` is left alone.
+`dkt lint` reports an annotation that does not hold: an unknown kind, widget or key, a missing `src` or `name`, an `alias` with no words, a weight that is not a number, an `end` with no `replace`, a `replace` never closed, a `light` outside a scene.  
+A comment that does not start with `site:` is left alone.
