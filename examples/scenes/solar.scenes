@@ -1,0 +1,90 @@
+# The planets turn around the Sun.
+# The nearer a planet is, the faster it turns.
+# The orbits are elements of the drawing, found by their name.
+# A planet starts where its orbit starts, and its speed comes from the length of its orbit.
+
+let YEAR = 6
+let SIZE = {mercury: 3.5, venus: 5, earth: 5.5, mars: 4}
+
+# The time of 1 turn around the Sun, in years of the Earth.
+let PERIOD = {mercury: 0.241, venus: 0.615, earth: 1, mars: 1.881}
+
+to orbit(name)
+  return named(name + "-orbit")
+end
+
+to planet(name)
+  return dotAt(startOf(orbit(name)), SIZE[name], name)
+end
+
+# A planet turns for the time of a year, so that it makes as many turns as its period allows.
+to one_year(p, name)
+  let turns = 1 / PERIOD[name]
+  move p along orbit(name) speed lengthOf(orbit(name)) * turns / YEAR laps turns
+end
+
+# A planet makes 1 turn in the time of its period.
+to one_turn(p, name)
+  move p along orbit(name) speed lengthOf(orbit(name)) / (PERIOD[name] * YEAR)
+end
+
+scene year
+  step 0
+  let m = planet("mercury")
+  let v = planet("venus")
+  let e = planet("earth")
+  let k = planet("mars")
+  wait 1.2s
+  step 1
+  start mercury
+    one_year(m, "mercury")
+  end
+  start venus
+    one_year(v, "venus")
+  end
+  start earth
+    one_year(e, "earth")
+  end
+  start mars
+    one_year(k, "mars")
+  end
+  wait 2s
+  step 2
+  wait 2s
+  step 3
+  wait 2s
+  finish mercury
+  finish venus
+  finish earth
+  finish mars
+  wait 1s
+end
+
+scene race
+  step 0
+  let m = planet("mercury")
+  let v = planet("venus")
+  let e = planet("earth")
+  let k = planet("mars")
+  wait 1.2s
+  step 1
+  start mercury
+    one_turn(m, "mercury")
+  end
+  start venus
+    one_turn(v, "venus")
+  end
+  start earth
+    one_turn(e, "earth")
+  end
+  start mars
+    one_turn(k, "mars")
+  end
+  finish mercury
+  step 2
+  finish venus
+  finish earth
+  step 3
+  finish mars
+  wait 1s
+end

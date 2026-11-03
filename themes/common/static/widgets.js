@@ -656,14 +656,16 @@
     });
   }
 
-  // The animated scenes: their style, then their scripts in the order they need one another.
-  function loadScenes() {
+  // Loads styles, then scripts one after the other, and calls `then` when they are all there.
+  function loadAssets(sheets, scripts, then) {
     var dir = script.replace(/[^\/]*$/, "");
-    var sheet = document.createElement("link");
-    sheet.rel = "stylesheet";
-    sheet.href = dir + "scenes.css";
-    document.head.appendChild(sheet);
-    ["scenes-run.js", "scenes-kit.js", "scenes.js"].reduce(function (before, file) {
+    sheets.forEach(function (name) {
+      var sheet = document.createElement("link");
+      sheet.rel = "stylesheet";
+      sheet.href = dir + name;
+      document.head.appendChild(sheet);
+    });
+    scripts.reduce(function (before, file) {
       return before.then(function () {
         return new Promise(function (done) {
           var one = document.createElement("script");
@@ -673,7 +675,12 @@
           document.head.appendChild(one);
         });
       });
-    }, Promise.resolve());
+    }, Promise.resolve()).then(then);
+  }
+
+  // The animated scenes: their style, then their scripts in the order they need one another.
+  function loadScenes() {
+    loadAssets(["scenes.css", "sound.css"], ["sound.js", "scenes-run.js", "scenes-kit.js", "scenes.js"]);
   }
 
   // A page with slides gets a button that shows one slide at a time on the whole screen.

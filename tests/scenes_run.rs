@@ -77,3 +77,36 @@ fn the_names_checked_at_build_are_the_names_the_figure_offers() {
         String::from_utf8_lossy(&out.stderr)
     );
 }
+
+#[test]
+fn the_sound_is_silent_until_turned_on_and_while_a_step_is_sought() {
+    if Command::new("node").arg("--version").output().is_err() {
+        eprintln!("node is not installed: the sound is not checked");
+        return;
+    }
+    let root = env!("CARGO_MANIFEST_DIR");
+    let mut child = Command::new("node")
+        .arg(format!("{root}/tests/js/sound.js"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("run node");
+    let lists = serde_json::json!({
+        "cues": dkt::scenes::figure::CUES,
+        "themes": dkt::scenes::figure::THEMES,
+    });
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(lists.to_string().as_bytes())
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+}

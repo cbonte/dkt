@@ -1,0 +1,122 @@
+# Sound
+
+The scenes and the scripts of a site share 1 sound engine.  
+It makes its sounds in the browser, so a cue weighs nothing.
+
+The sound is off until the reader presses the Sound button, which is also the gesture that lets the browser play.  
+The browser keeps the choice and the volume for the next visit.  
+A sound that was on starts again at the first click or key of that visit.
+
+## Channels
+
+The sound has 3 channels that the reader turns off one by one.
+
+| Channel | Holds                                                                              |
+| ------- | ---------------------------------------------------------------------------------- |
+| `fx`    | the cues, the notes, the noises, the voices of the story and the files played once |
+| `music` | the loops                                                                          |
+| `voice` | the narration                                                                      |
+
+The buttons Effects, Music and Voice show once the sound is on, for the channels that the page plays, and only when it plays 2 or more.  
+The browser keeps the buttons that the reader turned off.  
+With the voice off, no narration plays and a step does not wait for it.  
+With the music off, the loops go on in silence, so that the music comes back in time.
+
+A page that plays a narration also has a Speed button, which goes through 1, 1.25 and 1.5 times the speed of the recording.  
+The pitch of the voice stays the same, and the browser keeps the choice.
+
+## Cues
+
+A cue is a short sound of the library.
+
+| Cue       | Sounds like                  |
+| --------- | ---------------------------- |
+| `click`   | a light click                |
+| `tick`    | a short high tick            |
+| `pop`     | a bubble that rises          |
+| `ding`    | a bell                       |
+| `whoosh`  | a sweep of air               |
+| `success` | 4 notes that climb           |
+| `error`   | 2 low beeps                  |
+| `riser`   | a swell that builds up       |
+| `drop`    | a fall that ends with a thud |
+| `typing`  | 3 clicks in a row            |
+
+## Themes
+
+A theme gives a cue to the events of a page, so that nothing is written for them.
+
+| Theme    | Sounds                                                   |
+| -------- | -------------------------------------------------------- |
+| `none`   | none, the default                                        |
+| `soft`   | light cues, a little quiet                               |
+| `arcade` | brighter cues, 5 semitones higher, with bells and sweeps |
+
+| Event     | Happens when                                 |
+| --------- | -------------------------------------------- |
+| `step`    | a scene moves to a step                      |
+| `emit`    | a word fades out of a point                  |
+| `wave`    | an element of a wave lights, each one higher |
+| `compute` | dots swell while they compute                |
+| `arrive`  | a dot ends a move                            |
+| `light`   | a part of the figure plays a move            |
+
+A cue is placed between the speakers where its element lies in the figure.
+A cue of a move is shortened and softened to the length of that move.  
+A short move that repeats in a loop gives its event a cue at most once in a while, so that a story that runs through many layers does not pile up sounds.
+
+## Scenes
+
+A scene chooses a theme with `soundtheme` in its block or in 1 scene, and calls the functions of the sound in its story.  
+See [Animated scenes](scenes.md) for the functions, the `[sounds]` table and the narration.
+
+## Any page
+
+The script of a page may use the engine with the files `sound.js` and `sound.css` that the site writes next to `widgets.js`.
+
+```js
+var sound = DktSound.create({seeking: false}, {});
+sound.theme("soft");
+DktSound.bind(sound, {button: button, slider: slider, root: document});
+sound.event("step");
+sound.cue("success");
+```
+
+| Call                              | Does                                                           |
+| --------------------------------- | -------------------------------------------------------------- |
+| `create(clock, files)`            | makes the sound of the page, from a clock and a map of files   |
+| `bind(sound, ui)`                 | joins a button and a volume slider to it, and keeps the choice |
+| `sound.theme(name)`               | chooses the theme                                              |
+| `sound.event(kind, options)`      | plays the cue that the theme gives to the event                |
+| `sound.cue(name, semitones, pan)` | plays a cue                                                    |
+| `sound.narrate(name)`             | plays a file as a voice, which lowers the loops                |
+| `sound.rate(speed)`               | sets the speed of the voices, from 0.5 to 2                    |
+| `sound.loop(name, volume)`        | plays a file again and again                                   |
+| `sound.fade(name, volume, ms)`    | brings a loop to a volume                                      |
+
+The clock has a `seeking` flag.  
+While it is true, nothing plays.
+
+## Files
+
+An audio file is never written into the page.  
+The page names it, and the browser fetches it when it plays, a moment before its turn.  
+The build refuses a name that is not audio and a file that is not there.
+
+| Written as             | Is                                                                      |
+| ---------------------- | ----------------------------------------------------------------------- |
+| `"voice.mp3"`          | a file next to the page, which the site serves from an `[[asset]]` entry |
+| `"https://host/a.mp3"` | an address, played as it is                                             |
+| `"/media/a.mp3"`       | an address of the site, played as it is                                 |
+
+The `[[asset]]` entry names the directory that holds the files and the address that serves them.
+
+```toml
+[[asset]]
+src = "docs/narration"
+url = "/narration"
+```
+
+The page keeps writing the path of the file, and the site turns it into the address.  
+A file that no `[[asset]]` directory holds stops the build.  
+A page that no site builds keeps the path as written, and the file stays next to it.

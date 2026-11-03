@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 560" role="img" aria-label="A network of 6 routers between a laptop and a server">
+  <style>
+    .link { stroke: var(--dkt-rule); stroke-width: 4; stroke-linecap: round; fill: none; transition: stroke .3s; }
+    .node { fill: var(--dkt-surface); stroke: var(--dkt-muted); stroke-width: 2.5; }
+    .end { fill: var(--dkt-surface); stroke: var(--dkt-ink); stroke-width: 3; }
+    .name { font: 600 14px sans-serif; fill: var(--dkt-ink); text-anchor: middle; }
+    .cap { font: 12px sans-serif; fill: var(--dkt-muted); text-anchor: middle; }
+    .cross { stroke: #c0392b; stroke-width: 5; stroke-linecap: round; fill: none; }
+    .packet rect { fill: var(--dkt-surface); stroke: var(--dkt-accent); stroke-width: 2.5; }
+    .packet path { fill: none; stroke: var(--dkt-accent); stroke-width: 2.5; stroke-linejoin: round; }
+    .packet.busy rect { fill: var(--dkt-accent); }
+    .packet.busy path { stroke: var(--dkt-surface); }
+  </style>
+  <g>
+    <path class="link" data-name="a-r1" d="M120,200 L300,110"/>
+    <path class="link" data-name="a-r2" d="M120,200 L300,290"/>
+    <path class="link" data-name="r1-r3" d="M300,110 L500,110"/>
+    <path class="link" data-name="r2-r4" d="M300,290 L500,290"/>
+    <path class="link" data-name="r4-r6" d="M500,290 L700,290"/>
+    <path class="link" data-name="r3-r4" d="M500,110 L500,290"/>
+    <path class="link" data-name="r5-server" d="M700,110 L880,200"/>
+    <path class="link" data-name="r6-server" d="M700,290 L880,200"/>
+    <path class="link" data-name="r3-r5" d="M500,110 L700,110"/>
+  </g>
+  <g>
+    <rect class="end" data-name="laptop" x="82" y="176" width="76" height="48" rx="8"/>
+    <text class="name" x="120" y="205">laptop</text>
+    <circle class="node" data-track="router R1" cx="300" cy="110" r="22"/><text class="name" x="300" y="80">R1</text>
+    <circle class="node" data-track="router R2" cx="300" cy="290" r="22"/><text class="name" x="300" y="336">R2</text>
+    <circle class="node" data-track="router R3" cx="500" cy="110" r="22"/><text class="name" x="500" y="80">R3</text>
+    <circle class="node" data-track="router R4" cx="500" cy="290" r="22"/><text class="name" x="500" y="336">R4</text>
+    <circle class="node" data-track="router R5" cx="700" cy="110" r="22"/><text class="name" x="700" y="80">R5</text>
+    <circle class="node" data-track="router R6" cx="700" cy="290" r="22"/><text class="name" x="700" y="336">R6</text>
+    <rect class="end" data-name="server" x="842" y="176" width="76" height="48" rx="8"/>
+    <text class="name" x="880" y="205">server</text>
+  </g>
+  <defs>
+    <g data-sprite="packet" class="packet"><rect x="-10" y="-7" width="20" height="14" rx="2"/><path d="M-10,-7 L0,1 L10,-7"/></g>
+    <g data-sprite="cut"><path class="cross" d="M-11,-15 L11,15 M11,-15 L-11,15"/></g>
+  </defs>
+  <g data-anim="" data-reach="30"></g>
+</svg>

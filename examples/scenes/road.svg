@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 520" role="img" aria-label="A road seen from a car, drawn in the pseudo 3D of the arcade games">
+  <style>
+    .cloud { fill: #ff9fb0; opacity: 0.55; }
+    .star { fill: #fff; }
+    .range { fill: #5a3480; }
+    .range.shade { fill: #3f2262; }
+    .range.near { fill: #3a1f5c; }
+    .range.near.shade { fill: #2a1445; }
+    .snow { fill: #ffb8cf; opacity: 0.8; }
+    .grass { fill: #2f9461; }
+    .ground, .grass-dark { fill: #26835a; }
+    .rumble-red { fill: #cf3b2c; }
+    .rumble-white { fill: #fbf1e6; }
+    .road { fill: #3f4054; }
+    .road-light { fill: #4a4b61; }
+    .dash { fill: #ffe9c4; }
+    .frame { fill: none; stroke: var(--dkt-rule); stroke-width: 2; }
+    .shadow { fill: #140a2a; opacity: 0.4; }
+    .trunk { fill: #6b4423; }
+    .trunk-lit { fill: #85592d; }
+    .leaves { fill: #14503a; }
+    .leaves.mid { fill: #1a6045; }
+    .leaves.top { fill: #217352; }
+    .leaves-lit { fill: #ff9a6a; opacity: 0.28; }
+    .crown { fill: #1f7a4f; }
+    .crown-lit { fill: #ff9a6a; opacity: 0.22; }
+    .wheel { fill: #17181b; }
+    .sheen { fill: #fff; opacity: 0.2; }
+    .glass { fill: #c9a9e8; }
+    .panel { fill: #231413; }
+    .tail { fill: #ff4a2e; }
+    .plate { fill: #f4f4f0; }
+    .car .body { fill: #e0301f; } .car .low { fill: #a82015; } .car .roof, .car .wing { fill: #9c1d12; }
+    .rival0 .body { fill: #2f6fdc; } .rival0 .low { fill: #1f4ba0; } .rival0 .roof, .rival0 .wing { fill: #1b3f8c; }
+    .rival1 .body { fill: #f2b81c; } .rival1 .low { fill: #b5860c; } .rival1 .roof, .rival1 .wing { fill: #a67a0c; }
+    .rival2 .body { fill: #e9edf2; } .rival2 .low { fill: #a3abb7; } .rival2 .roof, .rival2 .wing { fill: #8c95a3; }
+  </style>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a1046"/><stop offset="0.38" stop-color="#5b2a8c"/><stop offset="0.66" stop-color="#d4457e"/><stop offset="0.86" stop-color="#ff8a4c"/><stop offset="1" stop-color="#ffd27a"/></linearGradient>
+    <radialGradient id="glow"><stop offset="0" stop-color="#ffb35c" stop-opacity="0.85"/><stop offset="0.4" stop-color="#ff6f91" stop-opacity="0.35"/><stop offset="1" stop-color="#ff6f91" stop-opacity="0"/></radialGradient>
+    <linearGradient id="disc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff07a"/><stop offset="0.55" stop-color="#ffb347"/><stop offset="1" stop-color="#ff4f8b"/></linearGradient>
+    <mask id="slits"><rect x="380" y="20" width="180" height="140" fill="#fff"/><rect x="380" y="112" width="180" height="2" fill="#000"/><rect x="380" y="120" width="180" height="3" fill="#000"/><rect x="380" y="128" width="180" height="4.5" fill="#000"/><rect x="380" y="137" width="180" height="6" fill="#000"/></mask>
+    <linearGradient id="haze" gradientUnits="userSpaceOnUse" x1="0" y1="112" x2="0" y2="150"><stop offset="0" stop-color="#ffb36b" stop-opacity="0"/><stop offset="1" stop-color="#ffb36b" stop-opacity="0.9"/></linearGradient>
+    <linearGradient id="fog" gradientUnits="userSpaceOnUse" x1="0" y1="118" x2="0" y2="240"><stop offset="0" stop-color="#ff9a5c" stop-opacity="0"/><stop offset="0.26" stop-color="#f0795a" stop-opacity="0.72"/><stop offset="0.6" stop-color="#b8506e" stop-opacity="0.25"/><stop offset="1" stop-color="#7a3a8c" stop-opacity="0"/></linearGradient>
+    <g data-sprite="tree">
+      <ellipse class="shadow" cx="6" cy="0" rx="26" ry="5"/>
+      <rect class="trunk" x="-4" y="-20" width="8" height="20"/><rect class="trunk-lit" x="0" y="-20" width="4" height="20"/>
+      <path class="leaves" d="M-30,-16 L0,-58 L30,-16 Z"/><path class="leaves-lit" d="M0,-58 L30,-16 L4,-16 Z"/>
+      <path class="leaves mid" d="M-24,-38 L0,-76 L24,-38 Z"/><path class="leaves-lit" d="M0,-76 L24,-38 L3,-38 Z"/>
+      <path class="leaves top" d="M-17,-58 L0,-92 L17,-58 Z"/><path class="leaves-lit" d="M0,-92 L17,-58 L2,-58 Z"/>
+    </g>
+    <g data-sprite="bush">
+      <ellipse class="shadow" cx="6" cy="0" rx="28" ry="5"/>
+      <rect class="trunk" x="-3" y="-22" width="6" height="22"/>
+      <circle class="crown" cx="-13" cy="-34" r="15"/><circle class="crown" cx="13" cy="-34" r="15"/><circle class="crown" cx="0" cy="-48" r="19"/>
+      <circle class="crown-lit" cx="6" cy="-54" r="11"/><circle class="crown-lit" cx="19" cy="-37" r="8"/>
+    </g>
+    <g data-sprite="car" class="car">
+      <ellipse class="shadow" cx="0" cy="0" rx="42" ry="6"/>
+      <rect class="wheel" x="-33" y="-15" width="14" height="15" rx="3"/><rect class="wheel" x="19" y="-15" width="14" height="15" rx="3"/>
+      <path class="low" d="M-35,-10 L35,-10 L35,-2 Q35,0 32,0 L-32,0 Q-35,0 -35,-2 Z"/>
+      <path class="body" d="M-35,-9 L-32,-26 L-17,-32 L17,-32 L32,-26 L35,-9 Z"/>
+      <path class="sheen" d="M-31,-26 L-17,-31 L17,-31 L31,-26 L31,-23 L-31,-23 Z"/>
+      <path class="roof" d="M-18,-32 L-13,-45 L13,-45 L18,-32 Z"/>
+      <path class="glass" d="M-14,-33 L-10,-43 L10,-43 L14,-33 Z"/>
+      <path class="wing" d="M-33,-35 L33,-35 L33,-32 L-33,-32 Z"/>
+      <rect class="panel" x="-29" y="-23" width="58" height="11" rx="2"/>
+      <rect class="tail" x="-28" y="-21" width="13" height="6" rx="1"/><rect class="tail" x="15" y="-21" width="13" height="6" rx="1"/>
+      <rect class="plate" x="-6" y="-19" width="12" height="5" rx="1"/>
+    </g>
+    <g data-sprite="rival0" class="rival0">
+      <ellipse class="shadow" cx="0" cy="0" rx="42" ry="6"/>
+      <rect class="wheel" x="-33" y="-15" width="14" height="15" rx="3"/><rect class="wheel" x="19" y="-15" width="14" height="15" rx="3"/>
+      <path class="low" d="M-35,-10 L35,-10 L35,-2 Q35,0 32,0 L-32,0 Q-35,0 -35,-2 Z"/>
+      <path class="body" d="M-35,-9 L-32,-26 L-17,-32 L17,-32 L32,-26 L35,-9 Z"/>
+      <path class="sheen" d="M-31,-26 L-17,-31 L17,-31 L31,-26 L31,-23 L-31,-23 Z"/>
+      <path class="roof" d="M-18,-32 L-13,-45 L13,-45 L18,-32 Z"/>
+      <path class="glass" d="M-14,-33 L-10,-43 L10,-43 L14,-33 Z"/>
+      <path class="wing" d="M-33,-35 L33,-35 L33,-32 L-33,-32 Z"/>
+      <rect class="panel" x="-29" y="-23" width="58" height="11" rx="2"/>
+      <rect class="tail" x="-28" y="-21" width="13" height="6" rx="1"/><rect class="tail" x="15" y="-21" width="13" height="6" rx="1"/>
+      <rect class="plate" x="-6" y="-19" width="12" height="5" rx="1"/>
+    </g>
+    <g data-sprite="rival1" class="rival1">
+      <ellipse class="shadow" cx="0" cy="0" rx="42" ry="6"/>
+      <rect class="wheel" x="-33" y="-15" width="14" height="15" rx="3"/><rect class="wheel" x="19" y="-15" width="14" height="15" rx="3"/>
+      <path class="low" d="M-35,-10 L35,-10 L35,-2 Q35,0 32,0 L-32,0 Q-35,0 -35,-2 Z"/>
+      <path class="body" d="M-35,-9 L-32,-26 L-17,-32 L17,-32 L32,-26 L35,-9 Z"/>
+      <path class="sheen" d="M-31,-26 L-17,-31 L17,-31 L31,-26 L31,-23 L-31,-23 Z"/>
+      <path class="roof" d="M-18,-32 L-13,-45 L13,-45 L18,-32 Z"/>
+      <path class="glass" d="M-14,-33 L-10,-43 L10,-43 L14,-33 Z"/>
+      <path class="wing" d="M-33,-35 L33,-35 L33,-32 L-33,-32 Z"/>
+      <rect class="panel" x="-29" y="-23" width="58" height="11" rx="2"/>
+      <rect class="tail" x="-28" y="-21" width="13" height="6" rx="1"/><rect class="tail" x="15" y="-21" width="13" height="6" rx="1"/>
+      <rect class="plate" x="-6" y="-19" width="12" height="5" rx="1"/>
+    </g>
+    <g data-sprite="rival2" class="rival2">
+      <ellipse class="shadow" cx="0" cy="0" rx="42" ry="6"/>
+      <rect class="wheel" x="-33" y="-15" width="14" height="15" rx="3"/><rect class="wheel" x="19" y="-15" width="14" height="15" rx="3"/>
+      <path class="low" d="M-35,-10 L35,-10 L35,-2 Q35,0 32,0 L-32,0 Q-35,0 -35,-2 Z"/>
+      <path class="body" d="M-35,-9 L-32,-26 L-17,-32 L17,-32 L32,-26 L35,-9 Z"/>
+      <path class="sheen" d="M-31,-26 L-17,-31 L17,-31 L31,-26 L31,-23 L-31,-23 Z"/>
+      <path class="roof" d="M-18,-32 L-13,-45 L13,-45 L18,-32 Z"/>
+      <path class="glass" d="M-14,-33 L-10,-43 L10,-43 L14,-33 Z"/>
+      <path class="wing" d="M-33,-35 L33,-35 L33,-32 L-33,-32 Z"/>
+      <rect class="panel" x="-29" y="-23" width="58" height="11" rx="2"/>
+      <rect class="tail" x="-28" y="-21" width="13" height="6" rx="1"/><rect class="tail" x="15" y="-21" width="13" height="6" rx="1"/>
+      <rect class="plate" x="-6" y="-19" width="12" height="5" rx="1"/>
+    </g>
+  </defs>
+  <rect class="dusk" fill="url(#sky)" x="0" y="0" width="640" height="150"/>
+  <g class="stars"><circle class="star" cx="30" cy="18" r="0.9" opacity="0.9"/><circle class="star" cx="88" cy="52" r="0.7" opacity="0.7"/><circle class="star" cx="150" cy="24" r="1" opacity="0.9"/><circle class="star" cx="214" cy="70" r="0.6" opacity="0.6"/><circle class="star" cx="260" cy="14" r="0.8" opacity="0.8"/><circle class="star" cx="322" cy="44" r="0.7" opacity="0.7"/><circle class="star" cx="372" cy="20" r="1" opacity="0.9"/><circle class="star" cx="420" cy="60" r="0.6" opacity="0.6"/><circle class="star" cx="520" cy="16" r="0.9" opacity="0.9"/><circle class="star" cx="566" cy="48" r="0.7" opacity="0.7"/><circle class="star" cx="610" cy="26" r="0.8" opacity="0.8"/><circle class="star" cx="612" cy="70" r="0.6" opacity="0.5"/><circle class="star" cx="60" cy="84" r="0.6" opacity="0.5"/><circle class="star" cx="300" cy="80" r="0.5" opacity="0.5"/></g>
+  <circle fill="url(#glow)" cx="470" cy="118" r="110"/>
+  <circle fill="url(#disc)" cx="470" cy="118" r="46" mask="url(#slits)"/>
+  <svg x="0" y="0" width="640" height="150" viewBox="0 0 640 150">
+  <g data-name="clouds" class="cloud"><g transform="translate(70 96) scale(0.9)"><ellipse cx="0" cy="0" rx="34" ry="9"/><ellipse cx="-14" cy="-7" rx="15" ry="10"/><ellipse cx="6" cy="-11" rx="19" ry="13"/><ellipse cx="22" cy="-5" rx="13" ry="8"/></g><g transform="translate(250 84) scale(0.7)"><ellipse cx="0" cy="0" rx="34" ry="9"/><ellipse cx="-14" cy="-7" rx="15" ry="10"/><ellipse cx="6" cy="-11" rx="19" ry="13"/><ellipse cx="22" cy="-5" rx="13" ry="8"/></g><g transform="translate(400 100) scale(0.6)"><ellipse cx="0" cy="0" rx="34" ry="9"/><ellipse cx="-14" cy="-7" rx="15" ry="10"/><ellipse cx="6" cy="-11" rx="19" ry="13"/><ellipse cx="22" cy="-5" rx="13" ry="8"/></g><g transform="translate(560 88) scale(0.9)"><ellipse cx="0" cy="0" rx="34" ry="9"/><ellipse cx="-14" cy="-7" rx="15" ry="10"/><ellipse cx="6" cy="-11" rx="19" ry="13"/><ellipse cx="22" cy="-5" rx="13" ry="8"/></g><g transform="translate(640 0)"><g transform="translate(70 96) scale(0.9)"><ellipse cx="0" cy="0" rx="34" ry="9"/><ellipse cx="-14" cy="-7" rx="15" ry="10"/><ellipse cx="6" cy="-11" rx="19" ry="13"/><ellipse cx="22" cy="-5" rx="13" ry="8"/></g><g transform="translate(250 84) scale(0.7)"><ellipse cx="0" cy="0" rx="34" ry="9"/><ellipse cx="-14" cy="-7" rx="15" ry="10"/><ellipse cx="6" cy="-11" rx="19" ry="13"/><ellipse cx="22" cy="-5" rx="13" ry="8"/></g><g transform="translate(400 100) scale(0.6)"><ellipse cx="0" cy="0" rx="34" ry="9"/><ellipse cx="-14" cy="-7" rx="15" ry="10"/><ellipse cx="6" cy="-11" rx="19" ry="13"/><ellipse cx="22" cy="-5" rx="13" ry="8"/></g><g transform="translate(560 88) scale(0.9)"><ellipse cx="0" cy="0" rx="34" ry="9"/><ellipse cx="-14" cy="-7" rx="15" ry="10"/><ellipse cx="6" cy="-11" rx="19" ry="13"/><ellipse cx="22" cy="-5" rx="13" ry="8"/></g></g></g>
+  <g data-name="far-range"><path class="range" d="M-160,150 -120,104 -90,124Z M-90,124 -40,92 0,150Z M0,150 40,104 70,124Z M70,124 120,92 160,150Z M160,150 200,104 230,124Z M230,124 280,92 320,150Z M320,150 360,104 390,124Z M390,124 440,92 480,150Z M480,150 520,104 550,124Z M550,124 600,92 640,150Z M640,150 680,104 710,124Z M710,124 760,92 800,150Z"/><path class="range shade" d="M-120,104 -160,150 -124,150 -114,150Z M-40,92 -90,124 -45,150 -34,150Z M40,104 0,150 36,150 46,150Z M120,92 70,124 115,150 126,150Z M200,104 160,150 196,150 206,150Z M280,92 230,124 275,150 286,150Z M360,104 320,150 356,150 366,150Z M440,92 390,124 435,150 446,150Z M520,104 480,150 516,150 526,150Z M600,92 550,124 595,150 606,150Z M680,104 640,150 676,150 686,150Z M760,92 710,124 755,150 766,150Z"/><path class="snow" d="M-120,104 -112.8,108.8 -116,103.8 -119,113.8 -124.8,110 -129.6,115Z M-40,92 -30.4,105.9 -34.7,100.9 -39,110.9 -46,94.7 -52,99.7Z M40,104 47.2,108.8 44,103.8 41,113.8 35.2,110 30.4,115Z M120,92 129.6,105.9 125.3,100.9 121,110.9 114,94.7 108,99.7Z M200,104 207.2,108.8 204,103.8 201,113.8 195.2,110 190.4,115Z M280,92 289.6,105.9 285.3,100.9 281,110.9 274,94.7 268,99.7Z M360,104 367.2,108.8 364,103.8 361,113.8 355.2,110 350.4,115Z M440,92 449.6,105.9 445.3,100.9 441,110.9 434,94.7 428,99.7Z M520,104 527.2,108.8 524,103.8 521,113.8 515.2,110 510.4,115Z M600,92 609.6,105.9 605.3,100.9 601,110.9 594,94.7 588,99.7Z M680,104 687.2,108.8 684,103.8 681,113.8 675.2,110 670.4,115Z M760,92 769.6,105.9 765.3,100.9 761,110.9 754,94.7 748,99.7Z"/></g>
+  <g data-name="near-range"><path class="range near" d="M-140,150 -110,128 -80,140Z M-80,140 -40,118 0,150Z M0,150 30,128 60,140Z M60,140 100,118 140,150Z M140,150 170,128 200,140Z M200,140 240,118 280,150Z M280,150 310,128 340,140Z M340,140 380,118 420,150Z M420,150 450,128 480,140Z M480,140 520,118 560,150Z M560,150 590,128 620,140Z M620,140 660,118 700,150Z M700,150 730,128 760,140Z M760,140 800,118 840,150Z"/><path class="range near shade" d="M-110,128 -140,150 -113,150 -104,150Z M-40,118 -80,140 -44,150 -34,150Z M30,128 0,150 27,150 36,150Z M100,118 60,140 96,150 106,150Z M170,128 140,150 167,150 176,150Z M240,118 200,140 236,150 246,150Z M310,128 280,150 307,150 316,150Z M380,118 340,140 376,150 386,150Z M450,128 420,150 447,150 456,150Z M520,118 480,140 516,150 526,150Z M590,128 560,150 587,150 596,150Z M660,118 620,140 656,150 666,150Z M730,128 700,150 727,150 736,150Z M800,118 760,140 796,150 806,150Z"/></g>
+  <rect fill="url(#haze)" x="0" y="112" width="640" height="38"/>
+  </svg>
+  <rect class="ground" x="0" y="150" width="640" height="210"/>
+  <g data-anim="" data-reach="30"></g>
+  <rect fill="url(#fog)" x="0" y="118" width="640" height="122" pointer-events="none"/>
+  <rect class="frame" x="1" y="1" width="638" height="358"/>
+</svg>

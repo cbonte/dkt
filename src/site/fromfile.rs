@@ -25,7 +25,11 @@ use crate::annotation::{self, Kind};
 
 /// The document with the sessions of its `replay` widgets and the tables of its `table` widgets
 /// read from their files, and the figures of its `scene` widgets written in place.
-pub fn expand(markdown: &str, dir: Option<&Path>) -> Result<String> {
+pub fn expand(
+    markdown: &str,
+    dir: Option<&Path>,
+    served: crate::scenes::figure::Served<'_>,
+) -> Result<String> {
     let mut out = String::with_capacity(markdown.len());
     let mut lines = markdown.split_inclusive('\n');
     // The number of snapshot series so far, which names their rows apart.
@@ -56,7 +60,7 @@ pub fn expand(markdown: &str, dir: Option<&Path>) -> Result<String> {
             }
             scenes += 1;
             let prefix = format!("dkt-f{:08x}-{scenes}", fnv(&held));
-            let html = crate::scenes::figure::expand(&held, dir, &prefix)
+            let html = crate::scenes::figure::expand(&held, dir, &prefix, served)
                 .with_context(|| format!("in the scenes block of line {start}"))?;
             out.push_str(&html);
             out.push_str("\n\n");
@@ -752,7 +756,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("s.cast"), cast).unwrap();
         let md = "<!-- site: widget replay src=s.cast -->\n<!-- site: end -->\n";
-        let got = expand(md, Some(&dir)).unwrap();
+        let got = expand(md, Some(&dir), None).unwrap();
         assert!(got.contains("<div class=\"dkt-snaps\">"), "{got}");
         assert_eq!(got.matches("<svg class=\"dkt-snap\"").count(), 3, "{got}");
         assert!(got.trim_end().ends_with("<!-- site: end -->"), "{got}");
@@ -808,8 +812,8 @@ mod tests {
         let md = "text\n<!-- site: widget replay src=s.txt -->\n```\nold\n```\n<!-- site: end -->\nafter\n";
         // A widget written in a code block is shown, not read.
         let shown = "~~~\n<!-- site: widget replay src=nope.txt -->\n<!-- site: end -->\n~~~\n";
-        assert_eq!(expand(shown, Some(&dir)).unwrap(), shown);
-        let got = expand(md, Some(&dir)).unwrap();
+        assert_eq!(expand(shown, Some(&dir), None).unwrap(), shown);
+        let got = expand(md, Some(&dir), None).unwrap();
         assert_eq!(
             got,
             "text\n<!-- site: widget replay src=s.txt -->\n```\n$ run\nok\n```\n<!-- site: end -->\nafter\n"
@@ -817,7 +821,8 @@ mod tests {
         assert!(
             expand(
                 "<!-- site: widget replay src=nope.txt -->\n<!-- site: end -->\n",
-                Some(&dir)
+                Some(&dir),
+                None
             )
             .is_err()
         );

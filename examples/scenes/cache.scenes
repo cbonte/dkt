@@ -1,0 +1,124 @@
+# A cache answers what it already holds.
+# It asks the database for the rest.
+# The wires and the slots are elements of the drawing, found by their name.
+
+let SLOTS = [named("slot1"), named("slot2"), named("slot3"), named("slot4")]
+let VALUE = {"7": 42, "9": 17, "12": 5, "5": 3}
+let cached = []
+let marks = []
+let hits = 0
+let misses = 0
+
+# The cache keeps a copy of an item in its next free slot.
+to put(item)
+  let slot = SLOTS[len(cached)]
+  let x = attr(slot, "x")
+  let y = attr(slot, "y")
+  cached += [item]
+  marks += [shape("rect", {class: "fill", x: x, y: y, width: attr(slot, "width"), height: attr(slot, "height"), rx: 6})]
+  marks += [shape("text", {class: "slotlab", x: x + attr(slot, "width") / 2, y: y + 27}, "item " + str(item))]
+end
+
+# Where the cache holds an item, or -1.
+to find(item)
+  for [i, c] in enumerate(cached)
+    if c == item
+      return i
+    end
+  end
+  return -1
+end
+
+to count()
+  row 0 str(hits) + " / " + str(misses)
+end
+
+# The request leaves the client with a tag above the client.
+to ask(item)
+  let top = centre(named("client"))
+  return [dotAt(startOf(named("to-cache")), 5), shape("text", {class: "tag", x: top[0], y: top[1] - 52}, "get item " + str(item))]
+end
+
+# The answer is written above the client and goes away after a moment.
+to answer(item)
+  let top = centre(named("client"))
+  let word = shape("text", {class: "answer", x: top[0], y: top[1] - 78}, "item " + str(item) + " = " + str(VALUE[str(item)]))
+  later 1500ms
+    remove word
+  end
+end
+
+# A request that the cache answers alone. It tells its steps from `s`.
+to hit_trip(item, s)
+  step s
+  let both = ask(item)
+  let q = both[0]
+  let tag = both[1]
+  move q along named("to-cache") speed 320
+  step s + 1
+  compute q for 600ms say "Item " + str(item) + " is in the cache"
+  add "hit" to marks[2 * find(item)]
+  hits += 1
+  count()
+  move q along backwards(named("to-cache")) speed 320
+  answer(item)
+  remove q, tag
+end
+
+# A request that goes through to the database and leaves a copy in the cache.
+to miss_trip(item, s)
+  step s
+  let both = ask(item)
+  let q = both[0]
+  let tag = both[1]
+  move q along named("to-cache") speed 320
+  step s + 1
+  compute q for 600ms say "Item " + str(item) + " is not in the cache"
+  misses += 1
+  count()
+  move q along named("through") speed 320
+  move q along named("to-db") speed 320
+  step s + 2
+  compute q for 1300ms say "The database reads item " + str(item)
+  step s + 3
+  move q along backwards(named("to-db")) speed 320
+  put(item)
+  say "The cache keeps a copy"
+  wait 500
+  move q along backwards(named("through")) speed 320
+  move q along backwards(named("to-cache")) speed 320
+  answer(item)
+  remove q, tag
+end
+
+scene hit
+  step 0
+  put(7)
+  put(12)
+  count()
+  wait 900
+  hit_trip(7, 1)
+  wait 800
+end
+
+scene miss
+  step 0
+  put(12)
+  put(5)
+  count()
+  wait 900
+  miss_trip(9, 1)
+  wait 800
+end
+
+scene twice
+  step 0
+  put(12)
+  put(5)
+  count()
+  wait 900
+  miss_trip(9, 1)
+  wait 600
+  hit_trip(9, 5)
+  wait 800
+end

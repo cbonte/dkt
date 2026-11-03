@@ -15,15 +15,15 @@
 //   [data-source="key"]    a set of the figure that the person can choose
 //   [data-target="key"]    an end that sources link to
 (() => {
-  const Run = window.DktScenes, Kit = window.DktScenesKit;
-  if (!Run || !Kit) return;
+  const Run = window.DktScenes, Kit = window.DktScenesKit, Snd = window.DktSound;
+  if (!Run || !Kit || !Snd) return;
 
   const DEFAULT_LABELS = {
     now: "Now", play: "Play", pause: "Pause", resume: "Resume", again: "Play again",
     playLabel: "Play the scene", againLabel: "Play the scene again",
     step: "Step {n} of {m}", goTo: "Go to step {n}", previous: "Previous", next: "Next",
     previousLabel: "Previous step", nextLabel: "Next step",
-    fullscreen: "Full screen", exitFullscreen: "Exit full screen",
+    sound: "Sound", volume: "Volume", effects: "Effects", music: "Music", voice: "Voice", fullscreen: "Full screen", exitFullscreen: "Exit full screen",
     controls: "Scene controls", scenes: "Scenes", steps: "Steps", parts: "Parts of the figure",
     source: "Source", target: "Target", to: "Links to", from: "Linked from",
     failed: "This scene could not be played.",
@@ -71,6 +71,9 @@
       `<button type="button" class="dkt-fs" aria-pressed="false" aria-label="${esc(L.fullscreen)}" hidden>` +
       `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>` +
       `<span>${esc(L.fullscreen)}</span></button></div>`;
+    // The controls of the sound, when the story or the block makes any.
+    const SOUNDBAR = D.sound ? Snd.controls({sound: L.sound, volume: L.volume, fx: L.effects, music: L.music, voice: L.voice}, D.channels) : null;
+    if (SOUNDBAR) head.querySelector(".dkt-tools").prepend(...SOUNDBAR.nodes);
     const key = document.createElement("nav");
     key.className = "dkt-key";
     key.setAttribute("aria-label", L.parts);
@@ -106,12 +109,15 @@
     const fsBtn = $(".dkt-fs");
 
     // ---- The clock and the steps --------------------------------------------------------------
-    const T = Kit.clock(on => { ROOT.classList.toggle("paused", on); syncCtl(); });
+    const T = Kit.clock(on => { ROOT.classList.toggle("paused", on); AUDIO.pause(on); syncCtl(); });
+    const AUDIO = Snd.create(T, D.sounds);
     // Every call of a step counts.
     // Next seeks the following step, and Previous replays the scene up to the step before.
     //
     // `epoch` counts the stops, so that a timer of a stopped scene leaves the next scene alone.
-    const CTL = {count: 0, target: 0, hold: false, key: null, want: null, epoch: 0};
+    //
+    // `visited` holds the steps that a run has reached, so that a loop narrates each step once.
+    const CTL = {count: 0, target: 0, hold: false, key: null, want: null, epoch: 0, visited: new Set()};
     let anim = null;
     let base = "";
     const stepItems = () => [...ROOT.querySelectorAll(`.dkt-steps section[data-scene="${CTL.key}"] li`)];
@@ -127,6 +133,10 @@
         settle();
       }
       if (!T.seeking && j >= 0) live.textContent = fill(L.step, {n: j + 1, m: lis.length}) + ": " + stepText(lis[j]);
+      const first = j >= 0 && !CTL.visited.has(j);
+      if (j >= 0) CTL.visited.add(j);
+      if (first && !T.seeking) AUDIO.narrate((sceneOf(CTL.key).narration || [])[j]);
+      if (j >= 0) AUDIO.preload((sceneOf(CTL.key).narration || [])[j + 1]);
       if (j >= 0) BOX.step.innerHTML = `<b>${j + 1}</b> ${esc(stepText(lis[j]))}`;
       syncCtl();
       layout();
@@ -145,9 +155,10 @@
     // Plays the scene `k` from the start, seeking step call `target` when it is above 0, or the
     // step of index `want`, held there when `hold` is true.
     function start(k, target, hold, want = null) {
+      autoSound(k);
       stopAnim();
       setScene(k);
-      CTL.count = 0; CTL.target = target; CTL.hold = hold; CTL.want = want;
+      CTL.count = 0; CTL.target = target; CTL.hold = hold; CTL.want = want; CTL.visited.clear();
       T.seeking = target > 0 || want !== null;
       ROOT.classList.toggle("seeking", T.seeking);
       ROOT.dataset.state = "play";
@@ -191,6 +202,7 @@
     function stopAnim() {
       if (anim) anim.stop = true;
       anim = null;
+      AUDIO.stop();
       LAYER.replaceChildren();
       SVG.classList.remove("playing");
       $$("[data-track].hot").forEach(v => v.classList.remove("hot"));
@@ -285,6 +297,7 @@
       const s = sceneOf(k);
       light(s.lit || [], null, null);
       const run = anim = {stop: false};
+      AUDIO.theme(s.soundtheme || D.soundtheme);
       SVG.classList.add("playing");
       const kit = Kit.kit(figure(run));
       const later = (ms, f) => { const e = CTL.epoch; T.wait(ms).then(() => { if (CTL.epoch === e) f(); }); };
@@ -293,6 +306,7 @@
         later, say: setNow, stepText: () => base, restText: t => { base = t; },
         focus: k => (k === undefined || k === null ? light([], null, null) : light([k], k, null)), select: sel => $(scoped(sel)), scoped,
         pressed: name => KEYS.down.has(name),
+        audio: AUDIO,
       });
       try { await Run.run(D.program, s.key, host); } catch (e) { console.error(e); live.textContent = L.failed; }
       if (run.stop) return;
@@ -310,6 +324,7 @@
     function rest() {
       stopAnim();
       CTL.count = 0;
+      CTL.visited.clear();
       light([], null, null);
       setScene(CTL.key);
     }
@@ -474,6 +489,10 @@
       if (ROOT.requestFullscreen && document.fullscreenEnabled) ROOT.requestFullscreen().catch(css);
       else css();
     }
+    // The sound is off until the person turns it on, which is the gesture that lets the page make noise.
+    // A scene with `sound = true` turns it on the first time it starts, until the person has chosen.
+    const SOUND = SOUNDBAR ? Snd.bind(AUDIO, {button: SOUNDBAR.snd, slider: SOUNDBAR.vol, channels: SOUNDBAR.buttons, rate: SOUNDBAR.rate, root: ROOT}) : {auto() {}};
+    function autoSound(k) { if (sceneOf(k).sound) SOUND.auto(); }
     fsBtn.hidden = false;
     fsBtn.addEventListener("click", fsToggle);
     document.addEventListener("fullscreenchange", fsSync);

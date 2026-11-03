@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 560" role="img" aria-label="A client, a cache with 4 slots and a database">
+  <style>
+    .wire { stroke: var(--dkt-rule); stroke-width: 4; stroke-linecap: round; fill: none; }
+    .box { fill: var(--dkt-surface); stroke: var(--dkt-ink); stroke-width: 3; }
+    .slot { fill: none; stroke: var(--dkt-muted); stroke-width: 2; stroke-dasharray: 5 4; }
+    .fill { fill: var(--dkt-accent); fill-opacity: .25; stroke: var(--dkt-accent); stroke-width: 2.5; transition: fill-opacity .3s; }
+    .fill.hit { fill-opacity: .9; }
+    .slotlab { font: 600 12px sans-serif; fill: var(--dkt-ink); text-anchor: middle; }
+    .tag { font: 600 12px monospace; fill: var(--dkt-accent); text-anchor: middle; }
+    .answer { font: 700 14px monospace; fill: var(--dkt-accent); text-anchor: middle; }
+    .name { font: 700 15px sans-serif; fill: var(--dkt-ink); text-anchor: middle; }
+    .cap { font: 12px sans-serif; fill: var(--dkt-muted); text-anchor: middle; }
+    .db-body { fill: var(--dkt-surface); stroke: var(--dkt-ink); stroke-width: 3; }
+  </style>
+  <path class="wire" data-name="to-cache" d="M190,230 L400,230"/>
+  <path class="wire" data-name="to-db" d="M600,230 L810,230"/>
+  <path data-name="through" d="M400,230 L600,230" fill="none" stroke="none"/>
+  <g data-source="client">
+    <rect class="box" data-name="client" x="70" y="190" width="120" height="80" rx="10"/>
+    <text class="name" x="130" y="236">client</text>
+  </g>
+  <g data-source="cache">
+    <rect class="box" x="400" y="130" width="200" height="200" rx="12"/>
+    <text class="name" x="500" y="158">cache</text>
+    <rect class="slot" data-name="slot1" x="420" y="170" width="70" height="44" rx="6"/>
+    <rect class="slot" data-name="slot2" x="500" y="170" width="70" height="44" rx="6"/>
+    <rect class="slot" data-name="slot3" x="420" y="240" width="70" height="44" rx="6"/>
+    <rect class="slot" data-name="slot4" x="500" y="240" width="70" height="44" rx="6"/>
+    <text class="cap" x="500" y="312">4 slots, fast</text>
+  </g>
+  <g data-source="database">
+    <path class="db-body" d="M810,190 v80 a50,16 0 0 0 100,0 v-80"/>
+    <ellipse class="db-body" cx="860" cy="190" rx="50" ry="16"/>
+    <text class="name" x="860" y="240">database</text>
+    <text class="cap" x="860" y="300">large, slow</text>
+  </g>
+  <g data-anim=""></g>
+</svg>

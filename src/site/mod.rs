@@ -230,7 +230,7 @@ fn after_lede(content: &str) -> String {
 }
 
 /// The Markdown of a document: the file itself, or the conversion of a text that is not Markdown.
-fn read_document(root: &Path, entry: &Entry) -> Result<String> {
+fn read_document(root: &Path, entry: &Entry, links: Option<&LinkMap>) -> Result<String> {
     let path = root.join(&entry.src);
     // A document at an address has no folder of its own: the files it names are read from the site.
     let at_address = crate::fetch::is_url(&entry.src);
@@ -241,8 +241,20 @@ fn read_document(root: &Path, entry: &Entry) -> Result<String> {
     };
     let dir = if at_address { None } else { path.parent() };
     let markdown = entry.format.markdown_in(&text, dir);
-    let markdown = fromfile::expand(&markdown, dir.or(Some(root)))
-        .with_context(|| format!("in {}", entry.src))?;
+    // An audio file is played from the address that an asset directory serves it at.
+    let served = |file: &str| -> Result<String> {
+        links
+            .and_then(|links| links.resolve(&entry.src, file))
+            .ok_or_else(|| {
+                anyhow!("{file} is in no directory that the site serves, add it as an [[asset]]")
+            })
+    };
+    let markdown = fromfile::expand(
+        &markdown,
+        dir.or(Some(root)),
+        links.map(|_| &served as &dyn Fn(&str) -> Result<String>),
+    )
+    .with_context(|| format!("in {}", entry.src))?;
     Ok(match &entry.title {
         Some(title) => with_title(&markdown, title),
         None => markdown,
@@ -867,7 +879,7 @@ pub fn layout(config: &Path) -> Result<Layout> {
     }
     let mut sources = Vec::new();
     for entry in &found {
-        let markdown = read_document(&root, entry)?;
+        let markdown = read_document(&root, entry, None)?;
         let meta = meta(entry, &page::render(&markdown, None));
         if meta.hidden {
             continue;
@@ -950,11 +962,23 @@ pub fn build(opts: &Options) -> Result<Report> {
             bail!("the site has no page from '{src}'");
         }
     }
+    // The asset directories, which serve the audio files that a document names.
+    let asset_dirs = |cfg: &Config| -> Vec<Served> {
+        cfg.asset
+            .iter()
+            .map(|a| Served {
+                src: a.src.trim_matches('/').to_string(),
+                url: format!("{base}{}", a.url),
+                exclude: a.exclude.clone(),
+            })
+            .collect()
+    };
+    let sound_links = LinkMap::new(&root, HashMap::new(), asset_dirs(&cfg), Vec::new());
     // Each document is read and converted once, and the three passes below share the result.
     let documents = parallel::map(&entries, |entry| {
         scope
             .covers(entry)
-            .then(|| read_document(&root, entry))
+            .then(|| read_document(&root, entry, Some(&sound_links)))
             .transpose()
     })
     .into_iter()
@@ -962,7 +986,7 @@ pub fn build(opts: &Options) -> Result<Report> {
     let home_doc = home_entry(&cfg, &base)?.filter(|_| scope.builds_home());
     let home_md = home_doc
         .as_ref()
-        .map(|entry| read_document(&root, entry))
+        .map(|entry| read_document(&root, entry, Some(&sound_links)))
         .transpose()?;
     if opts.lint {
         let mut checked: Vec<(&Entry, &str)> = entries
@@ -1012,15 +1036,7 @@ pub fn build(opts: &Options) -> Result<Report> {
         .iter()
         .filter_map(|(src, url)| Some((normalize(src)?, url.clone())))
         .collect();
-    let assets: Vec<Served> = cfg
-        .asset
-        .iter()
-        .map(|a| Served {
-            src: a.src.trim_matches('/').to_string(),
-            url: format!("{base}{}", a.url),
-            exclude: a.exclude.clone(),
-        })
-        .collect();
+    let assets: Vec<Served> = asset_dirs(&cfg);
     let mirrors: Vec<Mirrored> = cfg
         .mirror
         .iter()

@@ -6,6 +6,7 @@
 // `names(k, env)` gives the verbs, values and functions of the language over a kit.
 (() => {
   const NS = "http://www.w3.org/2000/svg";
+  const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
   const svgEl = (tag, attrs) => {
     const e = document.createElementNS(NS, tag);
     for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
@@ -14,6 +15,9 @@
 
   // The size of the dots and the labels is given for a figure drawn at this scale.
   const REFERENCE_SCALE = 1.3;
+  // The silence between a narration and the step that follows it, in milliseconds.
+  const BREATH = 500;
+
   // The least a wait lasts when the person asked for less motion.
   const REDUCED_WAIT = 500;
   // How long an element stays lit after a dot passed it.
@@ -260,9 +264,10 @@
       },
       // Lights the elements of `list` in turn, as a wave.
       // A seek lands with none lit.
-      async wave(list, each = 30) {
+      async wave(list, each = 30, on) {
         if (T.seeking) return;
-        for (const v of list) {
+        for (const [i, v] of list.entries()) {
+          if (on) on(v, i);
           v.el.classList.add("hot");
           const e = fig.epoch();
           T.wait(WAVE_LIT_FOR).then(() => { if (fig.epoch() === e) v.el.classList.remove("hot"); });
@@ -340,6 +345,9 @@
   //   changing restText(text) sets that text
   //            focus(key) lights the source `key`, and focus() lights none
   //            sentence(x, y, scale) gives a function that writes a word on a line
+  //   sound    cue(name, semitones, pan) tone(hertz, ms, wave, volume, pan) noise(ms, volume, pan)
+  //            hum(name, hertz, volume) hiss(name, volume, hertz) sound(name, volume, pan) loop(name, volume) fade(name, volume, ms)
+  //            `env.audio` is the sound of the page, which gives the theme its events as well
   //   reading  clock() is the time of the scene in milliseconds
   //            key(name) tells if the key `left`, `right`, `up`, `down` or `space` is held
   //   verbs    step(i) wait(ms) say(text, busy) label(x, y, text, class= anchor= size=) dot(x, y, r, class)
@@ -370,6 +378,16 @@
       return trackers.get(key);
     };
     const follow = (tracked, report) => (tracked ? trackerFor(report) : undefined);
+    // Where `x` of the drawing lies between the speakers, from -1 to 1.
+    const panOf = x => {
+      const box = k.svg.viewBox && k.svg.viewBox.baseVal;
+      return box && box.width && Number.isFinite(x) ? clamp(((x - box.x) / box.width) * 2 - 1, -1, 1) * 0.8 : 0;
+    };
+    const centreX = el => { try { return k.centre(el)[0]; } catch (e) { return NaN; } };
+    // The theme of the page gives a cue to an event that a move of the story makes.
+    const happens = (kind, o) => { if (env.audio) env.audio.event(kind, o); };
+    // A move that ends gives its event, where the dot is by then.
+    const arrives = (done, where) => done.then(r => { happens("arrive", {pan: panOf(typeof where === "function" ? where() : where)}); return r; });
     // `each` is a function, or `follow(dot, x, report)`.
     // In that case the tracked dot `dot` is held at `x` and takes the height of the first moving dot.
     const eachOf = (moves, each) => {
@@ -382,10 +400,20 @@
       later: env.later,
       names: {
         layers, base: layers.length ? layers[0].y + 14 : null, top: layers.at(-1) || null, z: k.z,
-        step: i => k.step(i),
+        // A step waits for the narration of the step before it to end.
+        // A step that follows a narration waits a moment after it, so that the voice can breathe.
+        step: async i => { if (env.audio && await env.audio.narrated()) await k.pause(BREATH); k.step(i); happens("step"); },
         wait: ms => k.pause(ms),
         clock: () => k.now(),
         key: name => !!env.pressed(name),
+        cue: (name, st, pan) => env.audio.cue(name, orNone(st), orNone(pan)),
+        tone: (f, ms, wave, gain, pan) => env.audio.tone(f, ms, orNone(wave), orNone(gain), orNone(pan)),
+        noise: (ms, gain, pan) => env.audio.noise(ms, orNone(gain), orNone(pan)),
+        hum: (name, f, volume) => env.audio.hum(name, f, orNone(volume)),
+        hiss: (name, volume, f) => env.audio.hiss(name, volume, orNone(f)),
+        sound: (name, volume, pan) => env.audio.sound(name, orNone(volume), orNone(pan)),
+        loop: (name, volume) => env.audio.loop(name, orNone(volume)),
+        fade: (name, volume, ms) => env.audio.fade(name, volume, orNone(ms)),
         say: (text, busy) => env.say(text, !!busy),
         stepText: () => env.stepText(),
         restText: text => env.restText(text),
@@ -396,21 +424,21 @@
         dot: (x, y, r, cls) => k.dot(x, y, orNone(r), orNone(cls)),
         dotAt: (pt, r, cls) => k.dot(pt[0], pt[1], orNone(r), orNone(cls)),
         shape: (tag, attrs, text) => k.el(tag, attrs, orNone(text)),
-        glide: (moves, ms, each) => k.glide(moves, ms, eachOf(moves, each)),
-        glideAll: (moves, ms, each) => k.glide(moves, ms, eachOf(moves, each)),
+        glide: (moves, ms, each) => arrives(k.glide(moves, ms, eachOf(moves, each)), moves[0] && moves[0][1][0]),
+        glideAll: (moves, ms, each) => arrives(k.glide(moves, ms, eachOf(moves, each)), moves[0] && moves[0][1][0]),
         follow: (ref, x, report) => ({follow: ref, x, report}),
-        travel: (d, pts, speed, tracked, report) => k.via(d, pts, speed, follow(tracked, report)),
-        travelPath: (d, path, speed, tracked, report, laps) => k.along(d, path, speed, follow(tracked, report), orNone(laps)),
+        travel: (d, pts, speed, tracked, report) => arrives(k.via(d, pts, speed, follow(tracked, report)), pts.length ? pts[pts.length - 1][0] : undefined),
+        travelPath: (d, path, speed, tracked, report, laps) => arrives(k.along(d, path, speed, follow(tracked, report), orNone(laps)), () => k.pos(d)[0]),
         named: name => k.named(name),
         startOf: route => k.onRoute(k.route(route), 0),
         lengthOf: route => k.route(route).el.getTotalLength(),
         backwards: route => ({el: k.route(route).el, reverse: true}),
         sprite: (name, at) => k.sprite(name, at),
-        compute: (ds, ms, text) => k.compute(flat(ds), ms, orNone(text)),
-        wave: (list, ms) => k.wave(list, ms),
+        compute: (ds, ms, text) => { happens("compute", {ms}); return k.compute(flat(ds), ms, orNone(text)); },
+        wave: (list, ms) => k.wave(list, ms, (v, i) => happens("wave", {step: i, pan: panOf(centreX(v.el))})),
         swell: (ds, on) => k.swell(flat(ds), on),
-        light: (part, name, on, inner) => k.act(part, name, orNone(on), orNone(inner)),
-        emit: (pt, text) => k.emit(pt[0], pt[1], text),
+        light: (part, name, on, inner) => { if (on === null || on === undefined) happens("light"); return k.act(part, name, orNone(on), orNone(inner)); },
+        emit: (pt, text) => { happens("emit", {pan: panOf(pt[0])}); return k.emit(pt[0], pt[1], text); },
         row: (i, text) => k.row(i, text),
         rowNote: (i, text) => k.rowNote(i, text),
         plan: runs => k.plan(runs),

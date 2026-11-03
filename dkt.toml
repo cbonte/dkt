@@ -90,11 +90,11 @@ pager = true
 
 [[section.group]]
 title = "Reference"
-pages = ["docs/widgets.md", "docs/scenes.md", "docs/slides.md"]
+pages = ["docs/widgets.md", "docs/scenes.md", "docs/sound.md", "docs/slides.md"]
 
 [[section.group]]
 title = "Examples"
-pages = ["examples/widgets.md", "examples/slides.md", "examples/terminal.md"]
+pages = ["examples/widgets.md", "examples/scenes.md", "examples/slides.md", "examples/terminal.md"]
 
 [[section]]
 name = "publish"
@@ -202,12 +202,21 @@ src = "docs/scenes.md"
 section = "widgets"
 
 [[page]]
+src = "docs/sound.md"
+section = "widgets"
+
+[[page]]
 src = "examples/widgets.md"
 url = "/widgets/widgets-example/"
 section = "widgets"
 
 [[page]]
 src = "docs/slides.md"
+section = "widgets"
+
+[[page]]
+src = "examples/scenes.md"
+url = "/widgets/scenes-example/"
 section = "widgets"
 
 [[page]]
@@ -244,3 +253,8 @@ url = "/brand"
 [[asset]]
 src = "examples/img"
 url = "/img"
+
+[[asset]]
+src = "examples/scenes"
+url = "/media/scenes"
+exclude = ["*.svg", "*.scenes", "*.css"]

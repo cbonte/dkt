@@ -36,6 +36,7 @@ done = "Answered"
 | `title`, `eyebrow`, `caption`, `hint` | the words around the figure                                                                              |
 | `legend`, `legendLabel`, `planLabel`  | the key of the colours under the figure                                                                  |
 | `[labels]`                            | the words of the controls, with English defaults                                                         |
+| `[sounds]`                            | the audio files of the story, as `name = "file.ogg"`, relative to the page                               |
 | `[inlay]`                             | the zones where the boxes sit, and `pad`, the width of the free columns kept on each side of the drawing |
 | `[[sources]]`, `[[targets]]`          | the sets that the reader can choose and what they link to                                                |
 | `[[scene]]`                           | 1 scene, see below                                                                                       |
@@ -57,6 +58,7 @@ The story and the block must name the same scenes.
 | `notes`, `repeat`          | the lines shown when the scene ends                                          |
 | `lit`                      | the keys of the sources that stay lit while it plays                         |
 | `plan`, `legend`           | the classes given to the stack and their key                                 |
+| `sound`                    | when true, the scene turns the sound on the first time it starts             |
 | `keep`                     | when true, the drawing stays as the story left it                            |
 
 A text in `steps` and `notes` may hold `code` spans between backticks.
@@ -70,7 +72,7 @@ Choosing a source lights it and draws a curve from its origin to each target it 
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `[[sources]]` | `key`, `name`, `text`, `origin` (a point), `to` (the keys of targets), `color`, and `button = false` to leave it out of the key                                               |
 | `[[targets]]` | `key`, `name`, `text`, `at` (a point), `color`                                                                                                                                |
-| `[labels]`    | `source`, `target`, `to`, `from`, `play`, `pause`, `resume`, `again`, `now`, `fullscreen` and the other words of the controls |
+| `[labels]`    | `source`, `target`, `to`, `from`, `sound`, `volume`, `effects`, `music`, `voice`, `play`, `pause`, `resume`, `again`, `now`, `fullscreen` and the other words of the controls |
 
 ## The figure
 
@@ -168,6 +170,7 @@ A name that nothing defines stops the build.
 | layers             | `layers base top z`                                                                                         |
 | steps and text     | `step wait say stepText restText focus sentence`                                                            |
 | time and keys      | `clock key`                                                                                                 |
+| sound              | `tone noise hum hiss sound`                                                                                 |
 | elements           | `label labelAt dot dotAt sprite shape`                                                                      |
 | commands           | `glide glideAll follow travel travelPath compute wave swell light emit row rowNote plan remove`             |
 | the drawing        | `addClass dropClass contains attr setAttr data retext style pos centre select query textWidth box`          |
@@ -185,3 +188,49 @@ When the reader jumps to a step, the clock leaps forward, so a loop bounded by `
 The keys are read while the picture has the focus, which a click on it gives.  
 Once a story has read a key, the arrow keys and space steer the story and no longer step the scene.  
 Under reduced motion no wait is shorter than half a second.
+
+## Sound
+
+A story that makes a sound, a block with a `[sounds]` table and a block with a `soundtheme` show a Sound button and a volume in the header.  
+The sound is off until the reader presses the button, and the page [Sound](sound.md) tells the rest: the cues, the themes and the controls.
+
+| Where              | Key            | Meaning                                                                      |
+| ------------------ | -------------- | ---------------------------------------------------------------------------- |
+| the block, a scene | `soundtheme`   | the theme that gives a cue to the events of the scenes, or `"none"`          |
+| the block          | `[sounds]`     | the audio files of the story, as `name = "file.ogg"`                         |
+| a scene            | `narration`    | the name of the sound to play at each step, as many as `steps`               |
+| a scene            | `sound = true` | turns the sound on the first time the scene starts, until the reader chooses |
+
+| Function                      | Plays                                                                              |
+| ----------------------------- | ---------------------------------------------------------------------------------- |
+| `cue("pop", 3, -0.5)`         | a cue of the library, shifted by 3 semitones, at the left of the speakers          |
+| `tone(hertz, ms)`             | a note, with `"sine"`, `"square"`, `"sawtooth"` or `"triangle"` as a 3rd argument  |
+| `noise(ms)`                   | a burst of noise, such as a shock                                                  |
+| `hum("name", hertz, volume)`  | a voice that sounds on, such as an engine, until its volume is 0 or the scene ends |
+| `hiss("name", volume, hertz)` | a voice of noise around a pitch, such as the wind or the gravel                    |
+| `sound("name")`               | an audio file of the `[sounds]` table, once                                        |
+| `loop("name", volume)`        | an audio file of the `[sounds]` table again and again, fading in                   |
+| `fade("name", volume, ms)`    | brings a loop to a volume, and ends it at 0                                        |
+
+`tone` and `noise` take a volume from 0 to 1, then a pan from -1 to 1.  
+`sound` takes a volume, then a pan.  
+Call `hum` at each frame with the new pitch and volume to follow a speed.  
+A step waits for the narration of the step before it to end, then for a moment of silence, so the voice sets the pace.  
+A story that loops over its steps narrates each step the first time it is reached, and the loops that follow keep their own pace.  
+Play again starts a new run, which narrates again.  
+Without sound the scene keeps its own pace.  
+A paused scene is silent, and so is a jump to a step: the sounds of the steps it passes do not play.  
+Leaving the scene stops every sound.  
+The build stops on a cue, a theme or a sound that does not exist.
+
+````markdown
+soundtheme = "soft"
+
+[sounds]
+crash = "crash.wav"
+voice1 = "step-1.mp3"
+
+[[scene]]
+key = "run"
+narration = ["voice1"]
+````

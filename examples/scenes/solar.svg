@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="130 0 740 520" role="img" aria-label="The sun and the orbits of 4 planets">
+  <style>
+    .orbit { fill: none; stroke: var(--dkt-rule); stroke-width: 2; stroke-dasharray: 3 6; }
+    .hit { fill: none; stroke: transparent; stroke-width: 22; }
+    .sun { fill: #f4b400; stroke: #c98f00; stroke-width: 3; }
+    .glow { fill: #f4b400; opacity: .18; }
+    .tag { font: 600 12px sans-serif; fill: var(--dkt-muted); }
+    .pulse.mercury { fill: #9aa0a6; }
+    .pulse.venus { fill: #d9a441; }
+    .pulse.earth { fill: #3b82c4; }
+    .pulse.mars { fill: #c1502e; }
+  </style>
+  <circle class="glow" cx="500" cy="235" r="52"/>
+  <g data-source="mercury"><circle class="orbit" data-name="mercury-orbit" cx="500" cy="235" r="70"/><circle class="hit" cx="500" cy="235" r="70"/></g>
+  <g data-source="venus"><circle class="orbit" data-name="venus-orbit" cx="500" cy="235" r="110"/><circle class="hit" cx="500" cy="235" r="110"/></g>
+  <g data-source="earth"><circle class="orbit" data-name="earth-orbit" cx="500" cy="235" r="155"/><circle class="hit" cx="500" cy="235" r="155"/></g>
+  <g data-source="mars"><circle class="orbit" data-name="mars-orbit" cx="500" cy="235" r="200"/><circle class="hit" cx="500" cy="235" r="200"/></g>
+  <circle class="sun" cx="500" cy="235" r="30"/>
+  <text class="tag" x="506" y="159">mercury</text>
+  <text class="tag" x="506" y="119">venus</text>
+  <text class="tag" x="506" y="74">earth</text>
+  <text class="tag" x="506" y="29">mars</text>
+  <g data-anim=""></g>
+</svg>

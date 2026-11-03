@@ -1,0 +1,303 @@
+# A road in the pseudo 3D of the arcade games.
+# The first scene drives itself, the second one reads the arrow keys.
+# The road is a list of strips, and the story computes each one from its distance.
+# Strips nearer the bottom are lower and wider, and each strip is moved sideways a bit more than the one before.
+# The bands of colour scroll toward the viewer, which gives the speed.
+# The sounds are made on the fly, and a recorded one plays on a crash.
+
+let PI = 3.14159
+let HORIZON = 150
+let BOTTOM = 360
+let CENTRE = 320
+let HALF = 230
+let STRIPS = 56
+let SLOPE = 0.16
+let BEND = 0.035
+let RELIEF = 5
+let PLAYER = 0.3
+let RIVALS = 4
+let BAND = 3
+let TREES = 8
+let GAP = 7
+let TOP_PACE = 30
+let LAP = 400
+let LONG = 3600000
+let S = {pos: 0, pace: 0, drift: 0, frames: 0, turn: 0, hits: 0, immune: 0}
+
+# How much the road bends in the strip `j` of the track, negative to the left.
+# The track has a bend to the right, then a bend to the left, and starts again after a lap.
+to curve(j)
+  let m = j % LAP
+  if m >= 80 and m < 180
+    return 1.2 * sin(PI * (m - 80) / 100)
+  elif m >= 190 and m < 290
+    return -1.2 * sin(PI * (m - 190) / 100)
+  end
+  return 0
+end
+
+# `x` brought into 0 to `size`.
+to wrap(x, size)
+  return ((x % size) + size) % size
+end
+
+# The outline of a strip of road between 2 heights, as a path.
+to quad(y1, x1, w1, y2, x2, w2)
+  return ("M" + fixed(x1 - w1, 1) + " " + fixed(y1, 1) + "L" + fixed(x1 + w1, 1) + " " + fixed(y1, 1)
+    + "L" + fixed(x2 + w2, 1) + " " + fixed(y2, 1) + "L" + fixed(x2 - w2, 1) + " " + fixed(y2, 1) + "Z")
+end
+
+# The height of the ground in strip `j`, in units of the drawing.
+to hill(j)
+  return 38 * sin(j / 38) + 22 * sin(j / 17 + 1)
+end
+
+# The drawing of the road, drawn from the bottom up with the layers in order.
+# The rivals are only in the scene where the person drives.
+to build(rivals)
+  S.dark = shape("path", {class: "grass-dark"})
+  S.grass = shape("path", {class: "grass"})
+  S.red = shape("path", {class: "rumble-red"})
+  S.white = shape("path", {class: "rumble-white"})
+  S.road = shape("path", {class: "road"})
+  S.paler = shape("path", {class: "road-light"})
+  S.dash = shape("path", {class: "dash"})
+  S.trees = [sprite("bush" if t % 3 == 1 else "tree", (0, 0)) for t in range(TREES)]
+  S.rivals = []
+  for t in range(rivals)
+    S.rivals = S.rivals + [{el: sprite("rival" + str(t % 3), (0, 0)), z: 14 + t * 13 + random() * 6, lane: random() * 1.2 - 0.6, pace: 8 + random() * 10}]
+  end
+  S.car = sprite("car", (CENTRE, BOTTOM - 10))
+  S.far = named("far-range")
+  S.near = named("near-range")
+  S.clouds = named("clouds")
+end
+
+# Puts a sprite at the strip `u`, which may lie between 2 strips, `side` road widths from the middle.
+# A sprite behind the crest of a hill is hidden.
+to place_at(el, u, side, size, xs, ys, ks, tops)
+  if u < 0 or u >= STRIPS
+    setAttr(el, "visibility", "hidden")
+    return none
+  end
+  let i = floor(u)
+  let t = u - i
+  let k = ks[i] + (ks[i + 1] - ks[i]) * t
+  let y = ys[i] + (ys[i + 1] - ys[i]) * t
+  let x = xs[i] + (xs[i + 1] - xs[i]) * t + side * HALF * k
+  setAttr(el, "visibility", "visible" if y <= tops[i] + 1 else "hidden")
+  setAttr(el, "transform", "translate(" + fixed(x, 1) + " " + fixed(y, 1) + ") scale(" + fixed(k * size, 3) + ")")
+end
+
+# Draws the road as seen by a camera at `lane`, in units of half the road.
+# The strips are walked from the nearest, and a strip that lies behind the crest of a hill is skipped.
+to draw(lane)
+  let j0 = floor(S.pos)
+  let frac = S.pos - j0
+  let eye = hill(S.pos)
+  let grass = ""
+  let dark = ""
+  let red = ""
+  let white = ""
+  let road = ""
+  let paler = ""
+  let dash = ""
+  let xs = []
+  let ys = []
+  let ks = []
+  let tops = []
+  let top = BOTTOM
+  let shift = 0
+  let dx = 0
+  for i in range(STRIPS + 1)
+    let k = 1 / (1 + (i - frac) * SLOPE)
+    let y = HORIZON + (BOTTOM - HORIZON) * k + (eye - hill(j0 + i)) * k * RELIEF
+    dx += curve(j0 + i) * BEND
+    shift += dx
+    let x = CENTRE + shift - lane * HALF * k
+    let w = HALF * k
+    if i > 0 and y < top
+      let near = min(top, BOTTOM)
+      let q = quad(near, xs[i - 1], HALF * ks[i - 1], y, x, w)
+      let rumble = quad(near, xs[i - 1], HALF * ks[i - 1] * 1.14, y, x, w * 1.14)
+      if floor((j0 + i) / BAND) % 2 == 0
+        grass += "M0 " + fixed(near, 1) + "L640 " + fixed(near, 1) + "L640 " + fixed(y, 1) + "L0 " + fixed(y, 1) + "Z"
+        red += rumble
+        dash += quad(near, xs[i - 1], HALF * ks[i - 1] * 0.03, y, x, w * 0.03)
+      else
+        dark += "M0 " + fixed(near, 1) + "L640 " + fixed(near, 1) + "L640 " + fixed(y, 1) + "L0 " + fixed(y, 1) + "Z"
+        white += rumble
+        paler += q
+      end
+      road += q
+    end
+    tops = tops + [top]
+    top = min(top, y)
+    xs = xs + [x]
+    ys = ys + [y]
+    ks = ks + [k]
+  end
+  setAttr(S.dark, "d", dark)
+  setAttr(S.grass, "d", grass)
+  setAttr(S.red, "d", red)
+  setAttr(S.white, "d", white)
+  setAttr(S.road, "d", road)
+  setAttr(S.paler, "d", paler)
+  setAttr(S.dash, "d", dash)
+  for t in range(TREES)
+    let world = (floor(S.pos / GAP) + t + 1) * GAP
+    let side = 1.7
+    if (world / GAP) % 2 == 0
+      side = -1.7
+    end
+    place_at(S.trees[TREES - 1 - t], world - j0, side, 1.5, xs, ys, ks, tops)
+  end
+  for r in S.rivals
+    place_at(r.el, r.z - S.pos + frac - 0, r.lane, 1.1, xs, ys, ks, tops)
+  end
+end
+
+# The engine hums higher with the speed and drops back when the gear changes.
+# The wind rises with the speed, and the gravel rumbles while the wheels are off the road.
+to engine_sound(lane)
+  let gear = min(3, floor(S.pace / 8))
+  let within = S.pace - gear * 8
+  let idle = min(1, S.pace / 4)
+  hum("engine", 38 + within * 9 + gear * 14, 0.06 + idle * 0.1)
+  hiss("wind", min(1, S.pace / TOP_PACE) * 0.12, 500 + S.pace * 40)
+  hiss("gravel", 0.22 if abs(lane) > 1 and S.pace > 2 else 0, 220)
+end
+
+# Draws a frame with the camera at `lane`, in units of half the road, and the car leaning toward `S.turn`.
+to frame(dt, lane)
+  S.pos += S.pace * dt
+  S.drift += curve(floor(S.pos)) * S.pace * dt
+  draw(lane)
+  let bend = curve(floor(S.pos))
+  let still = min(1, S.pace / 10)
+  let lean = (bend * 4 + S.turn * 7) * still
+  setAttr(S.car, "transform", "translate(" + fixed(CENTRE + S.turn * 16 * still, 1) + " " + fixed(BOTTOM - 10 + sin(clock() / 25) * S.pace / TOP_PACE, 1) + ") rotate(" + fixed(lean, 1) + ")")
+  setAttr(S.car, "opacity", "0.4" if clock() < S.immune and floor(clock() / 120) % 2 == 0 else "1")
+  setAttr(S.far, "transform", "translate(" + fixed(-wrap(S.drift * 3, 160), 1) + " 0)")
+  setAttr(S.near, "transform", "translate(" + fixed(-wrap(S.drift * 6, 140), 1) + " 0)")
+  setAttr(S.clouds, "transform", "translate(" + fixed(-wrap(S.drift * 1.5 + clock() / 400, 640), 1) + " 0)")
+  engine_sound(lane)
+  S.frames += 1
+  if S.frames % 8 == 0
+    let kmh = str(round(S.pace * 8)) + " km/h"
+    row 0 kmh
+  end
+end
+
+# Drives by itself until the car has gone `distance` strips further, toward `pace`.
+# The time limit stops the loop when a jump to a step skips the waits.
+to drive(distance, pace)
+  let goal = S.pos + distance
+  let t0 = clock()
+  let last = t0
+  while S.pos < goal and clock() - t0 < 40000
+    let now = clock()
+    let dt = min((now - last) / 1000, 0.1)
+    last = now
+    S.pace = S.pace + (pace - S.pace) * min(1, dt * 1.2)
+    S.turn = 0.5 * cos(now / 1000 * 0.9)
+    frame(dt, 0.45 * sin(now / 1000 * 0.9) * min(1, S.pace / TOP_PACE))
+    wait 16ms
+  end
+  S.pos = max(S.pos, goal)
+end
+
+# The rivals drive on at their own pace.
+# One that the car has left far behind comes back at the far end of the road.
+to move_rivals(dt)
+  for r in S.rivals
+    r.z += r.pace * dt
+    if r.z < S.pos - 3
+      r.z = S.pos + STRIPS + random() * 20
+      r.lane = random() * 1.2 - 0.6
+      r.pace = 8 + random() * 10
+    end
+  end
+end
+
+# A rival that the car touches takes most of its speed, and the car cannot be hit again for a moment.
+to crash(lane, now)
+  if now < S.immune
+    return none
+  end
+  for r in S.rivals
+    if abs(r.z - (S.pos + PLAYER)) < 0.9 and abs(r.lane - lane) < 0.32
+      S.hits += 1
+      S.pace = S.pace * 0.25
+      S.immune = now + 1500
+      sound("crash")
+      emit at (CENTRE, 260) "Crash"
+    end
+  end
+end
+
+# The person drives with the arrow keys for as long as they stay in the scene.
+# The road pushes the car to the outside of a bend, and the grass slows it down.
+to race(limit)
+  let lane = 0
+  let t0 = clock()
+  let last = t0
+  while clock() - t0 < limit
+    let now = clock()
+    let dt = min((now - last) / 1000, 0.1)
+    last = now
+    S.turn = (1 if key("right") else 0) - (1 if key("left") else 0)
+    lane += S.turn * 1.7 * min(1, S.pace / 10) * dt
+    lane -= curve(floor(S.pos)) * S.pace * 0.011 * dt
+    lane = max(-1.6, min(1.6, lane))
+    if key("up")
+      S.pace += 16 * dt
+    elif key("down")
+      S.pace -= 40 * dt
+    else
+      S.pace -= 5 * dt
+    end
+    if abs(lane) > 1 and S.pace > 12
+      S.pace -= 45 * dt
+    end
+    S.pace = max(0, min(TOP_PACE, S.pace))
+    move_rivals(dt)
+    frame(dt, lane)
+    crash(lane, now)
+    if S.frames % 8 == 0
+      let seconds = fixed((now - t0) / 1000, 1) + " s"
+      row 1 seconds
+      let hits = str(S.hits)
+      row 2 hits
+    end
+    wait 16ms
+  end
+end
+
+scene watch
+  step 0
+  build(0)
+  draw(0)
+  wait 1.5s
+  step 1
+  drive(80, TOP_PACE)
+  step 2
+  drive(110, TOP_PACE)
+  step 3
+  drive(110, TOP_PACE)
+  step 4
+  drive(60, 0)
+  wait 1s
+end
+
+scene drive
+  step 0
+  build(RIVALS)
+  draw(0)
+  wait 1s
+  step 1
+  tone(660, 90, "triangle", 0.25)
+  wait 120ms
+  tone(990, 260, "triangle", 0.25)
+  race(LONG)
+end

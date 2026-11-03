@@ -10,6 +10,7 @@
 - serve: serve a site and build it again when a source changes.
 - site: present a page as slides, with notes and one slide per printed page.
 - site: play animated scenes over an SVG figure, from a scenes block.
+- site: play sounds in scenes, from a theme, a cue or an audio file.
 - formats: read an AsciiDoc document.
 - html: draw a Graphviz DOT graph as a diagram, from a dot block.
 - cat: draw a Graphviz DOT graph with box characters.

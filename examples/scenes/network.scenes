@@ -1,0 +1,66 @@
+# A packet crosses a network from the laptop to the server.
+# It finds another way when a link fails.
+# The links, the laptop and the server are elements of the drawing, found by their name.
+
+let hops = 0
+
+# A router that the packet passes is named in the Now line.
+to report(label, x)
+  if label then
+    say "Forwarded by " + label busy
+  else
+    say stepText()
+  end
+end
+
+# The packet crosses 1 link and the hop counter moves.
+to hop(p, link)
+  move p along named(link) speed 280 tracked by report
+  hops += 1
+  rowNote(0, str(hops) + " links crossed")
+end
+
+# A word above an element of the drawing.
+to say_above(name, text)
+  let c = centre(named(name))
+  emit at (c[0], c[1] - 40) text
+end
+
+scene direct
+  step 0
+  row 0 "laptop to server"
+  let p = sprite("packet", centre(named("laptop")))
+  wait 800
+  step 1
+  hop(p, "a-r1")
+  step 2
+  hop(p, "r1-r3")
+  hop(p, "r3-r5")
+  step 3
+  hop(p, "r5-server")
+  compute p for 700ms say "The server reads the packet"
+  say_above("server", "ok")
+  wait 700
+end
+
+scene reroute
+  step 0
+  row 0 "laptop to server"
+  let p = sprite("packet", centre(named("laptop")))
+  wait 800
+  step 1
+  hop(p, "a-r1")
+  hop(p, "r1-r3")
+  step 2
+  sprite("cut", centre(named("r3-r5")))
+  say_above("r3-r5", "link down")
+  compute p for 900ms say "R3 finds no route through R5"
+  step 3
+  hop(p, "r3-r4")
+  hop(p, "r4-r6")
+  step 4
+  hop(p, "r6-server")
+  compute p for 700ms say "The server reads the packet"
+  say_above("server", "ok")
+  wait 700
+end
