@@ -1,4 +1,4 @@
-# Widgets at work
+# Widget examples
 
 Every widget of [the reference](../docs/widgets.md) in action. Each section shows the source of a
 widget, then its result. The reference gives the options, what is remembered and what happens

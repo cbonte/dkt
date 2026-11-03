@@ -1,4 +1,4 @@
-# Formats
+# Format examples
 
 A site mixes documents of several formats. Each one is converted to Markdown when the site is built,
 so the pages look alike and the same search, menus and widgets apply.

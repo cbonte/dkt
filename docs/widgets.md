@@ -4,7 +4,7 @@ A widget is a component of a page, such as tabs, a carousel or a quiz, that a do
 
 The comments are invisible on GitHub and in the terminal, which show the Markdown as it is.  
 The site makes a component of the blocks between them.  
-[The examples](../examples/widgets.md) show each widget at work.
+[The examples](../examples/widgets.md) show each widget.
 
 ## Syntax
 
