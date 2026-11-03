@@ -9,6 +9,7 @@ pub mod check;
 pub mod credentials;
 pub mod export;
 pub mod settings;
+pub mod sync;
 
 use crate::escape;
 use crate::parse::parser_options;
@@ -27,6 +28,8 @@ pub struct Rendered {
     pub body: String,
     /// The paths of the image files from the properties file, each once.
     pub images: Vec<String>,
+    /// The targets of the links to files that no page of the site holds, each once.
+    pub unresolved: Vec<String>,
 }
 
 /// The storage format of the Markdown `md`.
@@ -42,12 +45,13 @@ pub fn render_in(md: &str, context: Option<&Context>) -> Rendered {
         context,
         ..Writer::default()
     };
-    for (i, event) in events.iter().enumerate() {
-        w.event(event, events.get(i + 1), events.get(i + 2));
+    for i in 0..events.len() {
+        w.event(&events, i);
     }
     Rendered {
         body: w.out,
         images: w.images,
+        unresolved: w.unresolved,
     }
 }
 
@@ -71,6 +75,46 @@ pub fn resolve(from: &str, target: &str) -> Option<String> {
     Some(parts.join("/"))
 }
 
+/// How a list is written.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ListMode {
+    /// A list of items.
+    Plain,
+    /// A list whose items are all tasks.
+    Tasks,
+    /// A list where only some items are tasks, written with their marker as text.
+    Mixed,
+}
+
+/// The mode of the list that starts at `at`.
+fn list_mode(events: &[Event], at: usize) -> ListMode {
+    let (mut depth, mut tasks, mut others) = (0, 0, 0);
+    for (k, event) in events.iter().enumerate().skip(at) {
+        match event {
+            Event::Start(Tag::List(_)) => depth += 1,
+            Event::End(TagEnd::List(_)) => {
+                depth -= 1;
+                if depth == 0 {
+                    break;
+                }
+            }
+            Event::Start(Tag::Item) if depth == 1 => {
+                if matches!(events.get(k + 1), Some(Event::TaskListMarker(_))) {
+                    tasks += 1;
+                } else {
+                    others += 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    match (tasks, others) {
+        (0, _) => ListMode::Plain,
+        (_, 0) => ListMode::Tasks,
+        _ => ListMode::Mixed,
+    }
+}
+
 /// What a closing tag writes, so that a nested element closes the way it opened.
 enum Open {
     Plain(&'static str),
@@ -84,6 +128,7 @@ enum Open {
 struct Writer<'a> {
     context: Option<&'a Context<'a>>,
     images: Vec<String>,
+    unresolved: Vec<String>,
     out: String,
     stack: Vec<Open>,
     seen: HashMap<String, usize>,
@@ -94,6 +139,8 @@ struct Writer<'a> {
     /// The language and the text of the open code block.
     code: Option<(String, String)>,
     head: bool,
+    /// The mode of each open list.
+    lists: Vec<ListMode>,
     skipping: bool,
     /// Whether a comment of several lines is open.
     comment: bool,
@@ -218,7 +265,8 @@ impl Writer<'_> {
         self.out.push_str(&escape::html(&plain(text)));
     }
 
-    fn event(&mut self, event: &Event, next: Option<&Event>, after: Option<&Event>) {
+    fn event(&mut self, events: &[Event], at: usize) {
+        let event = &events[at];
         if self.skipping {
             if matches!(event, Event::End(TagEnd::MetadataBlock(_))) {
                 self.skipping = false;
@@ -234,7 +282,7 @@ impl Writer<'_> {
             return;
         }
         match event {
-            Event::Start(tag) => self.start(tag, next, after),
+            Event::Start(tag) => self.start(tag, events, at),
             Event::End(tag) => self.end(tag),
             Event::Text(t) => self.text(t),
             Event::Code(c) => {
@@ -259,6 +307,9 @@ impl Writer<'_> {
             Event::SoftBreak => self.text(" "),
             Event::HardBreak => self.push("<br />"),
             Event::Rule => self.push("<hr />\n"),
+            Event::TaskListMarker(done) if self.lists.last() == Some(&ListMode::Mixed) => {
+                self.push(if *done { "[x] " } else { "[ ] " });
+            }
             Event::FootnoteReference(label) => {
                 self.push(&format!("<sup>{}</sup>", escape::html(label)));
             }
@@ -287,7 +338,7 @@ impl Writer<'_> {
         self.push(&out);
     }
 
-    fn start(&mut self, tag: &Tag, next: Option<&Event>, after: Option<&Event>) {
+    fn start(&mut self, tag: &Tag, events: &[Event], at: usize) {
         let open = match tag {
             Tag::Paragraph => {
                 match self.note.take() {
@@ -331,21 +382,25 @@ impl Writer<'_> {
                 Open::Nothing
             }
             Tag::List(first) => {
-                let task = matches!(next, Some(Event::Start(Tag::Item)))
-                    && matches!(after, Some(Event::TaskListMarker(_)));
-                if task {
-                    self.push("<ac:task-list>\n");
-                    Open::Plain("</ac:task-list>\n")
-                } else if first.is_some() {
-                    self.push("<ol>\n");
-                    Open::Plain("</ol>\n")
-                } else {
-                    self.push("<ul>\n");
-                    Open::Plain("</ul>\n")
+                let mode = list_mode(events, at);
+                self.lists.push(mode);
+                match mode {
+                    ListMode::Tasks => {
+                        self.push("<ac:task-list>\n");
+                        Open::Plain("</ac:task-list>\n")
+                    }
+                    _ if first.is_some() => {
+                        self.push("<ol>\n");
+                        Open::Plain("</ol>\n")
+                    }
+                    _ => {
+                        self.push("<ul>\n");
+                        Open::Plain("</ul>\n")
+                    }
                 }
             }
-            Tag::Item => match next {
-                Some(Event::TaskListMarker(done)) => {
+            Tag::Item => match (self.lists.last(), events.get(at + 1)) {
+                (Some(ListMode::Tasks), Some(Event::TaskListMarker(done))) => {
                     let status = if *done { "complete" } else { "incomplete" };
                     self.push(&format!(
                         "<ac:task><ac:task-status>{status}</ac:task-status><ac:task-body>"
@@ -398,6 +453,11 @@ impl Writer<'_> {
                         escape::html(&title)
                     ));
                     Open::Link(true)
+                } else if self.is_unresolved(dest_url) {
+                    if !self.unresolved.contains(&dest_url.to_string()) {
+                        self.unresolved.push(dest_url.to_string());
+                    }
+                    Open::Nothing
                 } else if let Some(anchor) = dest_url.strip_prefix('#') {
                     self.push(&format!(
                         "<ac:link ac:anchor=\"{}\"><ac:link-body>",
@@ -441,10 +501,21 @@ impl Writer<'_> {
             Some(Open::Nothing) | None => {}
         }
         match tag {
+            TagEnd::List(_) => {
+                self.lists.pop();
+            }
             TagEnd::Heading(_) => self.end_heading(),
             TagEnd::TableHead => self.head = false,
             _ => {}
         }
+    }
+
+    /// Whether a link of a page of a site names a file that no page of the site holds.
+    fn is_unresolved(&self, url: &str) -> bool {
+        self.context.is_some()
+            && !url.starts_with('#')
+            && !is_remote(url)
+            && !url.starts_with("mailto:")
     }
 
     /// The title of the page that a link names, and the anchor it asks for.
@@ -645,6 +716,32 @@ mod tests {
         };
         let out = render_in("[x](b.md) [y](c.md)\n", Some(&context)).body;
         assert!(out.contains("<ri:page ri:content-title=\"Bee\" /><ac:link-body>x</ac:link-body>"));
-        assert!(out.contains("<a href=\"c.md\">y</a>"));
+        assert!(out.contains(" y"));
+        assert!(!out.contains("href"));
+    }
+
+    #[test]
+    fn a_link_to_a_file_that_the_site_lacks_is_text_and_is_reported() {
+        let titles = HashMap::new();
+        let context = Context {
+            from: "docs/a.md",
+            titles: &titles,
+        };
+        let out = render_in("[y](c.md) [z](https://e.org) [y](c.md)\n", Some(&context));
+        assert_eq!(out.body, "<p>y <a href=\"https://e.org\">z</a> y</p>\n");
+        assert_eq!(out.unresolved, ["c.md"]);
+    }
+
+    #[test]
+    fn a_list_of_some_tasks_keeps_the_marker_as_text() {
+        let out = render("- [x] a\n- b\n");
+        assert_eq!(out, "<ul>\n<li>[x] a</li>\n<li>b</li>\n</ul>\n");
+    }
+
+    #[test]
+    fn a_nested_list_has_its_own_mode() {
+        let out = render("- a\n  - [ ] b\n  - [x] c\n");
+        assert!(out.contains("<ac:task-list>"), "{out}");
+        assert!(out.starts_with("<ul>\n<li>a"));
     }
 }

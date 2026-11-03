@@ -1,0 +1,204 @@
+//! End-to-end tests of `dkt confluence plan` and `dkt confluence push` against a Confluence in memory.
+
+mod support;
+
+use support::{Fake, TOKEN, TempDir, dkt, err, ok, site, writes};
+
+#[test]
+fn a_push_creates_the_pages_under_their_sections_and_marks_them() {
+    let fake = Fake::start(TOKEN);
+    let dir = TempDir::new("create");
+    site(&dir, &fake);
+    ok(&dkt(&dir, &["push"], TOKEN));
+    assert_eq!(fake.children(None), ["Guide", "Alone"]);
+    assert_eq!(fake.children(Some("Guide")), ["Start", "Next"]);
+    let start = fake.page("Start").unwrap();
+    assert!(start.body.contains("<ri:page ri:content-title=\"Next\" />"));
+    assert!(start.props.contains_key("dkt"));
+    assert_eq!(start.attachments[0].1, "shot.png");
+    assert_eq!(start.attachments[0].2, b"png bytes");
+}
+
+#[test]
+fn a_second_push_writes_nothing() {
+    let fake = Fake::start(TOKEN);
+    let dir = TempDir::new("again");
+    site(&dir, &fake);
+    ok(&dkt(&dir, &["push"], TOKEN));
+    fake.clear_log();
+    ok(&dkt(&dir, &["push"], TOKEN));
+    assert_eq!(writes(&fake), Vec::<String>::new());
+    let plan = ok(&dkt(&dir, &["plan"], TOKEN));
+    assert_eq!(plan.matches("unchanged").count(), 4, "{plan}");
+}
+
+#[test]
+fn a_push_updates_only_the_page_that_changed() {
+    let fake = Fake::start(TOKEN);
+    let dir = TempDir::new("update");
+    site(&dir, &fake);
+    ok(&dkt(&dir, &["push"], TOKEN));
+    dir.file("docs/alone.md", b"# Alone\n\nNew text.\n");
+    let plan = ok(&dkt(&dir, &["plan"], TOKEN));
+    assert!(
+        plan.contains("update    body  Alone (page:docs/alone.md)"),
+        "{plan}"
+    );
+    assert_eq!(plan.matches("unchanged").count(), 3);
+    fake.clear_log();
+    ok(&dkt(&dir, &["push"], TOKEN));
+    let alone = fake.page("Alone").unwrap();
+    assert!(alone.body.contains("New text."));
+    assert_eq!(alone.version, 2);
+    assert!(
+        writes(&fake).iter().all(|l| l.contains(&alone.id)),
+        "{:?}",
+        writes(&fake)
+    );
+}
+
+#[test]
+fn a_page_edited_by_a_person_is_skipped_and_fails_the_run() {
+    let fake = Fake::start(TOKEN);
+    let dir = TempDir::new("conflict");
+    site(&dir, &fake);
+    ok(&dkt(&dir, &["push"], TOKEN));
+    fake.edit("Alone", "<p>by hand</p>");
+    dir.file("docs/alone.md", b"# Alone\n\nNew text.\n");
+    dir.file("docs/next.md", b"# Next\n\nNew second.\n");
+    let message = err(&dkt(&dir, &["push"], TOKEN));
+    assert!(message.contains("a person edited the page"), "{message}");
+    assert_eq!(fake.page("Alone").unwrap().body, "<p>by hand</p>");
+    assert!(fake.page("Next").unwrap().body.contains("New second."));
+    ok(&dkt(&dir, &["push", "--overwrite"], TOKEN));
+    assert!(fake.page("Alone").unwrap().body.contains("New text."));
+}
+
+#[test]
+fn a_page_with_the_same_title_is_not_touched_unless_it_is_adopted() {
+    let fake = Fake::start(TOKEN);
+    let dir = TempDir::new("adopt");
+    site(&dir, &fake);
+    let id = fake.add("Alone", None, "someone");
+    let message = err(&dkt(&dir, &["push"], TOKEN));
+    assert!(message.contains("dkt did not write it"), "{message}");
+    assert_eq!(fake.page("Alone").unwrap().version, 1);
+    ok(&dkt(&dir, &["push", "--adopt"], TOKEN));
+    let alone = fake.page("Alone").unwrap();
+    assert_eq!(alone.id, id);
+    assert!(alone.body.contains("Text."));
+    assert!(alone.props.contains_key("dkt"));
+}
+
+#[test]
+fn a_page_is_adopted_by_its_identifier() {
+    let fake = Fake::start(TOKEN);
+    let dir = TempDir::new("adoptid");
+    site(&dir, &fake);
+    let id = fake.add("Old name", None, "someone");
+    ok(&dkt(
+        &dir,
+        &["push", "--adopt-id", &format!("{id}=docs/alone.md")],
+        TOKEN,
+    ));
+    let alone = fake.page("Alone").unwrap();
+    assert_eq!(alone.id, id);
+    assert!(fake.page("Old name").is_none());
+}
+
+#[test]
+fn the_pages_the_site_no_longer_holds_are_reported_then_removed_on_request() {
+    let fake = Fake::start(TOKEN);
+    let dir = TempDir::new("orphans");
+    site(&dir, &fake);
+    ok(&dkt(&dir, &["push"], TOKEN));
+    let mine = fake.add("Written by hand", None, "someone");
+    let config = std::fs::read_to_string(dir.config()).unwrap();
+    dir.file(
+        "dkt.toml",
+        config
+            .replace("[[page]]\nsrc = \"docs/alone.md\"\n", "")
+            .as_bytes(),
+    );
+    let plan = ok(&dkt(&dir, &["plan"], TOKEN));
+    assert!(plan.contains("orphan    Alone"), "{plan}");
+    assert!(!plan.contains("Written by hand"));
+    ok(&dkt(&dir, &["push"], TOKEN));
+    assert!(fake.page("Alone").is_some());
+    ok(&dkt(&dir, &["push", "--orphans", "delete"], TOKEN));
+    assert!(fake.page("Alone").is_none());
+    assert!(fake.page("Written by hand").is_some(), "{mine}");
+}
+
+#[test]
+fn a_push_resumes_after_a_response_was_lost() {
+    let fake = Fake::start(TOKEN);
+    let dir = TempDir::new("lost");
+    site(&dir, &fake);
+    fake.lose("POST /rest/api/content");
+    err(&dkt(&dir, &["push"], TOKEN));
+    ok(&dkt(&dir, &["push"], TOKEN));
+    for title in ["Guide", "Start", "Next", "Alone"] {
+        let page = fake.page(title).unwrap_or_else(|| panic!("no {title}"));
+        assert!(page.props.contains_key("dkt"), "{title}");
+    }
+    assert_eq!(fake.titles().len(), 4);
+}
+
+#[test]
+fn only_a_page_and_the_pages_above_it_are_written() {
+    let fake = Fake::start(TOKEN);
+    let dir = TempDir::new("only");
+    site(&dir, &fake);
+    ok(&dkt(&dir, &["push", "--only", "docs/next.md"], TOKEN));
+    let mut titles = fake.titles();
+    titles.sort();
+    assert_eq!(titles, ["Guide", "Next"]);
+}
+
+#[test]
+fn the_siblings_follow_their_weights() {
+    let fake = Fake::start(TOKEN);
+    let dir = TempDir::new("order");
+    site(&dir, &fake);
+    ok(&dkt(&dir, &["push"], TOKEN));
+    dir.file(
+        "docs/start.md",
+        b"<!-- site: page weight=50 -->\n# Start\n\nSee [next](next.md) and ![shot](img/shot.png).\n",
+    );
+    ok(&dkt(&dir, &["push"], TOKEN));
+    assert_eq!(fake.children(Some("Guide")), ["Next", "Start"]);
+}
+
+#[test]
+fn a_data_center_cannot_archive_and_a_cloud_can() {
+    let fake = Fake::start(TOKEN);
+    let dir = TempDir::new("archive");
+    site(&dir, &fake);
+    ok(&dkt(&dir, &["push"], TOKEN));
+    let config = std::fs::read_to_string(dir.config()).unwrap();
+    dir.file(
+        "dkt.toml",
+        config
+            .replace("[[page]]\nsrc = \"docs/alone.md\"\n", "")
+            .as_bytes(),
+    );
+    assert!(err(&dkt(&dir, &["push", "--orphans", "archive"], TOKEN)).contains("cannot archive"));
+    assert!(fake.page("Alone").is_some());
+    dir.file(
+        "dkt.toml",
+        config
+            .replace("[[page]]\nsrc = \"docs/alone.md\"\n", "")
+            .replace("kind = \"datacenter\"", "kind = \"cloud\"")
+            .as_bytes(),
+    );
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_dkt"))
+        .args(["confluence", "push", "--orphans", "archive"])
+        .arg(dir.config())
+        .env("DKT_CONFLUENCE_TOKEN", TOKEN)
+        .env("DKT_CONFLUENCE_USER", "me@example.org")
+        .output()
+        .unwrap();
+    ok(&out);
+    assert!(fake.page("Alone").is_none());
+}

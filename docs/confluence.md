@@ -1,33 +1,52 @@
 # dkt confluence
 
-Exports the pages of a site and checks the access to Confluence.
+Writes the pages of a site to Confluence.
 
 ```
 dkt confluence check dkt.toml
+dkt confluence plan dkt.toml
+dkt confluence push dkt.toml
 dkt confluence export dkt.toml -o confluence
 ```
 
 | Command  | Effect                                               |
 | -------- | ---------------------------------------------------- |
-| `check`  | tells the account, the space and the parent page     |
+| `check`  | tells who pushes, to which space, under which page   |
+| `plan`   | prints what a push would change and writes nothing   |
+| `push`   | writes the pages, their attachments and their order  |
 | `export` | writes the pages to a directory and makes no request |
 
 ## Settings
 
-The `[confluence]` table of the properties file says which Confluence and which space.
+The `[confluence]` table of the properties file says where the pages go.
 
 | Key      | Meaning                                             |
 | -------- | --------------------------------------------------- |
 | `url`    | the address of Confluence, with its context path    |
 | `space`  | the key of the space                                |
-| `parent` | the identifier of a page of the space               |
+| `parent` | the identifier of the page the pages go under       |
 | `kind`   | `cloud`, or `datacenter` for Confluence Data Center |
+
+Without `parent`, the pages of the site go to the root of the space.  
+The order of the pages at the root of a space is not set.
 
 ```
 [confluence]
 url = "https://example.atlassian.net/wiki"
 space = "DOC"
 parent = "123456"
+```
+
+### Titles
+
+The title of a page in a space is unique.  
+The table `[confluence.titles]` gives a page a title of its own in Confluence, and the site keeps its title.  
+A key is the path of the document, or `section:NAME` for a section.
+
+```
+[confluence.titles]
+"examples/formats.md" = "Formats together"
+"section:formats" = "Formats"
 ```
 
 ## Credentials
@@ -44,24 +63,26 @@ The commands read the credentials from the first source that has them.
 `DKT_CONFLUENCE_USER` holds the account.  
 Confluence Cloud needs an account and an API token.  
 Confluence Data Center needs a personal access token.  
-The prompt appears only on a terminal.
+The prompt appears only on a Unix terminal.
 
 A secret is never written to a file and never printed.  
 An error message shows the secret as `***`.
 
 ## Connection
 
-| Rule              | Effect                                                 |
-| ----------------- | ------------------------------------------------------ |
-| address           | `https`, or `http` on the machine itself               |
-| proxy             | read from the environment                              |
-| redirect          | followed, with the credentials kept on the same host   |
-| answer 429 or 503 | the request waits for the time given and is sent again |
-| requests          | kept apart by a short delay                            |
+| Rule              | Effect                                                   |
+| ----------------- | -------------------------------------------------------- |
+| address           | `https`, or `http` on the machine itself                 |
+| proxy             | read from the environment                                |
+| redirect          | followed, with the credentials kept on the same host     |
+| answer 429 or 503 | the request waits for the time given and is sent again   |
+| cut read          | a read that the connection cuts waits and is sent again  |
+| cut write         | a write that the connection cuts stops the run           |
+| requests          | kept apart by a short delay                              |
 
 ## Check
 
-`check` reads the account, the space and the parent page.  
+`check` makes 3 reads: the account, the space and the parent page.  
 It stops when the account may not create pages in the space.
 
 ```
@@ -70,6 +91,64 @@ space    DOC Documentation
 create   yes
 parent   123456 "Home"
 ```
+
+## Push
+
+`plan` and `push` compare the pages of the site with the pages of the space.
+
+| Line        | Meaning                                                  |
+| ----------- | -------------------------------------------------------- |
+| `create`    | the page does not exist                                  |
+| `update`    | the title, the body, the parent or an attachment changed |
+| `adopt`     | an existing page becomes the page of the site            |
+| `conflict`  | the page cannot be written                               |
+| `unchanged` | nothing to write                                         |
+| `orphan`    | a page the site no longer holds                          |
+
+A section is a page that lists its children.  
+A page is written under the page of its section.  
+Siblings follow their `weight`, then their title.
+
+`push` writes the pages, the attachments that changed and the order of the siblings.  
+It writes nothing for a page that is unchanged.
+
+### Ownership
+
+Each page that `push` writes carries a property `dkt`.  
+The property holds the site, the page, its hash and the version that the push wrote.  
+`push` never changes a page without it, unless it is adopted.
+
+### Conflicts
+
+| Case                                       | Result                                |
+| ------------------------------------------ | ------------------------------------- |
+| a person edited a page since the last push | the page is skipped and the run fails |
+| a page of the space has the title          | the page is skipped and the run fails |
+| the parent of a page was not written       | the page is skipped and the run fails |
+
+The other pages are written.  
+`--overwrite` writes the pages that a person edited.
+
+### Interrupted run
+
+A run that stopped is resumed by running it again.  
+A page that the run made and did not mark is taken back when nobody edited it and the same account made it.  
+A page whose last write did not end is written again.
+
+### Options
+
+| Option               | Effect                                                    |
+| -------------------- | --------------------------------------------------------- |
+| `--overwrite`        | write the pages that a person edited                      |
+| `--adopt`            | take the pages of the space that have the title of a page |
+| `--adopt-id ID=PAGE` | take the page `ID` for the page `PAGE` of the site        |
+| `--orphans MODE`     | `report`, `archive` or `delete`                           |
+| `--only PAGE`        | write this page and the pages above it                    |
+
+`--orphans` acts on the pages that carry the property only.  
+`delete` moves a page to the trash.  
+`archive` needs Confluence Cloud.  
+`--only` takes a path or `section:NAME`, and can be given several times.
 
 ## Export
 
@@ -84,17 +163,18 @@ It makes no request.
 
 `dkt confluence export` clears the directory first, if it made it.
 
-| In the site                | In Confluence                       |
-| -------------------------- | ----------------------------------- |
-| a section                  | a page with a list of its children  |
-| a page of a section        | a child of the page of the section  |
-| a page outside any section | a page under the root               |
-| a link to another document | a link to its page, with its anchor |
-| an image of a file         | an attachment of the page           |
-| a hidden page              | no page                             |
+| In the site                     | In Confluence                       |
+| ------------------------------- | ----------------------------------- |
+| a section                       | a page with a list of its children  |
+| a page of a section             | a child of the page of the section  |
+| a page outside any section      | a page under the root               |
+| a link to another document      | a link to its page, with its anchor |
+| a link to a file the site lacks | its text, and a warning             |
+| an image of a file              | an attachment of the page           |
+| a hidden page                   | no page                             |
 
 The title of a page is unique in a space.  
-`export` stops when 2 pages have the same title, and the `title` of a `[[page]]` sets the one to change.
+`export` stops when 2 pages have the same title, and `[confluence.titles]` sets the one to change.
 
 Each page has a `hash` in the manifest.  
 It changes when the body or an attachment changes.

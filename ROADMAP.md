@@ -29,13 +29,13 @@
 | `http`       | Reach a Cloud site over native HTTPS with proxy, redirects, timeouts, rate limits and redaction of secrets.     | 1        | Done    |
 | `confluence` | Read credentials from the decided sources, prompt without echo, and never write or log a secret.                | 1        | Done    |
 | `confluence` | Probe a site for its account, space and permissions before the first push.                                      | 2        | Done    |
-| `confluence` | Print the plan of a push as a diff of created, updated, unchanged and orphan pages, without writing.            | 1        | Planned |
-| `confluence` | Create the pages of a space under a root page, mark their ownership and upload their attachments.               | 1        | Planned |
-| `confluence` | Update only the pages, attachments, titles, parents and sibling order that changed.                             | 1        | Planned |
-| `confluence` | Detect an edit made by a person, skip that page and fail the run, or overwrite on request.                      | 1        | Planned |
-| `confluence` | Resume after an interrupted run and recover lost responses.                                                     | 2        | Planned |
-| `confluence` | Report the pages that the site no longer holds, and leave them in place.                                        | 2        | Planned |
-| `confluence` | Adopt existing pages by title or by ID, with the consent of the author of the push.                             | 1        | Planned |
-| `confluence` | Archive or delete the pages that the site no longer holds, per the decided policy.                              | 1        | Planned |
-| `confluence` | Push to Confluence Data Center over REST v1 with personal access tokens.                                        | 1        | Planned |
-| `confluence` | Push a part of a site with `--only`.                                                                            | 2        | Planned |
+| `confluence` | Print the plan of a push as a diff of created, updated, unchanged and orphan pages, without writing.            | 1        | Done    |
+| `confluence` | Create the pages of a space under a root page, mark their ownership and upload their attachments.               | 1        | Done    |
+| `confluence` | Update only the pages, attachments, titles, parents and sibling order that changed.                             | 1        | Done    |
+| `confluence` | Detect an edit made by a person, skip that page and fail the run, or overwrite on request.                      | 1        | Done    |
+| `confluence` | Resume after an interrupted run and recover lost responses.                                                     | 2        | Done    |
+| `confluence` | Report the pages that the site no longer holds, and leave them in place.                                        | 2        | Done    |
+| `confluence` | Adopt existing pages by title or by ID, with the consent of the author of the push.                             | 1        | Done    |
+| `confluence` | Archive or delete the pages that the site no longer holds, per the decided policy.                              | 1        | Done    |
+| `confluence` | Push to Confluence Data Center over REST v1 with personal access tokens.                                        | 1        | Done    |
+| `confluence` | Push a part of a site with `--only`.                                                                            | 2        | Done    |

@@ -51,6 +51,9 @@ pub struct Page {
 pub struct Tree {
     pub site: String,
     pub pages: Vec<Page>,
+    /// What the export could not carry over.
+    #[serde(skip)]
+    pub warnings: Vec<String>,
 }
 
 pub fn sha256(bytes: &[u8]) -> String {
@@ -78,7 +81,19 @@ pub fn build(config: &Path) -> Result<Tree> {
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
-    let layout = site::layout(config)?;
+    let mut layout = site::layout(config)?;
+    let renamed = super::settings::titles(config)?;
+    for source in &mut layout.sources {
+        if let Some(title) = renamed.get(&source.src) {
+            source.title = title.clone();
+        }
+    }
+    for section in &mut layout.sections {
+        if let Some(title) = renamed.get(&format!("section:{}", section.name)) {
+            section.title = title.clone();
+        }
+    }
+    let mut warnings = Vec::new();
     let titles: HashMap<String, String> = layout
         .sources
         .iter()
@@ -120,6 +135,12 @@ pub fn build(config: &Path) -> Result<Tree> {
             titles: &titles,
         };
         let rendered = render_in(&source.markdown, Some(&context));
+        for target in &rendered.unresolved {
+            warnings.push(format!(
+                "{}: the link to {target} is not a page of the site and is written as text",
+                source.src
+            ));
+        }
         let mut attachments: Vec<Attachment> = Vec::new();
         for image in &rendered.images {
             let path = root.join(image);
@@ -186,6 +207,7 @@ pub fn build(config: &Path) -> Result<Tree> {
     Ok(Tree {
         site: layout.title,
         pages,
+        warnings,
     })
 }
 

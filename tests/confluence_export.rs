@@ -164,3 +164,45 @@ fn a_directory_that_dkt_did_not_make_is_not_cleared() {
     assert!(!run.status.success());
     assert_eq!(dir.read("out/keep.txt"), "mine");
 }
+
+#[test]
+fn a_title_given_in_the_settings_replaces_the_one_of_the_page() {
+    let dir = TempDir::new("rename");
+    site(&dir);
+    dir.file("docs/alone.md", b"# Next\n\nText.\n");
+    let config = std::fs::read_to_string(dir.path("dkt.toml")).unwrap();
+    dir.file(
+        "dkt.toml",
+        format!("{config}\n[confluence.titles]\n\"docs/alone.md\" = \"Alone\"\n\"section:guide\" = \"The guide\"\n").as_bytes(),
+    );
+    let out = dir.path("out");
+    let run = export(&dir, &out);
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let manifest = manifest(&out);
+    let titles: Vec<&str> = manifest["pages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(titles, ["The guide", "Start", "Next", "Alone"]);
+}
+
+#[test]
+fn a_link_to_a_file_that_the_site_lacks_is_reported() {
+    let dir = TempDir::new("unresolved");
+    site(&dir);
+    dir.file("docs/alone.md", b"# Alone\n\nSee [code](../src/main.rs).\n");
+    let out = dir.path("out");
+    let run = export(&dir, &out);
+    assert!(run.status.success());
+    let message = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        message.contains("docs/alone.md: the link to ../src/main.rs is not a page"),
+        "{message}"
+    );
+}

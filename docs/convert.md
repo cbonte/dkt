@@ -35,11 +35,11 @@ Markdown. The conversion of each format is described with it: [rst](rst.md),
 
 Any document can be at an address that starts with `http://` or `https://`.
 
-| Command                          | Reads the address                 |
-| -------------------------------- | --------------------------------- |
-| `dkt convert`, `dkt cat`, `dkt html` | the document                  |
-| `src` of a `[[page]]` of a site  | the document, at each build       |
-| `dkt fmt`, `dkt lint`, `dkt toc` | not read, they take files         |
+| Command                              | Reads the address           |
+| ------------------------------------ | --------------------------- |
+| `dkt convert`, `dkt cat`, `dkt html` | the document                |
+| `src` of a `[[page]]` of a site      | the document, at each build |
+| `dkt fmt`, `dkt lint`, `dkt toc`     | not read, they take files   |
 
 The format comes from the last part of the address, without its query and its fragment.  
 Write the `format` when that part gives none, as for a `.txt` file.  
@@ -47,10 +47,10 @@ A redirect is followed.
 The proxy of the environment is used.  
 An answer that is not a success stops the command, with the address in the message.
 
-| Limit                                          | What happens                                  |
-| ---------------------------------------------- | --------------------------------------------- |
-| a file that the document names, as an include  | not read                                      |
-| a relative link, in a page of a site           | checked in the files of the site, and refused |
+| Limit                                         | What happens                                  |
+| --------------------------------------------- | --------------------------------------------- |
+| a file that the document names, as an include | not read                                      |
+| a relative link, in a page of a site          | checked in the files of the site, and refused |
 
 A page of a site at an address takes its `url` from that last part.  
 Give it a `title`.
@@ -59,14 +59,14 @@ Give it a `title`.
 
 `--to man` writes the document as a manual page in roff.
 
-| In the document      | In the page                         |
-| -------------------- | ----------------------------------- |
-| the level 1 heading  | the title, in capitals              |
-| a level 2 heading    | a section                           |
-| a level 3 heading    | a subsection                        |
-| a table              | a `tbl` table with a bold header    |
-| a link               | its text, then its address          |
-| a code block         | text that is not filled             |
+| In the document     | In the page                      |
+| ------------------- | -------------------------------- |
+| the level 1 heading | the title, in capitals           |
+| a level 2 heading   | a section                        |
+| a level 3 heading   | a subsection                     |
+| a table             | a `tbl` table with a bold header |
+| a link              | its text, then its address       |
+| a code block        | text that is not filled          |
 
 `--width` does not go with `--to man`.
 
@@ -90,6 +90,7 @@ man ./dkt.1
 | an alert `CAUTION`             | a `warning` macro, red                  |
 | a code block                   | a `code` macro                          |
 | a task list                    | a task list                             |
+| a list of some tasks           | a list, with `[x]` and `[ ]` as text    |
 | an image at an address         | an image from that address              |
 | an image of a file             | an image of the attachment of that name |
 | a footnote                     | a number, then the text at the end      |

@@ -14,6 +14,8 @@ const GAP: Duration = Duration::from_millis(100);
 const RETRIES: u32 = 4;
 /// The longest wait that a server can ask for.
 const MAX_WAIT: Duration = Duration::from_secs(60);
+/// The wait before a request is sent again, when the server names none.
+const WAIT: Duration = Duration::from_secs(1);
 
 /// How the client proves who it is.
 #[derive(Clone)]
@@ -165,6 +167,8 @@ impl Client {
 
     /// Sends a request to `path` and returns the answer, whatever its status.
     /// A server that asks to wait is waited for, and the request is sent again.
+    /// A GET that the connection cuts is sent again after `WAIT`.
+    /// A request that writes is never sent twice after a cut.
     pub fn send(
         &self,
         method: &str,
@@ -175,7 +179,15 @@ impl Client {
         let mut tries = 0;
         loop {
             self.wait_turn();
-            let (reply, wait) = self.once(method, path, headers, body)?;
+            let (reply, wait) = match self.once(method, path, headers, body) {
+                Ok(answer) => answer,
+                Err(_) if method == "GET" && tries < RETRIES => {
+                    tries += 1;
+                    std::thread::sleep(WAIT);
+                    continue;
+                }
+                Err(error) => return Err(error),
+            };
             match wait {
                 Some(wait) if tries < RETRIES => {
                     tries += 1;
@@ -233,7 +245,7 @@ impl Client {
                 .get("retry-after")
                 .and_then(|v| v.to_str().ok())
                 .and_then(|v| v.trim().parse::<u64>().ok())
-                .map_or(Duration::from_secs(1), Duration::from_secs)
+                .map_or(WAIT, Duration::from_secs)
         });
         let body = response
             .body_mut()
@@ -392,6 +404,27 @@ mod tests {
         let reply = fast(&origin, None).get("/a").unwrap();
         assert_eq!(reply.body, "ok");
         assert_eq!(seen.lock().unwrap().len(), 2);
+    }
+
+    /// An answer that announces more bytes than it holds, then closes.
+    fn cut() -> String {
+        "HTTP/1.1 200 OK\r\nContent-Length: 100\r\nConnection: close\r\n\r\nabc".to_string()
+    }
+
+    #[test]
+    fn a_read_that_the_connection_cuts_is_sent_again() {
+        let (origin, seen) = serve(vec![cut(), answer("200 OK", "", "ok")]);
+        let reply = fast(&origin, None).get("/a").unwrap();
+        assert_eq!(reply.body, "ok");
+        assert_eq!(seen.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn a_write_that_the_connection_cuts_is_not_sent_again() {
+        let (origin, seen) = serve(vec![cut(), answer("200 OK", "", "ok")]);
+        let sent = fast(&origin, None).send("POST", "/a", &[], &Body::None);
+        assert!(sent.is_err());
+        assert_eq!(seen.lock().unwrap().len(), 1);
     }
 
     #[test]

@@ -33,6 +33,27 @@ struct File {
     confluence: Option<Settings>,
 }
 
+#[derive(Deserialize)]
+struct Loose {
+    confluence: Option<Titles>,
+}
+
+#[derive(Deserialize)]
+struct Titles {
+    #[serde(default)]
+    titles: std::collections::BTreeMap<String, String>,
+}
+
+/// The titles that the properties file gives to pages, by the path of the document or `section:NAME`.
+/// A site with no [confluence] table gives none.
+pub fn titles(config: &Path) -> Result<std::collections::BTreeMap<String, String>> {
+    let text = std::fs::read_to_string(config)
+        .with_context(|| format!("cannot read {}", config.display()))?;
+    let file: Loose = toml::from_str(&text)
+        .with_context(|| format!("cannot read the properties in {}", config.display()))?;
+    Ok(file.confluence.map(|c| c.titles).unwrap_or_default())
+}
+
 /// The settings of the properties file.
 pub fn read(config: &Path) -> Result<Settings> {
     let text = std::fs::read_to_string(config)

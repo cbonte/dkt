@@ -1,14 +1,15 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 use clap::{Args as ClapArgs, Subcommand};
 
 use crate::confluence::api::Confluence;
 use crate::confluence::check;
 use crate::confluence::credentials::{self, Sources};
-use crate::confluence::export;
-use crate::confluence::settings;
+use crate::confluence::export::{self, Tree};
+use crate::confluence::settings::{self, Settings};
+use crate::confluence::sync::{self, Options, Orphans};
 use crate::http::Client;
 
 /// Options of `dkt confluence`.
@@ -24,6 +25,10 @@ enum Command {
     Export(ExportArgs),
     /// Check the account, the space and the permissions before a push.
     Check(Connect),
+    /// Print what a push would change, and write nothing.
+    Plan(PushArgs),
+    /// Write the pages of a site to a space.
+    Push(PushArgs),
 }
 
 #[derive(ClapArgs, Debug)]
@@ -49,8 +54,43 @@ struct Connect {
     token_file: Option<PathBuf>,
 }
 
+#[derive(ClapArgs, Debug)]
+struct PushArgs {
+    #[command(flatten)]
+    connect: Connect,
+
+    /// Write a page that a person edited since the last push.
+    #[arg(long)]
+    overwrite: bool,
+
+    /// Take the page of the space that has the title of a page of the site.
+    #[arg(long)]
+    adopt: bool,
+
+    /// Take the page ID of the space for the page PAGE of the site. It can be given several times.
+    #[arg(long, value_name = "ID=PAGE", value_parser = parse_pair)]
+    adopt_id: Vec<(String, String)>,
+
+    /// What to do with the pages that the site no longer holds.
+    #[arg(long, value_enum, default_value = "report")]
+    orphans: Orphans,
+
+    /// Write only this page and the pages above it: a path, or `section:NAME`. It can be given several
+    /// times.
+    #[arg(long, value_name = "PAGE")]
+    only: Vec<String>,
+}
+
+fn parse_pair(arg: &str) -> Result<(String, String), String> {
+    arg.split_once('=')
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .ok_or_else(|| format!("'{arg}' is not ID=PAGE"))
+}
+
 struct Session {
     api: Confluence,
+    settings: Settings,
+    me: String,
 }
 
 fn connect(args: &Connect) -> Result<Session> {
@@ -59,13 +99,51 @@ fn connect(args: &Connect) -> Result<Session> {
     let credentials = credentials::resolve(settings.kind, &sources)?;
     let client = Client::new(&settings.url, Some(credentials.auth(settings.kind)))?;
     let api = Confluence::new(client, settings.clone());
-    Ok(Session { api })
+    let me = check::account_id(&api.current_user()?).unwrap_or_default();
+    Ok(Session { api, settings, me })
+}
+
+fn options(args: &PushArgs) -> Options {
+    Options {
+        overwrite: args.overwrite,
+        adopt: args.adopt,
+        adopt_ids: args.adopt_id.clone(),
+        orphans: args.orphans,
+        only: args.only.clone(),
+    }
+}
+
+fn plan_of(session: &Session, tree: &Tree, opts: &Options) -> Result<sync::Plan> {
+    let remotes = session.api.pages()?;
+    sync::plan(
+        tree,
+        &remotes,
+        &session.me,
+        session.settings.parent.as_deref(),
+        opts,
+    )
+}
+
+fn warn(tree: &Tree) {
+    for warning in &tree.warnings {
+        eprintln!("dkt confluence: {warning}");
+    }
+}
+
+fn print(tree: &Tree, plan: &sync::Plan) {
+    for step in &plan.steps {
+        println!("{}", sync::describe(tree, step));
+    }
+    for orphan in &plan.orphans {
+        println!("orphan    {} ({})", orphan.title, orphan.id);
+    }
 }
 
 pub fn run(args: &Args) -> Result<ExitCode> {
     match &args.command {
         Command::Export(export_args) => {
             let tree = export::build(&export_args.config)?;
+            warn(&tree);
             export::write(&tree, &export_args.output)?;
             eprintln!(
                 "dkt confluence: {} pages written to {}",
@@ -78,6 +156,40 @@ pub fn run(args: &Args) -> Result<ExitCode> {
             for line in check::run(&session.api)? {
                 println!("{line}");
             }
+        }
+        Command::Plan(push) => {
+            let session = connect(&push.connect)?;
+            let tree = export::build(&push.connect.config)?;
+            warn(&tree);
+            let plan = plan_of(&session, &tree, &options(push))?;
+            print(&tree, &plan);
+            if plan.conflicts() > 0 {
+                bail!("{} page(s) conflict", plan.conflicts());
+            }
+        }
+        Command::Push(push) => {
+            let session = connect(&push.connect)?;
+            let tree = export::build(&push.connect.config)?;
+            warn(&tree);
+            let opts = options(push);
+            let plan = plan_of(&session, &tree, &opts)?;
+            let outcome = sync::apply(
+                &session.api,
+                &tree,
+                &plan,
+                &opts,
+                session.settings.parent.as_deref(),
+            )?;
+            eprintln!(
+                "dkt confluence: {} created, {} updated, {} unchanged",
+                outcome.created, outcome.updated, outcome.unchanged
+            );
+            if !plan.orphans.is_empty() && opts.orphans == Orphans::Report {
+                for orphan in &plan.orphans {
+                    eprintln!("orphan    {} ({})", orphan.title, orphan.id);
+                }
+            }
+            sync::check_clean(&outcome)?;
         }
     }
     Ok(ExitCode::SUCCESS)
