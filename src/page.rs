@@ -40,10 +40,18 @@ pub struct Page {
     pub no_search: bool,
     /// True when a `page` annotation asks to present the page as slides.
     pub slides: bool,
+    /// Whether the slides show the parts that a narration frames only once it reaches them.
+    pub reveal: bool,
     /// The variant of slides that a `page` annotation chooses.
     pub variant: Option<String>,
     /// The variants that the slides of the page choose, the page included.
     pub variants: Vec<String>,
+    /// The sound theme of the slides, from a `page` annotation.
+    pub sound: Option<String>,
+    /// The music of the presentation, from a `page` annotation.
+    pub music: Option<String>,
+    /// What the page asks for and does not hold, which stops the build of a site.
+    pub problems: Vec<String>,
     /// The words that `alias` annotations give to sections, in order.
     pub aliases: Vec<Alias>,
     /// What a reader can finish in the widgets of the page: boxes, steps, quizzes and cards.
@@ -275,6 +283,8 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
     let mut cuts: Vec<(usize, bool)> = Vec::new();
     // The slides that choose a variant: a place in the body and its name.
     let mut marks: Vec<(usize, String)> = Vec::new();
+    let mut narrations: Vec<(usize, crate::slides::Voice)> = Vec::new();
+    let mut says: Vec<(usize, crate::slides::Say)> = Vec::new();
     let mut i = 0;
     while i < events.len() {
         match &events[i] {
@@ -412,6 +422,41 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
                     Kind::Slide => {
                         if let Some(name) = note.get("variant") {
                             marks.push((body.len(), name.to_string()));
+                        }
+                        if let Some(file) = note.get("narration") {
+                            narrations.push((
+                                body.len(),
+                                crate::slides::Voice {
+                                    file: file.to_string(),
+                                    caption: note.get("caption").map(str::to_string),
+                                },
+                            ));
+                        }
+                    }
+                    Kind::Say => {
+                        if let Some(file) = note.get("narration") {
+                            let focus = note
+                                .get("focus")
+                                .map(|words| {
+                                    words.split('|').map(|w| w.trim().to_string()).collect()
+                                })
+                                .unwrap_or_default();
+                            says.push((
+                                body.len(),
+                                crate::slides::Say {
+                                    voice: crate::slides::Voice {
+                                        file: file.to_string(),
+                                        caption: note.get("caption").map(str::to_string),
+                                    },
+                                    focus,
+                                    mark: note
+                                        .get("mark")
+                                        .map(|words| {
+                                            words.split('|').map(|w| w.trim().to_string()).collect()
+                                        })
+                                        .unwrap_or_default(),
+                                },
+                            ));
                         }
                     }
                     Kind::Alias => {
@@ -659,8 +704,15 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
         page.hidden |= note.has("hide");
         page.no_search |= note.has("no-search");
         page.slides |= note.has("slides");
+        page.reveal |= note.has("reveal");
         if let Some(variant) = note.get("variant") {
             page.variant = Some(variant.to_string());
+        }
+        if let Some(sound) = note.get("sound") {
+            page.sound = Some(sound.to_string());
+        }
+        if let Some(music) = note.get("music") {
+            page.music = Some(music.to_string());
         }
     }
     drop(events);
@@ -672,17 +724,24 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
             .cloned()
             .collect();
         let settings = hooks.slides.cloned().unwrap_or_default();
-        body = crate::slides::cut(
+        let (cut, problems) = crate::slides::cut(
             body,
             &cuts,
             &marks,
+            &narrations,
+            &says,
             &crate::slides::Context {
                 settings: &settings,
                 title: page.title.as_deref().unwrap_or_default(),
                 updated: page.updated.as_deref().unwrap_or_default(),
                 variant: page.variant.as_deref(),
+                sound: page.sound.as_deref(),
+                music: page.music.as_deref(),
+                reveal: page.reveal,
             },
         );
+        body = cut;
+        page.problems = problems;
     }
     html::push_html(&mut page.content, body.into_iter());
     page
@@ -766,6 +825,111 @@ mod tests {
         assert_eq!(html.matches("<section class=\"slide").count(), 4);
         assert!(html.contains("<aside class=\"slide-notes\">\n<p>say it</p>"));
         assert!(!html.contains("<hr"));
+    }
+
+    #[test]
+    fn the_sound_theme_of_a_page_with_slides_is_written_on_its_slides() {
+        let html = render(
+            "<!-- site: page slides sound=soft -->\n\n# Talk\n\n## One\n",
+            None,
+        )
+        .content;
+        assert!(
+            html.contains("<div class=\"dkt-slides\" data-sound=\"soft\">"),
+            "{html}"
+        );
+        let html = render("<!-- site: page slides -->\n\n# Talk\n\n## One\n", None).content;
+        assert!(html.contains("<div class=\"dkt-slides\">"));
+    }
+
+    #[test]
+    fn the_music_and_the_narrations_of_slides_are_written_on_them() {
+        let md = "<!-- site: page slides music=pad.ogg -->\n\n# Talk\n\n<!-- site: slide narration=a.mp3 -->\n\n## One\n\ntext\n\n## Two\n\n<!-- site: slide variant=quiet narration=b.mp3 -->\n\n## Three\n";
+        let html = render(md, None).content;
+        assert!(
+            html.contains("<div class=\"dkt-slides\" data-music=\"pad.ogg\">"),
+            "{html}"
+        );
+        assert!(html.contains("data-narration=\"a.mp3\""), "{html}");
+        assert!(
+            html.contains("data-variant=\"quiet\" data-narration=\"b.mp3\""),
+            "{html}"
+        );
+        assert_eq!(html.matches("data-narration").count(), 2, "{html}");
+    }
+
+    #[test]
+    fn a_say_frames_the_parts_that_hold_its_words() {
+        let md = "<!-- site: page slides -->\n\n# Talk\n\n<!-- site: slide narration=a.mp3 -->\n<!-- site: say narration=b.mp3 focus=\"red apple|blue pear\" -->\n<!-- site: say narration=c.mp3 focus=\"green|a code line\" -->\n\n## Fruit\n\n- a red apple\n- a blue pear\n- a *green* plum\n\n```\na code line\n```\n";
+        let page = render(md, None);
+        let html = &page.content;
+        assert!(page.problems.is_empty(), "{:?}", page.problems);
+        assert!(html.contains("<li data-say=\"1\">a red apple"), "{html}");
+        assert!(html.contains("<li data-say=\"1\">a blue pear"), "{html}");
+        assert!(
+            html.contains("<li data-say=\"2\">a <em>green</em> plum"),
+            "{html}"
+        );
+        assert!(
+            html.contains("<div class=\"slide-say\" data-say=\"2\">\n<pre>"),
+            "{html}"
+        );
+        assert!(
+            html.contains("data-voice=\"1\" data-file=\"b.mp3\" hidden"),
+            "{html}"
+        );
+        assert!(
+            html.contains("data-voice=\"2\" data-file=\"c.mp3\" hidden"),
+            "{html}"
+        );
+    }
+
+    #[test]
+    fn a_say_marks_words_and_carries_a_caption() {
+        let md = "<!-- site: page slides reveal -->\n\n# Talk\n\n<!-- site: slide narration=a.mp3 caption=\"Hello there\" -->\n<!-- site: say narration=b.mp3 caption=\"The key word\" mark=\"key word\" -->\n\n## One\n\nthe key word is here\n";
+        let page = render(md, None);
+        let html = &page.content;
+        assert!(page.problems.is_empty(), "{:?}", page.problems);
+        assert!(
+            html.contains("<div class=\"dkt-slides\" data-reveal>"),
+            "{html}"
+        );
+        assert!(html.contains("data-caption=\"Hello there\""), "{html}");
+        assert!(
+            html.contains("data-caption=\"The key word\" hidden"),
+            "{html}"
+        );
+        assert!(
+            html.contains("the <mark class=\"slide-mark\" data-say=\"1\">key word</mark> is here"),
+            "{html}"
+        );
+    }
+
+    #[test]
+    fn a_mark_and_a_frame_on_the_same_part_keep_their_tags_whole() {
+        let md = "<!-- site: page slides -->\n\n# Talk\n\n<!-- site: say narration=b.mp3 focus=\"the key\" mark=\"key\" -->\n\n## One\n\nthe key word is here\n\n- an item\n";
+        let page = render(md, None);
+        let html = &page.content;
+        assert!(page.problems.is_empty(), "{:?}", page.problems);
+        assert!(
+            html.contains("<div class=\"slide-say\" data-say=\"1\">\n<p>the <mark class=\"slide-mark\" data-say=\"1\">key</mark> word is here</p>\n</div>"),
+            "{html}"
+        );
+    }
+
+    #[test]
+    fn a_marked_word_that_no_text_holds_is_a_problem() {
+        let md = "<!-- site: page slides -->\n\n# Talk\n\n<!-- site: say narration=b.mp3 mark=\"nothing here\" -->\n\n## One\n\ntext\n";
+        let page = render(md, None);
+        assert_eq!(page.problems.len(), 1, "{:?}", page.problems);
+    }
+
+    #[test]
+    fn words_that_no_part_of_the_slide_holds_are_a_problem() {
+        let md = "<!-- site: page slides -->\n\n# Talk\n\n<!-- site: say narration=b.mp3 focus=\"absent words\" -->\n\n## One\n\ntext\n";
+        let page = render(md, None);
+        assert_eq!(page.problems.len(), 1, "{:?}", page.problems);
+        assert!(page.problems[0].contains("absent words"));
     }
 
     #[test]

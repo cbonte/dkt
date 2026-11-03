@@ -1278,6 +1278,9 @@ pub fn build(opts: &Options) -> Result<Report> {
                 slides: Some(&cfg.slides),
             },
         );
+        if let Some(problem) = page.problems.first() {
+            bail!("{}: {problem}", entry.src);
+        }
         if let Some(name) = page
             .variants
             .iter()

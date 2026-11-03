@@ -97,3 +97,76 @@ A slide takes the settings in this order, the last one winning.
 
 A variant that `[slides.variant]` does not define stops the build.  
 The slide has `data-variant` with the name, for the style of a site.
+
+## Sound
+
+```
+<!-- site: page slides sound=soft music=pad.ogg -->
+
+<!-- site: slide narration=intro.mp3 -->
+```
+
+| Key         | Where                 | Meaning                                                  |
+| ----------- | --------------------- | -------------------------------------------------------- |
+| `sound`     | the `page` annotation | a sound theme, which gives a cue to each change of slide |
+| `music`     | the `page` annotation | an audio file that plays softly during the presentation  |
+| `narration` | a `slide` annotation  | an audio file that plays when the slide shows            |
+
+The presentation gets a Sound button and a volume in its bar, and a button for the effects, the music and the voice once the sound is on.  
+The music starts with the presentation and stops when it ends.  
+A voice stops when another slide shows, and the music is lower while it speaks.  
+A file is looked for next to the page and served from an `[[asset]]` directory as [Sound](sound.md) tells, or it is an address.  
+A slide annotation holds a `variant`, a `narration` or both.
+
+## Frame what a voice says
+
+A `say` annotation adds a narration to the slide, after the one of the slide, and frames the parts that it speaks of.
+
+```
+<!-- site: slide narration=intro.mp3 caption="Three points." -->
+<!-- site: say narration=first.mp3 caption="The first two." focus="first point|second point" -->
+<!-- site: say narration=second.mp3 caption="Then the key word." mark="key word" -->
+
+## Three points
+```
+
+| Key         | Meaning                                                                                     |
+| ----------- | ------------------------------------------------------------------------------------------- |
+| `narration` | an audio file, as for a slide                                                               |
+| `caption`   | the text shown under the slide while the narration plays, here and on a `slide` annotation  |
+| `focus`     | words of the slide, separated by `\|`, that the parts to frame hold, one part each          |
+| `mark`      | words of the slide, separated by `\|`, that the narration lights inside their text         |
+
+The narrations play one after the other: the one of the slide, then each `say` in the order of the page.  
+A pause of a moment separates two narrations.  
+While a `say` plays, the parts that hold its words are framed and the other framed parts fade.  
+A marked word is lit where it stands, and a mark that sits in code or in one line of a paragraph needs no frame.  
+When the last one ends, the slide shows as usual.  
+A part is a paragraph, a heading, a code block, a list item or a table row.  
+A mark is the words of 1 text, with no formatting inside them.  
+A `say` goes before the content of its slide, with the annotation of the slide.  
+Without `focus` and `mark`, a `say` only adds a voice.  
+Words that no part of the slide holds stop the build.
+
+Without sound, the arrow keys step through the same parts, and the right arrow after the last one shows the next slide.  
+Another slide, the end of the presentation and the sound turned off stop the chain.
+
+## Reveal
+
+The flag `reveal` of the `page` annotation hides the list items and the blocks that a narration frames until it reaches them.
+
+```
+<!-- site: page slides reveal -->
+```
+
+A table row, a mark and the text that no narration names stay visible.  
+On the page, outside the presentation, everything shows.
+
+## Captions, speed and progress
+
+The presentation bar has a Captions button, which shows the `caption` of the narration under the slide.  
+Without sound, the caption of the part that the arrows reach shows too.  
+The Auto button shows the next slide a moment after the last narration of a slide ends, while the sound is on.  
+The Speed button of the sound goes through 1, 1.25 and 1.5 times the speed of the recording, with the pitch of the voice kept.  
+A bar above the controls has a cell for each slide, as wide as its narrations are many.  
+A cell fills as the narrations of its slide are told, and a click on it shows the slide.

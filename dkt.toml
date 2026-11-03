@@ -258,3 +258,7 @@ url = "/img"
 src = "examples/scenes"
 url = "/media/scenes"
 exclude = ["*.svg", "*.scenes", "*.css"]
+
+[[asset]]
+src = "examples/slides"
+url = "/media/slides"

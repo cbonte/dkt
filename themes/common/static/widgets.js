@@ -696,19 +696,247 @@
     });
     open.className += " dkt-slides-open";
 
+    // The sound of the slides: a cue at each change, the voice of a slide, and the music of the presentation.
+    // A button and a volume in the bar turn it on and off.
+    var sound = null;
+    var files = {};
+    var music = root.getAttribute("data-music");
+    if (music) files.music = music;
+    list.forEach(function (slide, at) {
+      var voice = slide.getAttribute("data-narration");
+      if (voice) files["slide-" + at] = voice;
+      Array.prototype.forEach.call(slide.querySelectorAll(".slide-voice"), function (part) {
+        files["slide-" + at + "-" + part.getAttribute("data-voice")] = part.getAttribute("data-file");
+      });
+    });
+    // What a slide says, in order: its own narration, then each one that frames parts of the slide.
+    function voicesOf(at) {
+      var out = [];
+      if (files["slide-" + at]) out.push({name: "slide-" + at, part: "", text: list[at].getAttribute("data-caption") || ""});
+      Array.prototype.forEach.call(list[at].querySelectorAll(".slide-voice"), function (part) {
+        var k = part.getAttribute("data-voice");
+        out.push({name: "slide-" + at + "-" + k, part: k, text: part.getAttribute("data-caption") || ""});
+      });
+      return out;
+    }
+    // Scrolls the body of the slide, and nothing else, so that the part shows in the middle.
+    function bringIntoView(node) {
+      var body = node.closest(".slide-body");
+      if (!body || body.scrollHeight <= body.clientHeight) return;
+      var at = node.getBoundingClientRect(), box = body.getBoundingClientRect();
+      if (at.top >= box.top && at.bottom <= box.bottom) return;
+      body.scrollTo({top: body.scrollTop + (at.top - box.top) - (box.height - at.height) / 2, behavior: "smooth"});
+    }
+    // Frames the parts that the narration `k` speaks of, and softens the other parts that a narration frames.
+    function frameParts(at, k) {
+      Array.prototype.forEach.call(list[at].querySelectorAll("[data-say]"), function (node) {
+        var mine = !!k && (" " + node.getAttribute("data-say") + " ").indexOf(" " + k + " ") >= 0;
+        node.classList.toggle("dkt-say-on", mine);
+        node.classList.toggle("dkt-say-off", !!k && !mine);
+        if (mine) bringIntoView(node);
+      });
+    }
+    function presenting() {
+      return root.classList.contains("dkt-presenting");
+    }
+    // The parts that a narration frames show once it reaches them, when the page asks for it.
+    var reveals = root.hasAttribute("data-reveal");
+    function reveal(at, n) {
+      if (!reveals) return;
+      Array.prototype.forEach.call(list[at].querySelectorAll("[data-say]:not(mark)"), function (node) {
+        var first = Math.min.apply(null, node.getAttribute("data-say").split(" ").map(Number));
+        node.classList.toggle("dkt-said", first <= n);
+      });
+    }
+    // The text of the narration that plays, under the slide.
+    var caption = make("div", "dkt-slides-caption");
+    caption.setAttribute("aria-live", "off");
+    function say(text) {
+      caption.textContent = text || "";
+      caption.classList.toggle("dkt-caption-on", !!text);
+    }
+    // The progress of the presentation: a segment for each slide, filled by the narrations that were told.
+    var progress = make("div", "dkt-slides-progress");
+    progress.setAttribute("role", "progressbar");
+    progress.setAttribute("aria-label", "Progress of the presentation");
+    var cells = list.map(function (slide, at) {
+      var cell = make("button", "dkt-prog-cell");
+      cell.type = "button";
+      var heading = slide.querySelector("h1, h2");
+      cell.title = heading ? heading.textContent.replace(/\s+/g, " ").trim() : "Slide " + (at + 1);
+      cell.style.flexGrow = String(Math.max(1, voicesOf(at).length));
+      var fill = make("span", "dkt-prog-fill");
+      cell.appendChild(fill);
+      cell.addEventListener("click", function () {
+        show(at);
+      });
+      progress.appendChild(cell);
+      return fill;
+    });
+    function showProgress() {
+      var now = voicesOf(current).length;
+      cells.forEach(function (fill, at) {
+        var share = at < current ? 1 : at > current ? 0 : now ? (cursor + 1) / now : 0;
+        fill.style.width = Math.round(share * 100) + "%";
+      });
+      progress.setAttribute("aria-valuenow", String(current + 1));
+      progress.setAttribute("aria-valuemax", String(list.length));
+    }
+    var run = 0;
+    var PAUSE = 600;
+    var autoOn = false;
+    try { autoOn = localStorage.getItem("dkt-auto") === "on"; } catch (e) { /* off by default */ }
+    // The narration of the current slide that was reached last, or -1 before the first.
+    var cursor = -1;
+    function playing() {
+      return !!(sound && sound.enabled && presenting());
+    }
+    // Tells the narrations of a slide from the one `from`, one after the other, framing what each one speaks of.
+    function play(at, from) {
+      var mine = ++run;
+      frameParts(at, "");
+      say("");
+      if (!playing()) return;
+      var voices = voicesOf(at);
+      if (!voices.length) {
+        sound.narrate("slide-" + at);
+        return;
+      }
+      reveal(at, 0);
+      (function turn(i) {
+        if (mine !== run) return;
+        if (i >= voices.length || !playing()) {
+          frameParts(at, "");
+          say("");
+          showProgress();
+          // With Auto on, the next slide follows the last narration after a moment.
+          if (i >= voices.length && autoOn && current < list.length - 1) {
+            setTimeout(function () {
+              if (mine === run && playing()) forward();
+            }, PAUSE * 2);
+          }
+          return;
+        }
+        cursor = i;
+        if (voices[i + 1]) sound.preload(voices[i + 1].name);
+        frameParts(at, voices[i].part);
+        reveal(at, Number(voices[i].part) || 0);
+        say(voices[i].text);
+        showProgress();
+        sound.narrate(voices[i].name);
+        sound.narrated().then(function () {
+          setTimeout(function () {
+            turn(i + 1);
+          }, PAUSE);
+        });
+      })(from);
+    }
+    function speak(at) {
+      cursor = -1;
+      play(at, 0);
+    }
+    // The nearest narration that frames parts, from the one `cursor`, in the direction `way`.
+    function framing(way) {
+      var voices = voicesOf(current);
+      for (var i = cursor + way; i >= 0 && i < voices.length; i += way) {
+        if (voices[i].part) return i;
+      }
+      return -1;
+    }
+    // Moves to the narration `j`: the voice tells it when the sound is on, else it is only framed.
+    function reach(j) {
+      if (playing()) return play(current, j);
+      run++;
+      cursor = j;
+      var voice = voicesOf(current)[j];
+      frameParts(current, voice.part);
+      reveal(current, Number(voice.part) || 0);
+      say(voice.text);
+      showProgress();
+    }
+    // The next step of a slide frames the next part, and the one after the last part shows the next slide.
+    function forward() {
+      var j = framing(1);
+      if (j >= 0) reach(j);
+      else if (current < list.length - 1) show(current + 1);
+    }
+    function back() {
+      if (cursor < 0) return current > 0 ? show(current - 1) : undefined;
+      var j = framing(-1);
+      if (j >= 0) return reach(j);
+      run++;
+      cursor = -1;
+      frameParts(current, "");
+      reveal(current, 0);
+      say("");
+      showProgress();
+      if (playing()) sound.narrate("slide-" + current);
+    }
+    // Starts the music and the voice of the slide that shows, once the presentation is open and the sound is on.
+    function startVoices() {
+      if (!sound || !presenting() || !sound.enabled) return;
+      if (files.music) sound.loop("music", 0.25);
+      speak(current);
+    }
+    function addSound() {
+      var theme = root.getAttribute("data-sound");
+      if ((!theme && !Object.keys(files).length) || !script) return;
+      loadAssets(["sound.css"], ["sound.js"], function () {
+        if (!window.DktSound) return;
+        var audio = window.DktSound.create({seeking: false}, files);
+        audio.theme(theme || "none");
+        var channels = ["fx"];
+        if (files.music) channels.push("music");
+        if (list.some(function (slide, at) { return voicesOf(at).length; })) channels.push("voice");
+        var ctl = window.DktSound.controls({}, theme ? channels : channels.slice(1));
+        ctl.nodes.slice().reverse().forEach(function (node) {
+          bar.insertBefore(node, bar.firstChild);
+        });
+        var snd = ctl.snd;
+        window.DktSound.bind(audio, {button: snd, slider: ctl.vol, channels: ctl.buttons, rate: ctl.rate, root: document});
+        snd.addEventListener("click", function () {
+          if (audio.enabled) startVoices(); else audio.stop();
+        });
+        sound = audio;
+        startVoices();
+      });
+    }
+
     function show(index) {
+      var before = current;
       current = Math.max(0, Math.min(list.length - 1, index));
+      if (current !== before) {
+        run++;
+        cursor = -1;
+        frameParts(before, "");
+        reveal(before, 0);
+        say("");
+      }
+      if (sound && current !== before) {
+        var after = voicesOf(Math.min(current + 1, list.length - 1))[0];
+        if (after) sound.preload(after.name);
+        sound.event("slide");
+        speak(current);
+      }
       list.forEach(function (slide, at) {
         slide.classList.toggle("dkt-slide-current", at === current);
       });
       count.textContent = current + 1 + " / " + list.length;
+      if (current !== before) reveal(current, 0);
+      showProgress();
       history.replaceState(null, "", "#slide-" + (current + 1));
     }
 
     function enter(index) {
+      run++;
+      cursor = -1;
+      frameParts(current, "");
+      reveal(current, 0);
+      say("");
       root.classList.add("dkt-presenting");
       document.documentElement.classList.add("dkt-presenting");
       show(index);
+      startVoices();
       if (root.requestFullscreen && !document.fullscreenElement) {
         root.requestFullscreen().catch(function () {});
       }
@@ -717,24 +945,45 @@
     function leave() {
       root.classList.remove("dkt-presenting", "dkt-notes");
       document.documentElement.classList.remove("dkt-presenting");
+      run++;
+      cursor = -1;
+      frameParts(current, "");
+      say("");
+      if (sound) sound.stop();
       if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen();
       history.replaceState(null, "", location.pathname + location.search);
     }
 
-    var previous = button("Previous", function () {
-      show(current - 1);
-    });
-    var next = button("Next", function () {
-      show(current + 1);
-    });
+    var previous = button("Previous", back);
+    var next = button("Next", forward);
     var notes = button("Notes", function () {
       root.classList.toggle("dkt-notes");
     });
     var close = button("Close", leave);
-    [previous, count, next, notes, close].forEach(function (node) {
+    var cc = button("Captions", function () {
+      var on = !root.classList.contains("dkt-captions");
+      root.classList.toggle("dkt-captions", on);
+      cc.setAttribute("aria-pressed", String(on));
+      try { localStorage.setItem("dkt-captions", on ? "on" : "off"); } catch (e) { /* kept for this visit only */ }
+    });
+    cc.className += " dkt-cc";
+    var auto = button("Auto", function () {
+      autoOn = !autoOn;
+      auto.setAttribute("aria-pressed", String(autoOn));
+      try { localStorage.setItem("dkt-auto", autoOn ? "on" : "off"); } catch (e) { /* kept for this visit only */ }
+    });
+    auto.className += " dkt-auto";
+    auto.setAttribute("aria-pressed", String(autoOn));
+    var wantCaptions = true;
+    try { wantCaptions = localStorage.getItem("dkt-captions") !== "off"; } catch (e) { /* the default holds */ }
+    root.classList.toggle("dkt-captions", wantCaptions);
+    cc.setAttribute("aria-pressed", String(wantCaptions));
+    [previous, count, next, auto, cc, notes, close].forEach(function (node) {
       bar.appendChild(node);
     });
     root.insertBefore(bar, root.firstChild);
+    root.insertBefore(progress, bar);
+    root.appendChild(caption);
     root.parentNode.insertBefore(open, root);
 
     document.addEventListener("keydown", function (event) {
@@ -743,7 +992,10 @@
         ArrowRight: 1, PageDown: 1, " ": 1, ArrowDown: 1,
         ArrowLeft: -1, PageUp: -1, ArrowUp: -1
       };
-      if (event.key in keys) show(current + keys[event.key]);
+      if (event.key in keys) {
+        if (keys[event.key] > 0) forward();
+        else back();
+      }
       else if (event.key === "Home") show(0);
       else if (event.key === "End") show(list.length - 1);
       else if (event.key === "n") root.classList.toggle("dkt-notes");
@@ -754,6 +1006,7 @@
     document.addEventListener("fullscreenchange", function () {
       if (!document.fullscreenElement && root.classList.contains("dkt-presenting")) leave();
     });
+    addSound();
     var at = /^#slide-(\d+)$/.exec(location.hash);
     if (at) enter(Number(at[1]) - 1);
   }

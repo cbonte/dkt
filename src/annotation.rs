@@ -24,6 +24,7 @@ pub enum Kind {
     Widget,
     Light,
     Slide,
+    Say,
 }
 
 /// The components a `widget` annotation can name, with the keys and the flags each one takes
@@ -102,7 +103,7 @@ const MAX_SHOWN: usize = 6;
 const MIN_AUTOPLAY: u32 = 500;
 
 impl Kind {
-    pub const ALL: [Kind; 8] = [
+    pub const ALL: [Kind; 9] = [
         Kind::Page,
         Kind::Figure,
         Kind::Replace,
@@ -111,6 +112,7 @@ impl Kind {
         Kind::Widget,
         Kind::Light,
         Kind::Slide,
+        Kind::Say,
     ];
 
     pub fn name(self) -> &'static str {
@@ -123,6 +125,7 @@ impl Kind {
             Kind::Widget => "widget",
             Kind::Light => "light",
             Kind::Slide => "slide",
+            Kind::Say => "say",
         }
     }
 
@@ -136,18 +139,21 @@ impl Kind {
                 "updated",
                 "reviewed",
                 "variant",
+                "sound",
+                "music",
             ],
             Kind::Figure | Kind::Replace => &["name", "src", "dark", "alt", "caption"],
             Kind::End | Kind::Light => &[],
             Kind::Alias => &["words"],
             Kind::Widget => &["id"],
-            Kind::Slide => &["variant"],
+            Kind::Slide => &["variant", "narration", "caption"],
+            Kind::Say => &["narration", "focus", "mark", "caption"],
         }
     }
 
     fn flags(self) -> &'static [&'static str] {
         match self {
-            Kind::Page => &["hide", "no-search", "slides"],
+            Kind::Page => &["hide", "no-search", "slides", "reveal"],
             _ => &[],
         }
     }
@@ -404,11 +410,41 @@ fn parse_annotation(rest: &str) -> Result<Annotation, String> {
             return Err("an id is letters, digits, hyphens and underscores".to_string());
         }
     }
-    if kind == Kind::Slide && annotation.get("variant").is_none() {
-        return Err("'slide' needs a variant".to_string());
+    if kind == Kind::Slide
+        && annotation.get("variant").is_none()
+        && annotation.get("narration").is_none()
+    {
+        return Err("'slide' needs a variant or a narration".to_string());
+    }
+    if kind == Kind::Say && annotation.get("narration").is_none() {
+        return Err("'say' needs a narration".to_string());
+    }
+    for key in ["focus", "mark"] {
+        if annotation
+            .get(key)
+            .is_some_and(|words| words.split('|').any(|w| w.trim().is_empty()))
+        {
+            return Err(format!("{key} lists words separated by |"));
+        }
+    }
+    for key in ["music", "narration"] {
+        if annotation
+            .get(key)
+            .is_some_and(|file| file.trim().is_empty())
+        {
+            return Err(format!("{key} needs the name of an audio file"));
+        }
     }
     if annotation.get("variant").is_some_and(|name| !is_name(name)) {
         return Err("a variant is letters, digits, hyphens and underscores".to_string());
+    }
+    if let Some(theme) = annotation.get("sound")
+        && !crate::scenes::figure::THEMES.contains(&theme)
+    {
+        return Err(format!(
+            "sound '{theme}' is not a theme: {}",
+            crate::scenes::figure::THEMES.join(", ")
+        ));
     }
     if kind == Kind::Alias && annotation.get("words").is_none_or(|w| w.trim().is_empty()) {
         return Err("'alias' needs words".to_string());
@@ -447,6 +483,17 @@ mod tests {
         assert_eq!(a.get("title"), Some("The tour"));
         assert_eq!(a.get("weight"), Some("3"));
         assert!(a.has("hide"));
+    }
+
+    #[test]
+    fn a_slide_may_have_a_narration_and_a_page_some_music() {
+        let a = parsed(" site: slide narration=voice.mp3 ");
+        assert_eq!(a.get("narration"), Some("voice.mp3"));
+        let b = parsed(" site: page slides music=\"pad.ogg\" sound=soft ");
+        assert_eq!(b.get("music"), Some("pad.ogg"));
+        assert!(refused(" site: slide ").contains("variant or a narration"));
+        assert!(refused(" site: page music=\"\" ").contains("music needs"));
+        assert!(refused(" site: page sound=loud ").contains("not a theme"));
     }
 
     #[test]

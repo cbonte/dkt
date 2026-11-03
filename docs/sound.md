@@ -1,6 +1,6 @@
 # Sound
 
-The scenes and the scripts of a site share 1 sound engine.  
+The scenes, the slides and the scripts of a site share 1 sound engine.  
 It makes its sounds in the browser, so a cue weighs nothing.
 
 The sound is off until the reader presses the Sound button, which is also the gesture that lets the browser play.  
@@ -55,6 +55,7 @@ A theme gives a cue to the events of a page, so that nothing is written for them
 | Event     | Happens when                                 |
 | --------- | -------------------------------------------- |
 | `step`    | a scene moves to a step                      |
+| `slide`   | a presentation shows another slide           |
 | `emit`    | a word fades out of a point                  |
 | `wave`    | an element of a wave lights, each one higher |
 | `compute` | dots swell while they compute                |
@@ -69,6 +70,20 @@ A short move that repeats in a loop gives its event a cue at most once in a whil
 
 A scene chooses a theme with `soundtheme` in its block or in 1 scene, and calls the functions of the sound in its story.  
 See [Animated scenes](scenes.md) for the functions, the `[sounds]` table and the narration.
+
+## Slides
+
+A page with slides chooses a theme, a music and the voice of each slide in its annotations.
+
+```
+<!-- site: page slides sound=soft music=pad.ogg -->
+
+<!-- site: slide narration=intro.mp3 -->
+```
+
+The presentation gets a Sound button and a volume in its bar.  
+It plays the cue of the event `slide` at each change, the voice of the slide that shows and the music in a loop.  
+See [Slides](slides.md).
 
 ## Any page
 
