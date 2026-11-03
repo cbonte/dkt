@@ -906,10 +906,27 @@ fn words_at<'a>(line: &Line<'a>) -> Vec<(usize, &'a str)> {
     out
 }
 
+/// Whether a line is made of runs of dashes or equal signs, as the rule under the header of a table.
+fn is_dash_row(text: &str) -> bool {
+    let t = text.trim();
+    t.len() >= 3
+        && t.bytes().all(|b| matches!(b, b'-' | b'=' | b' '))
+        && t.bytes().any(|b| b == b'-' || b == b'=')
+}
+
 /// A table whose columns are lined up with spaces: a header line, then rows that start under the
 /// columns, and lines under the other columns that go on with the row above.
 fn aligned_table(span: &[Line<'_>]) -> Option<Block> {
     if span.len() < 3 || span.iter().any(|l| l.blank()) {
+        return None;
+    }
+    // Boxes joined by arrows are aligned too, and they are a drawing.
+    if span
+        .iter()
+        .filter(|l| l.text.contains("+-") || l.text.contains("-+"))
+        .count()
+        >= 2
+    {
         return None;
     }
     let header = &span[0];
@@ -923,10 +940,10 @@ fn aligned_table(span: &[Line<'_>]) -> Option<Block> {
     }
     let width = starts.len();
     // A line that repeats the names of the columns between dashes, to help reading a long table,
-    // is not a row.
+    // is not a row, and neither is a line of dashes that rules the header off.
     let body: Vec<Line<'_>> = span[1..]
         .iter()
-        .filter(|l| !repeats_names(l.text, &names))
+        .filter(|l| !repeats_names(l.text, &names) && !is_dash_row(l.text))
         .copied()
         .collect();
     let rows = rows_by_gaps(&body, &starts).or_else(|| rows_by_columns(&body, &starts))?;
@@ -1716,6 +1733,38 @@ mod layout_tests {
         };
         assert_eq!(rows.len(), 3, "{rows:?}");
         assert!(rows.iter().all(|r| !r[0].contains("keyword")), "{rows:?}");
+    }
+
+    #[test]
+    fn boxes_joined_by_arrows_are_a_figure_and_not_a_table() {
+        let text = "The flow:\n\n    +--------+     +--------+\n    | client |---->| server |\n    +--------+     +--------+\n\nAfter.\n";
+        let mut b = Vec::new();
+        region(&lines(&normalise(text)), &mut b);
+        assert!(
+            b.iter()
+                .any(|x| matches!(x, Block::Figure(f) if f.len() == 3)),
+            "{b:?}"
+        );
+        assert!(!b.iter().any(|x| matches!(x, Block::Table { .. })), "{b:?}");
+    }
+
+    #[test]
+    fn a_row_of_dashes_under_the_header_is_not_a_row() {
+        for rule in ["----------------------------", "--------  -------  -------"] {
+            let text = format!(
+                "Columns:\n\n  name      type     default\n  {rule}\n  timeout   time     10s\n  retries   number   3\n\nAfter.\n"
+            );
+            let mut b = Vec::new();
+            region(&lines(&normalise(&text)), &mut b);
+            let Some(Block::Table { header, rows }) =
+                b.iter().find(|x| matches!(x, Block::Table { .. }))
+            else {
+                panic!("{rule}: {b:?}");
+            };
+            assert_eq!(header, &["name", "type", "default"]);
+            assert_eq!(rows.len(), 2, "{rows:?}");
+            assert_eq!(rows[0], ["timeout", "time", "10s"]);
+        }
     }
 
     #[test]

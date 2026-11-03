@@ -732,6 +732,8 @@ The methods are :
 | a grid of borders and pipes  | a table            |
 | dashes and pipes             | a table            |
 | columns lined up with spaces | a table            |
+| a row of dashes under the header | left out       |
+| boxes joined by arrows       | a diagram          |
 | a header that groups columns | names each of them |
 | a cell on several lines      | joined             |
 
@@ -962,5 +964,3 @@ The keywords :
 | In the text                                          | What the conversion does                      |
 | ---------------------------------------------------- | --------------------------------------------- |
 | a layout that is not recognised                      | preformatted text                             |
-| aligned columns with a row of dashes under the header | the row of dashes stays a row                |
-| a drawing of boxes with arrows                       | may be read as a table                        |
