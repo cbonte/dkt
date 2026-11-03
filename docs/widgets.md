@@ -95,21 +95,21 @@ A change of `id`, or a move of the page to another address, forgets the state.
 | Widget                      | Blocks it holds                                            | Options                            |
 | --------------------------- | ---------------------------------------------------------- | ---------------------------------- |
 | [`tabs`](#tabs)             | a heading for each tab, and what follows                   | `group`                            |
-| [`checklist`](#checklist)   | a task list                                                | ---------------------------------- |
-| [`steps`](#steps)           | an ordered list                                            | ---------------------------------- |
+| [`checklist`](#checklist)   | a task list                                                |                                    |
+| [`steps`](#steps)           | an ordered list                                            |                                    |
 | [`quiz`](#quiz)             | a question, a list of choices and what explains the answer | `answer`                           |
 | [`carousel`](#carousel)     | slides, separated by thematic breaks                       | `show`, `autoplay`, `loop`, `zoom` |
-| [`table`](#table)           | a table                                                    | ---------------------------------- |
-| [`compare`](#compare)       | 2 pictures                                                 | ---------------------------------- |
-| [`diff`](#diff)             | a code block of the language `diff`                        | ---------------------------------- |
+| [`table`](#table)           | a table                                                    |                                    |
+| [`compare`](#compare)       | 2 pictures                                                 |                                    |
+| [`diff`](#diff)             | a code block of the language `diff`                        |                                    |
 | [`chart`](#chart)           | a table of numbers                                         | `type`                             |
-| [`flashcards`](#flashcards) | a table of 2 columns                                       | ---------------------------------- |
+| [`flashcards`](#flashcards) | a table of 2 columns                                       |                                    |
 | [`annotated`](#annotated)   | a picture and a list                                       | `pins`                             |
 | [`scene`](#scene)           | an SVG figure and an ordered list                          | `autoplay`                         |
-| [`builder`](#builder)       | a table of fields and a code block                         | ---------------------------------- |
+| [`builder`](#builder)       | a table of fields and a code block                         |                                    |
 | [`replay`](#replay)         | a code block of a terminal session                         | `speed`, `live`                    |
-| [`since`](#since)           | headings that start with a version                         | ---------------------------------- |
-| [`progress`](#progress)     | nothing                                                    | ---------------------------------- |
+| [`since`](#since)           | headings that start with a version                         |                                    |
+| [`progress`](#progress)     | nothing                                                    |                                    |
 
 Every widget also takes `id`.
 
@@ -293,8 +293,8 @@ The legend names the series, a bar or a point shows its value when the pointer r
 
 ```
 <!-- site: widget flashcards id=terms -->
-| Term   | Meaning                   |
-| ------ | ------------------------- |
+| Term | Meaning |
+| ---- | ------- |
 | Widget | blocks between 2 comments |
 <!-- site: end -->
 ```
@@ -427,10 +427,10 @@ The message names the step and the id.
 
 ~~~
 <!-- site: widget builder id=command -->
-| Field | Label   | Values               |
-| ----- | ------- | -------------------- |
+| Field | Label   | Values              |
+| ----- | ------- | ------------------- |
 | bread | Bread   | sourdough, rye, rice |
-| oven  | Oven    | 220                  |
+| root  | Project | .                   |
 
 ```
 bake --bread {bread} --oven {oven}
@@ -554,10 +554,10 @@ Give an `id` to the widgets that the page counts, since a widget with none chang
 
 Some features of a page need no widget, because the generator does them as it renders:
 
-| Feature                                        | Where                                                                    |
-| ---------------------------------------------- | ------------------------------------------------------------------------ |
-| the copy button of the code blocks             | every code block, with `widgets.js`                                      |
-| a Mermaid block as an SVG figure               | [dkt html](html.md#diagrams)                                             |
-| an `ansi` block with the colours of a terminal | [dkt html](html.md#diagrams)                                             |
-| a card for the page that a link leads to       | [Search](search.md#previews)                                             |
+| Feature                                        | Where                                                                            |
+| ---------------------------------------------- | -------------------------------------------------------------------------------- |
+| the copy button of the code blocks             | every code block, with `widgets.js`                                              |
+| a Mermaid block as an SVG figure               | [dkt html](html.md#diagrams)                                                     |
+| an `ansi` block with the colours of a terminal | [dkt html](html.md#diagrams)                                                     |
+| a card for the page that a link leads to       | [Search](search.md#previews)                                                     |
 | links to the previous and the next page        | [Properties](properties.md#the-properties-file), the option `pager` of a section |
