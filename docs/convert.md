@@ -1,4 +1,4 @@
-# dkt convert
+# convert
 
 Converts a document to Markdown, from the format it is written in.
 

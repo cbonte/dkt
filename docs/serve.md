@@ -1,4 +1,4 @@
-# dkt serve
+# serve
 
 Serves a site and builds it again when a source changes.
 

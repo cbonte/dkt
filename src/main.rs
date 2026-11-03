@@ -26,35 +26,35 @@ struct Cli {
 enum Command {
     /// Render a document as styled text in the terminal.
     Cat(cat::Args),
+    /// Check, plan, push and export the pages of a site to Confluence.
+    Confluence(confluence::Args),
+    /// Convert a document to Markdown, a manual page or Confluence.
+    Convert(convert::Args),
     /// Reformat Markdown, rewrapping prose without touching markup.
     Fmt(fmt::Args),
     /// Render a document as HTML, with the anchors GitHub gives.
     Html(html::Args),
-    /// Insert or refresh a table of contents in a Markdown file.
-    Toc(toc::Args),
     /// Check Markdown links, anchors and heading structure.
     Lint(lint::Args),
-    /// Convert a document to Markdown.
-    Convert(convert::Args),
-    /// Export the pages of a site to Confluence.
-    Confluence(confluence::Args),
     /// Serve a site and build it again when a source changes.
     Serve(serve::Args),
     /// Build a static site from Markdown documents and a properties file.
     Site(site::Args),
+    /// Insert or refresh a table of contents in a Markdown file.
+    Toc(toc::Args),
 }
 
 fn dispatch(command: Command) -> (&'static str, anyhow::Result<ExitCode>) {
     match command {
         Command::Cat(args) => ("cat", cat::run(&args)),
+        Command::Confluence(args) => ("confluence", confluence::run(&args)),
+        Command::Convert(args) => ("convert", convert::run(&args)),
         Command::Fmt(args) => ("fmt", fmt::run(&args)),
         Command::Html(args) => ("html", html::run(&args)),
-        Command::Toc(args) => ("toc", toc::run(&args)),
         Command::Lint(args) => ("lint", lint::run(&args)),
-        Command::Convert(args) => ("convert", convert::run(&args)),
-        Command::Confluence(args) => ("confluence", confluence::run(&args)),
         Command::Serve(args) => ("serve", serve::run(&args)),
         Command::Site(args) => ("site", site::run(&args)),
+        Command::Toc(args) => ("toc", toc::run(&args)),
     }
 }
 

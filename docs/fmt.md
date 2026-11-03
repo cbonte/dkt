@@ -1,4 +1,4 @@
-# dkt fmt
+# fmt
 
 Reformats Markdown: rewraps prose to a width and normalises block syntax. Markup is never rewritten,
 only moved.

@@ -1,4 +1,4 @@
-# dkt html
+# html
 
 Renders a document as HTML, as a body or as a page set in a template.  
 The document is Markdown, reStructuredText or a documentation text of HAProxy.

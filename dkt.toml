@@ -9,6 +9,7 @@ llms = true
 [[nav]]
 name = "Home"
 url = "/"
+
 [[nav]]
 name = "Commands"
 url = "/commands/"
@@ -20,9 +21,19 @@ url = "/formats/"
 section = "formats"
 
 [[nav]]
-name = "Features"
-url = "/features/"
-section = "features"
+name = "Site"
+url = "/site/"
+section = "site"
+
+[[nav]]
+name = "Widgets"
+url = "/widgets/"
+section = "widgets"
+
+[[nav]]
+name = "Publish"
+url = "/publish/"
+section = "publish"
 
 [[nav]]
 name = "HAProxy demo"
@@ -46,38 +57,48 @@ sidebar = true
 pager = true
 
 [[section]]
-name = "features"
-title = "Features"
-description = "What a site and the terminal offer, with examples."
+name = "site"
+title = "Site"
+description = "What a site is made of: its properties, its themes, its colours and its pages."
 sidebar = true
 pager = true
 
 [[section.group]]
+title = "Reference"
+pages = ["docs/properties.md", "docs/themes.md", "docs/colours.md", "docs/search.md", "docs/freshness.md", "docs/agents.md"]
+
+[[section.group]]
+title = "Example"
+pages = ["examples/themes.md"]
+
+[[section]]
+name = "widgets"
 title = "Widgets"
-pages = ["docs/widgets.md", "examples/widgets.md"]
+description = "The components of a page, with examples."
+sidebar = true
+pager = true
 
 [[section.group]]
-title = "Look"
-pages = ["examples/themes.md", "examples/terminal.md"]
+title = "Reference"
+pages = ["docs/widgets.md", "docs/scenes.md"]
 
 [[section.group]]
-title = "Publishing"
-pages = ["docs/versions.md", "docs/docker.md"]
+title = "Examples"
+pages = ["examples/widgets.md", "examples/terminal.md"]
+
+[[section]]
+name = "publish"
+title = "Publish"
+description = "Versions of a documentation, and a container for the CI."
+sidebar = true
+pager = true
 
 [[page]]
 src = "docs/cat.md"
 section = "commands"
 
 [[page]]
-src = "docs/fmt.md"
-section = "commands"
-
-[[page]]
-src = "docs/toc.md"
-section = "commands"
-
-[[page]]
-src = "docs/lint.md"
+src = "docs/confluence.md"
 section = "commands"
 
 [[page]]
@@ -85,11 +106,15 @@ src = "docs/convert.md"
 section = "commands"
 
 [[page]]
+src = "docs/fmt.md"
+section = "commands"
+
+[[page]]
 src = "docs/html.md"
 section = "commands"
 
 [[page]]
-src = "docs/site.md"
+src = "docs/lint.md"
 section = "commands"
 
 [[page]]
@@ -97,7 +122,11 @@ src = "docs/serve.md"
 section = "commands"
 
 [[page]]
-src = "docs/confluence.md"
+src = "docs/site.md"
+section = "commands"
+
+[[page]]
+src = "docs/toc.md"
 section = "commands"
 
 [[page]]
@@ -126,29 +155,57 @@ src = "docs/haproxy.md"
 section = "formats"
 
 [[page]]
-src = "docs/widgets.md"
-section = "features"
+src = "docs/properties.md"
+section = "site"
 
 [[page]]
-src = "docs/versions.md"
-section = "features"
+src = "docs/themes.md"
+section = "site"
 
 [[page]]
-src = "docs/docker.md"
-section = "features"
+src = "docs/colours.md"
+section = "site"
 
 [[page]]
-src = "examples/widgets.md"
-url = "/features/widgets-example/"
-section = "features"
+src = "docs/search.md"
+section = "site"
+
+[[page]]
+src = "docs/freshness.md"
+section = "site"
+
+[[page]]
+src = "docs/agents.md"
+section = "site"
 
 [[page]]
 src = "examples/themes.md"
-section = "features"
+section = "site"
+
+[[page]]
+src = "docs/widgets.md"
+section = "widgets"
+
+[[page]]
+src = "docs/scenes.md"
+section = "widgets"
+
+[[page]]
+src = "examples/widgets.md"
+url = "/widgets/widgets-example/"
+section = "widgets"
 
 [[page]]
 src = "examples/terminal.md"
-section = "features"
+section = "widgets"
+
+[[page]]
+src = "docs/versions.md"
+section = "publish"
+
+[[page]]
+src = "docs/docker.md"
+section = "publish"
 
 [figures]
 src = "/brand/{name}.svg"

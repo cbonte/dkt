@@ -1,4 +1,4 @@
-# dkt confluence
+# confluence
 
 Writes the pages of a site to Confluence.
 

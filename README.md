@@ -4,17 +4,17 @@ Doc Optimized Components kit (dk:t) is a set of tools for documents, in one bina
 
 ## Commands
 
-| Command                              | Purpose                                                     |
-| ------------------------------------ | ----------------------------------------------------------- |
-| [dkt cat](docs/cat.md)               | render a document as styled text                            |
-| [dkt fmt](docs/fmt.md)               | rewrap prose and normalise block syntax                     |
-| [dkt toc](docs/toc.md)               | insert or refresh a table of contents                       |
-| [dkt lint](docs/lint.md)             | check links, anchors and heading structure                  |
-| [dkt convert](docs/convert.md)       | convert a document to Markdown, a manual page or Confluence |
-| [dkt html](docs/html.md)             | render a document as HTML, in a template                    |
-| [dkt site](docs/site.md)             | build a static site from documents and a properties file    |
-| [dkt serve](docs/serve.md)           | serve a site and build it again when a source changes       |
-| [dkt confluence](docs/confluence.md) | check, plan and push the pages of a site to Confluence      |
+| Command                          | Purpose                                                     |
+| -------------------------------- | ----------------------------------------------------------- |
+| [cat](docs/cat.md)               | render a document as styled text                            |
+| [confluence](docs/confluence.md) | check, plan and push the pages of a site to Confluence      |
+| [convert](docs/convert.md)       | convert a document to Markdown, a manual page or Confluence |
+| [fmt](docs/fmt.md)               | rewrap prose and normalise block syntax                     |
+| [html](docs/html.md)             | render a document as HTML, in a template                    |
+| [lint](docs/lint.md)             | check links, anchors and heading structure                  |
+| [serve](docs/serve.md)           | serve a site and build it again when a source changes       |
+| [site](docs/site.md)             | build a static site from documents and a properties file    |
+| [toc](docs/toc.md)               | insert or refresh a table of contents                       |
 
 The commands share one parser and one model. A command that takes a document reads a file, an address or the
 standard input, and writes to the standard output unless an option says otherwise.

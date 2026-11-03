@@ -1,4 +1,4 @@
-# dkt toc
+# toc
 
 Inserts or refreshes a table of contents in a Markdown file.
 

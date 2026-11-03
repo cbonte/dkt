@@ -1,0 +1,74 @@
+# Themes
+
+A theme is a set of templates and static files that draws the pages of a site.
+
+## Theme
+
+<!-- site: alias words="skin look style" -->
+
+A theme is a set of `templates` and `static` files that several sites share.  
+A site names one with `theme` in `[site]`, as a directory or as the name of a built-in theme.  
+A directory of that name wins when it holds `templates` or `static`, so the `docs` folder of a project does not hide the theme `docs`.
+
+| Built-in theme | What it is                                                                                                              |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `docs`         | a documentation layout: the pages of a section on the left, the headings on the right, which fold and follow the scroll |
+| `paper`        | one column of text in a serif, with as little around it as possible                                                     |
+| `plain`        | the system fonts and colours, a few lines of style, and a script only for the search                                    |
+
+A site that names no theme gets `docs`.  
+Its templates and files are looked up last, so a site that has all its own templates loses nothing, and the files of the theme are the only addition to its output.
+
+In the `docs` theme, every heading below the title is a link to itself, with a button to copy its address when the pointer is over it.  
+A wide table scrolls in its own box, and a long entry of a menu ends with an ellipsis and shows its text as its title.
+
+Every site, with any theme, styles the alerts and the footnotes of a document with `content.css`.  
+It carries [widgets](widgets.md) and a copy button on the code blocks, with the files `widgets.css` and `widgets.js`. dkt adds them to the pages of a theme that does not load them.
+
+`docs` and `paper` carry a switch between the light and the dark theme.  
+Without a choice, all 3 follow the system.
+
+The templates of the site are looked up first, then the ones of the theme.  
+The files of the theme are copied first, then the `static` files of the site, which win.  
+A site can replace any template of a theme and keep the others.
+
+Every built-in theme has the same templates, so a site can change theme without changing anything else.
+
+| Template              | Use                                                                                |
+| --------------------- | ---------------------------------------------------------------------------------- |
+| `base.html`           | the frame of every page: header, menu, footer, with the blocks `head` and `footer` |
+| `page.html`           | a document                                                                         |
+| `section.html`        | the index of a section                                                             |
+| `index.html`          | the home page: the title, the description and the pages by section                 |
+| `partials/brand.html` | what the header shows for the site, the title by default                           |
+
+A site that wants a logo in the header writes its own `partials/brand.html`.  
+A template that extends `base.html` adds a stylesheet in the block `head` and replaces the footer in the block `footer`.
+
+The home template reads the document of `[home]` as `page`, with `page.title`, `page.description`, `page.content` for all of it and `page.rest` for what follows the title and its paragraph.  
+These values of `[data]` are read:
+
+| Value           | Use                                    |
+| --------------- | -------------------------------------- |
+| `install`       | a command shown on the home page       |
+| `brand.favicon` | the address of an icon, under the site |
+
+## Templates
+
+A template is a Jinja file in the `templates` directory.  
+It can extend and include the others.
+
+| Name       | Value                                                                                                                 |
+| ---------- | --------------------------------------------------------------------------------------------------------------------- |
+| `site`     | `title`, `description`, `base_url`, `base_path`, `search`, `nav` and `sections`                                       |
+| `sections` | by name: `title`, `description`, `url`, `sidebar` and `pages`, in order                                               |
+| `nav`      | the menu for the page being drawn, each entry with `name`, `url` and `current`                                        |
+| `page`     | `title`, `description`, `content`, `headings`, `path`, `url`, `section`, `nav_title`, `weight`, `updated`, `reviewed` |
+| `section`  | on an index page, the section it lists                                                                                |
+| `data`     | the `[data]` table                                                                                                    |
+
+Each entry of `pages` has `title`, `nav_title`, `description`, `url`, `weight` and `section`.  
+The content is HTML already, so it is not escaped.  
+Everything else is, except the slash.
+
+A version of a documentation also gives `site.version` and `versions`, which [Versions of a documentation](versions.md#templates) describes.

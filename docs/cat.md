@@ -1,4 +1,4 @@
-# dkt cat
+# cat
 
 Renders a document as styled text on the terminal.  
 The document is Markdown, reStructuredText or a documentation text of HAProxy.

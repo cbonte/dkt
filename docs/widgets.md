@@ -559,5 +559,5 @@ Some features of a page need no widget, because the generator does them as it re
 | the copy button of the code blocks             | every code block, with `widgets.js`                                      |
 | a Mermaid block as an SVG figure               | [dkt html](html.md#diagrams)                                             |
 | an `ansi` block with the colours of a terminal | [dkt html](html.md#diagrams)                                             |
-| a card for the page that a link leads to       | [dkt site](site.md#previews)                                             |
-| links to the previous and the next page        | [dkt site](site.md#the-properties-file), the option `pager` of a section |
+| a card for the page that a link leads to       | [Search](search.md#previews)                                             |
+| links to the previous and the next page        | [Properties](properties.md#the-properties-file), the option `pager` of a section |

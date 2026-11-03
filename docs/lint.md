@@ -1,4 +1,4 @@
-# dkt lint
+# lint
 
 Checks Markdown links, anchors and heading structure. No network access: only what is in the file
 tree is verified.

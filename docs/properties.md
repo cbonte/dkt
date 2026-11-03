@@ -1,0 +1,142 @@
+# Properties
+
+The properties file says which documents a site serves, where, and how its menus are made.
+
+## What the documents give
+
+| The site needs      | It comes from                                                    |
+| ------------------- | ---------------------------------------------------------------- |
+| title of a page     | the first level one heading                                      |
+| its description     | the paragraph that directly follows it                           |
+| anchors             | the ones GitHub gives, so a link written for GitHub holds        |
+| links between pages | the relative links of the documents, such as `guides/a.md#start` |
+| anything else       | a [site annotation](html.md#annotations) or the properties file  |
+
+A relative link to a served document becomes a link to its page, with its anchor.  
+A link to a file of an asset directory points to where the site serves it.  
+A link to any other file that exists is refused by the check as `link-unserved`, since it would leave the site: publish the file, or write the link as a full address.  
+`[lint] disable = ["link-unserved"]` leaves such a link as written.  
+A target that does not exist is left as written, and the check reports it.
+
+## The properties file
+
+It is a TOML file.
+
+| Table         | What it says                                                                                                                              |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `[site]`      | `title`, `description`, `base_url`, `templates`, `static`, `theme`, `search`, `previews`, `llms`                                          |
+| `[[nav]]`     | a menu entry: `name`, `url`, and `section` to keep it current in a section                                                                |
+| `[home]`      | the page at the root: its `template`, and a `src` document that the template shows                                                        |
+| `[[section]]` | a group of pages with an index of its own: `name`, `url`, `title`, `description`, `template`, `sidebar`                                   |
+| `[[page]]`    | documents to serve: a `src`, a file or an address, with its `url` and `title`, or a `glob` such as `docs/guides/*.md`, and their `format` |
+| `[[asset]]`   | a directory of files the pages point at: `src`, the `url` it is served at, and `exclude`, the patterns it leaves out                      |
+| `[[mirror]]`  | an address that the documents write for a file of another tree: `url`, and the `src` directory of the tree                                |
+| `[figures]`   | where a figure given by name is found: `src` and `dark`, with `{name}` replaced                                                           |
+| `[colors]`    | `light` and `dark`, tables of colours that replace those of the theme                                                                     |
+| `[lint]`      | `disable` and `enable`, lists of rules for the check that runs first                                                                      |
+| `[data]`      | anything, read by the templates as `data`                                                                                                 |
+| `[[version]]` | a version of the documentation: `name`, `title` and `status`, read by `--only versions`                                                   |
+
+For a `glob`, `section` puts the pages in a section and in its address, and `order` lists the file stems that come first.  
+The pages of a `src` come in the order they are written.  
+A `page` annotation with a `weight` wins over that order.
+
+The `title` of a `src` page replaces the first level one heading of its document, which is how a site shortens the title of a document that repeats the name of its section.  
+The title of the section comes after it in the title of the browser and in the search, so that the same page of 2 sections can be told apart.
+
+The `format` of a page says how its file is written.  
+It is `markdown`, `rst` for reStructuredText, `asciidoc` for AsciiDoc, `openapi` for an OpenAPI description, or `haproxy` for a documentation text of HAProxy.  
+A document that is not Markdown is converted before the check and the build.  
+The format comes from the extension when omitted for `.md`, `.rst` and `.adoc`, and from the name for `openapi.yaml` and its likes.  
+Any other extension needs a `format`, and so does a `.txt` file, which is not a format of its own.
+
+```
+[site]
+title = "Recipes"
+base_url = "https://recipes.example.org"
+
+[[nav]]
+name = "Guides"
+url = "/guides/"
+section = "guides"
+
+[[section]]
+name = "guides"
+sidebar = true
+
+[[page]]
+glob = "docs/guides/*.md"
+section = "guides"
+order = ["using", "safety"]
+
+[figures]
+src = "/img/{name}-light.png"
+dark = "/img/{name}-dark.png"
+```
+
+The path of `base_url` prefixes every address of the site, so a site published under a project name works, and `--base-url` replaces it to look at a build elsewhere.
+
+## The menu of a section
+
+A section that asks for a `sidebar` lists its pages in one run.  
+`[[section.group]]` splits the list into titled groups, and a template reads them as `site.sections.NAME.groups`, each with a `title` and its `pages`.
+
+```
+[[section]]
+name = "guides"
+sidebar = true
+
+[[section.group]]
+title = "Get started"
+pages = ["docs/start/overview.md", "docs/start/install.md"]
+
+[[section.group]]
+title = "Guides"
+pages = ["docs/guides/*.md"]
+```
+
+The docs theme shows the groups in its menu and on the page of the section.
+
+A group names its documents by `src`, or by a pattern with a `*` for the files of 1 directory, which the group orders by weight and title.  
+The label of a page in the menu is its `nav-title`, or its title.  
+A name that matches no page of the section stops the build.
+
+## Linking to a document of another site tree
+
+A document that another repository holds is linked by the address it has there, so that the link works on its own host too.  
+`[[mirror]]` tells the site that the files behind such an address are in its own tree.
+
+```
+[[mirror]]
+url = "https://github.com/org/other/blob/main/"
+src = ".src/other"
+exclude = ["docs/STATUS.md"]
+```
+
+A link that starts with `url` is looked up under `src`, unless `exclude` names the file: the link stays as written and the check leaves it alone.
+ The check refuses it as `link-unserved` when
+the site serves no page or asset for that file, and the build writes the link to the page.
+
+The body of a page starts with its title and its first paragraph, as the document does on GitHub, so a template does not write them again.
+
+## Leaving files out of an asset directory
+
+An asset directory is copied as it is, so a draft or a file of work in it would be published.  
+`exclude` lists the patterns of what to leave out, written like the lines of a `.gitignore` file.
+
+| Pattern     | Leaves out                                                                     |
+| ----------- | ------------------------------------------------------------------------------ |
+| `*.dot`     | the files and directories of that name, at any depth                           |
+| `draft/`    | the directories of that name, at any depth, and what they hold                 |
+| `raw/*.png` | the paths from the root of the asset directory, when the pattern holds a slash |
+| `**/old-*`  | the same, with `**` for any number of directories, none included               |
+
+`*` stands for any run of characters and `?` for 1 character, neither of them a slash.  
+A link to a file that an asset directory leaves out is refused by the check as `link-unserved`.
+
+```
+[[asset]]
+src = "docs/img"
+url = "/img"
+exclude = ["*.psd", "draft/"]
+```

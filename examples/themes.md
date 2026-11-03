@@ -68,4 +68,4 @@ templates/
 
 <!-- site: end -->
 
-See [dkt site](../docs/site.md#theme) for the templates, the variables and the files of a theme.
+See [Themes](../docs/themes.md#theme) for the templates, the variables and the files of a theme.
