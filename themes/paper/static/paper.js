@@ -1,5 +1,39 @@
 // The switch between the light and the dark theme. The choice is kept by the browser, and without
 // one the system decides.
+// The menu of the header: on a narrow screen the links open from a button, and close with a click
+// on one of them, outside, the Escape key or a wider screen. Without this script they stay in the
+// header.
+(function () {
+  var root = document.documentElement;
+  var toggle = document.querySelector(".menu-toggle");
+  var menu = document.getElementById("site-nav");
+  if (!toggle || !menu) return;
+  var narrow = matchMedia("(max-width: 600px)");
+  function setMenu(open) {
+    root.classList.toggle("menu-open", open);
+    toggle.setAttribute("aria-expanded", String(open));
+  }
+  root.classList.add("menu-js");
+  toggle.addEventListener("click", function () {
+    setMenu(!root.classList.contains("menu-open"));
+  });
+  menu.addEventListener("click", function (e) {
+    if (e.target.closest("a")) setMenu(false);
+  });
+  document.addEventListener("click", function (e) {
+    if (root.classList.contains("menu-open") && !e.target.closest(".top")) setMenu(false);
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && root.classList.contains("menu-open")) {
+      setMenu(false);
+      toggle.focus();
+    }
+  });
+  narrow.addEventListener("change", function () {
+    setMenu(false);
+  });
+})();
+
 (function () {
   var KEY = "theme";
   var root = document.documentElement;

@@ -3,6 +3,7 @@
 body { margin: 0 auto; max-width: 760px; padding: 0 20px 60px; font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 header { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: baseline; padding: 16px 0; border-bottom: 1px solid GrayText; }
 header nav { display: flex; gap: 14px; flex-grow: 1; }
+.menu-check, .menu-toggle { display: none; }
 .brand { color: inherit; text-decoration: none; font: 700 18px ui-monospace, SFMono-Regular, Menlo, monospace; }
 nav a[aria-current="page"] { color: inherit; font-weight: 700; text-decoration: none; }
 h1 { font-size: 32px; line-height: 1.2; }
@@ -36,3 +37,12 @@ figure.diagram svg { display: block; max-width: none; height: auto; }
 
 /* A heading is a link to itself and looks like a heading. */
 :is(h2, h3, h4, h5, h6) > a { color: inherit; text-decoration: none; }
+
+/* On a narrow screen the links of the header open from a label, which needs no script. */
+@media (max-width: 600px) {
+  .menu-toggle { display: inline; margin-left: auto; color: LinkText; text-decoration: underline; cursor: pointer; }
+  .menu-check { display: block; position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .menu-check:focus-visible + .menu-toggle { outline: 2px solid LinkText; outline-offset: 2px; }
+  header nav { display: none; order: 10; flex-basis: 100%; flex-direction: column; gap: 10px; }
+  .menu-check:checked ~ nav { display: flex; }
+}

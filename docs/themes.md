@@ -26,6 +26,10 @@ Every site, with any theme, styles the alerts and the footnotes of a document wi
 It carries [widgets](widgets.md) and a copy button on the code blocks, with the files `widgets.css` and `widgets.js`. dkt adds them to the pages of a theme that does not load them.
 
 `docs` and `paper` carry a switch between the light and the dark theme.  
+On a narrow screen, every built-in theme opens the links of its header from a button.  
+In `docs` and `paper`, the menu closes with a click on a link or outside it, with Escape, and when the screen gets wider.  
+Without the script, the links of these 2 themes stay in the header.  
+`plain` has no script for it: its button is a label for a checkbox.  
 Without a choice, all 3 follow the system.
 
 The templates of the site are looked up first, then the ones of the theme.  

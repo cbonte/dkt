@@ -3,6 +3,7 @@
 ## Added
 
 - site: stop the build when 2 pages have the same address.
+- themes: open the links of the header from a button on a narrow screen.
 - site: report the text colours whose contrast is too low.
 - site: show the days a page was changed and read, and report the stale ones.
 - site: write llms.txt, llms-full.txt and the Markdown of each page, with llms.

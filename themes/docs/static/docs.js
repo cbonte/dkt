@@ -35,6 +35,39 @@
   }
   query.addEventListener("change", label);
 
+  // The menu of the header: on a narrow screen the links open from a button, and close with a click
+  // on one of them, outside, the Escape key or a wider screen. Without this script they stay in
+  // the header.
+  var toggle = document.querySelector(".menu-toggle");
+  var menu = document.getElementById("site-nav");
+  if (toggle && menu) {
+    var narrow = matchMedia("(max-width: 700px)");
+    var setMenu = function (open) {
+      root.classList.toggle("menu-open", open);
+      toggle.setAttribute("aria-expanded", String(open));
+      toggle.setAttribute("aria-label", open ? "Close the menu" : "Open the menu");
+    };
+    root.classList.add("menu-js");
+    toggle.addEventListener("click", function () {
+      setMenu(!root.classList.contains("menu-open"));
+    });
+    menu.addEventListener("click", function (e) {
+      if (e.target.closest("a")) setMenu(false);
+    });
+    document.addEventListener("click", function (e) {
+      if (root.classList.contains("menu-open") && !e.target.closest(".top")) setMenu(false);
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && root.classList.contains("menu-open")) {
+        setMenu(false);
+        toggle.focus();
+      }
+    });
+    narrow.addEventListener("change", function () {
+      setMenu(false);
+    });
+  }
+
   // The current heading in the list on the right is the last one that has passed under the top
   // bar, so a long section stays current while its content scrolls by.
   var links = Array.prototype.slice.call(document.querySelectorAll(".toc a"));

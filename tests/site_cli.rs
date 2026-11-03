@@ -1289,3 +1289,52 @@ fn two_pages_at_the_same_address_stop_the_build() {
         stderr(&out)
     );
 }
+
+#[test]
+fn the_docs_theme_has_a_button_for_the_menu_of_its_header() {
+    let dir = TempDir::new("menu-button");
+    dir.file(
+        "dkt.toml",
+        "[site]\ntitle = \"T\"\ntheme = \"docs\"\n\n[[nav]]\nname = \"A\"\nurl = \"/a/\"\n\n[[page]]\nsrc = \"a.md\"\n",
+    );
+    dir.file("a.md", "# A\n");
+    assert!(build(&dir, &[]).status.success());
+    let page = dir.read("public/a/index.html");
+    assert!(page.contains("<nav id=\"site-nav\""), "{page}");
+    assert!(page.contains("class=\"icon menu-toggle\""));
+    assert!(page.contains("aria-controls=\"site-nav\""));
+    let css = dir.read("public/docs.css");
+    assert!(css.contains(".menu-js.menu-open .top nav"));
+    assert!(dir.read("public/docs.js").contains("menu-open"));
+}
+
+#[test]
+fn the_other_themes_have_a_button_for_the_menu_of_their_header() {
+    for (theme, needle) in [
+        ("paper", "class=\"aside menu-toggle\""),
+        ("plain", "class=\"menu-toggle\""),
+    ] {
+        let dir = TempDir::new(&format!("menu-{theme}"));
+        dir.file(
+            "dkt.toml",
+            &format!("[site]\ntitle = \"T\"\ntheme = \"{theme}\"\n\n[[nav]]\nname = \"A\"\nurl = \"/a/\"\n\n[[page]]\nsrc = \"a.md\"\n"),
+        );
+        dir.file("a.md", "# A\n");
+        assert!(build(&dir, &[]).status.success());
+        let page = dir.read("public/a/index.html");
+        assert!(page.contains(needle), "{theme}: {page}");
+        assert!(page.contains("<nav"), "{theme}");
+    }
+    let dir = TempDir::new("menu-paper-script");
+    dir.file(
+        "dkt.toml",
+        "[site]\ntitle = \"T\"\ntheme = \"paper\"\n\n[[page]]\nsrc = \"a.md\"\n",
+    );
+    dir.file("a.md", "# A\n");
+    assert!(build(&dir, &[]).status.success());
+    assert!(dir.read("public/paper.js").contains("menu-open"));
+    assert!(
+        dir.read("public/paper.css")
+            .contains(".menu-js.menu-open .top nav")
+    );
+}

@@ -15,7 +15,8 @@
 <body>
 <header class="top">
 <a class="brand" href="{{ site.base_path }}/">{% include "partials/brand.html" %}</a>
-<nav>{% for n in nav %}<a href="{{ n.url }}"{% if n.current %} aria-current="page"{% endif %}>{{ n.name }}</a>{% endfor %}</nav>{% if site.version %}{% include "partials/versions.html" %}{% endif %}
+<button type="button" class="aside menu-toggle" aria-expanded="false" aria-controls="site-nav">Menu</button>
+<nav id="site-nav" aria-label="Main">{% for n in nav %}<a href="{{ n.url }}"{% if n.current %} aria-current="page"{% endif %}>{{ n.name }}</a>{% endfor %}</nav>{% if site.version %}{% include "partials/versions.html" %}{% endif %}
 {% if data.repo %}<a class="aside" href="{{ data.repo }}">Source</a>{% endif %}
 {% if site.search %}<button type="button" class="aside search-open" aria-label="Search the titles" hidden>Search</button>{% endif %}
 <button type="button" class="aside theme-toggle" aria-label="Switch theme" aria-pressed="false"><span class="to-dark">Dark</span><span class="to-light">Light</span></button>

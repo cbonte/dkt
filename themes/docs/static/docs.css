@@ -34,6 +34,7 @@ code { font: 13px var(--mono); background: var(--surface2); padding: 1px 6px; bo
 .icon { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
 .icon:hover { color: var(--fg); background: var(--surface2); text-decoration: none; }
 .theme-toggle .sun { display: none; }
+.menu-toggle { display: none; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .theme-toggle .moon { display: none; } :root:not([data-theme="light"]) .theme-toggle .sun { display: inline; } }
 :root[data-theme="dark"] .theme-toggle .moon { display: none; }
 :root[data-theme="dark"] .theme-toggle .sun { display: inline; }
@@ -128,6 +129,12 @@ dialog.search .keys { flex: none; margin: 0; padding: 8px 18px; border-top: 1px 
   .prose { padding-top: 20px; }
 }
 @media (max-width: 700px) {
+  .menu-js .top .bar { flex-wrap: nowrap; gap: 8px; }
+  .menu-js .brand { margin-right: auto; }
+  .menu-js .menu-toggle { display: inline-flex; }
+  .menu-js .top nav { display: none; position: absolute; left: 0; right: 0; top: 100%; flex: none; flex-direction: column; gap: 2px; padding: 8px 16px 12px; background: var(--bg); border-bottom: 1px solid var(--line); box-shadow: 0 12px 24px -12px rgb(0 0 0 / .25); }
+  .menu-js.menu-open .top nav { display: flex; }
+  .menu-js .top nav a { padding: 10px 12px; }
   .bar, .layout { padding-left: 16px; padding-right: 16px; }
   .prose h1 { font-size: 30px; }
   .prose h2 { font-size: 21px; }
