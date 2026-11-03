@@ -112,3 +112,6 @@ p:has(.dkt-label-arguments, .dkt-label-example) + pre { border-left: 3px solid v
 p:has(.dkt-label-arguments, .dkt-label-example) { margin-bottom: 0; }
 p:has(.dkt-label-arguments, .dkt-label-example) + :is(ul, pre) { margin-top: 0; }
 .dkt-label-seealso { font-size: inherit; font-weight: inherit; letter-spacing: normal; text-transform: none; }
+
+/* The days a page was changed and read */
+.dkt-fresh { margin-top: 2em; font-size: .85em; color: var(--muted, inherit); }

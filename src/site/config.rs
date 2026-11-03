@@ -239,4 +239,7 @@ pub struct LintConfig {
     /// Rules to add to it.
     #[serde(default)]
     pub enable: Vec<String>,
+    /// The days after which a page that has a `reviewed` or an `updated` date is stale, which the
+    /// check reports. Without it the dates are not checked.
+    pub stale_after: Option<u32>,
 }

@@ -30,6 +30,10 @@ pub struct Page {
     pub nav_title: Option<String>,
     /// Position among its siblings, from a `page` annotation.
     pub weight: Option<i64>,
+    /// The day the page was last changed, from a `page` annotation.
+    pub updated: Option<String>,
+    /// The day the page was last read end to end, from a `page` annotation.
+    pub reviewed: Option<String>,
     /// True when a `page` annotation asks to leave the page out of the site.
     pub hidden: bool,
     /// True when a `page` annotation asks to leave the page out of the search.
@@ -620,6 +624,12 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
         }
         if let Some(weight) = note.get("weight") {
             page.weight = weight.parse().ok();
+        }
+        if let Some(updated) = note.get("updated") {
+            page.updated = Some(updated.to_string());
+        }
+        if let Some(reviewed) = note.get("reviewed") {
+            page.reviewed = Some(reviewed.to_string());
         }
         page.hidden |= note.has("hide");
         page.no_search |= note.has("no-search");

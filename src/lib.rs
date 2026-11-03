@@ -8,6 +8,7 @@ pub mod autowidget;
 pub mod cli_extras;
 pub mod cmd;
 pub mod confluence;
+pub mod date;
 pub mod diagram;
 pub mod escape;
 pub mod fetch;

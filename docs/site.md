@@ -308,6 +308,28 @@ The cards come from the index of the search, so the site needs it, and a page th
 A touch screen gets no card.  
 A template that is not one of the built-in themes adds `<meta name="dkt-previews" content="on">` to its `head`, and loads the script of the widgets.
 
+## Freshness
+
+A `page` annotation gives the days a page was changed and read.
+
+```
+<!-- site: page updated=2026-01-02 reviewed=2026-03-04 -->
+```
+
+| Key        | Meaning                                   |
+| ---------- | ----------------------------------------- |
+| `updated`  | the day the page was last changed         |
+| `reviewed` | the day the page was last read end to end |
+
+A date is written `YYYY-MM-DD`.  
+The built-in themes show both days under the page.  
+A template reads them as `page.updated` and `page.reviewed`.
+
+`stale_after` in `[lint]` is a number of days.  
+The check reports a page whose `reviewed` day, or its `updated` day when it has no review, is older.  
+A page with no date is not reported.  
+`page-stale` in `disable` turns the check off.
+
 ## Files for agents
 
 `llms = true` in `[site]` writes the files that tell an agent what the site holds.
@@ -330,14 +352,14 @@ A partial build with `--only` does not write the files.
 A template is a Jinja file in the `templates` directory.  
 It can extend and include the others.
 
-| Name       | Value                                                                                          |
-| ---------- | ---------------------------------------------------------------------------------------------- |
-| `site`     | `title`, `description`, `base_url`, `base_path`, `search`, `nav` and `sections`                |
-| `sections` | by name: `title`, `description`, `url`, `sidebar` and `pages`, in order                        |
-| `nav`      | the menu for the page being drawn, each entry with `name`, `url` and `current`                 |
-| `page`     | `title`, `description`, `content`, `headings`, `path`, `url`, `section`, `nav_title`, `weight` |
-| `section`  | on an index page, the section it lists                                                         |
-| `data`     | the `[data]` table                                                                             |
+| Name       | Value                                                                                                                 |
+| ---------- | --------------------------------------------------------------------------------------------------------------------- |
+| `site`     | `title`, `description`, `base_url`, `base_path`, `search`, `nav` and `sections`                                       |
+| `sections` | by name: `title`, `description`, `url`, `sidebar` and `pages`, in order                                               |
+| `nav`      | the menu for the page being drawn, each entry with `name`, `url` and `current`                                        |
+| `page`     | `title`, `description`, `content`, `headings`, `path`, `url`, `section`, `nav_title`, `weight`, `updated`, `reviewed` |
+| `section`  | on an index page, the section it lists                                                                                |
+| `data`     | the `[data]` table                                                                                                    |
 
 Each entry of `pages` has `title`, `nav_title`, `description`, `url`, `weight` and `section`.  
 The content is HTML already, so it is not escaped.  

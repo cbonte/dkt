@@ -12,6 +12,7 @@
 <main class="prose">
 {% if sec %}<div class="crumbs">{{ sec.title }} <span aria-hidden="true">/</span> {{ page.nav_title }}</div>{% endif %}
 {{ page.content }}
+{% if page.updated or page.reviewed %}<p class="dkt-fresh">{% if page.updated %}Updated {{ page.updated }}.{% endif %}{% if page.reviewed %} Reviewed {{ page.reviewed }}.{% endif %}</p>{% endif %}
 {% include "partials/pager.html" %}
 </main>
 {% if toc %}

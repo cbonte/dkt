@@ -1190,3 +1190,55 @@ fn a_site_writes_no_file_for_agents_unless_it_asks() {
     assert!(!dir.exists("public/llms.txt"));
     assert!(!dir.exists("public/a/index.md"));
 }
+
+#[test]
+fn a_page_shows_the_days_it_was_changed_and_read() {
+    let dir = TempDir::new("fresh");
+    dir.file(
+        "dkt.toml",
+        "[site]\ntitle = \"T\"\ntheme = \"docs\"\n\n[[page]]\nsrc = \"a.md\"\n\n[[page]]\nsrc = \"b.md\"\n",
+    );
+    dir.file(
+        "a.md",
+        "# A\n\n<!-- site: page updated=2026-01-02 reviewed=2026-03-04 -->\n\nText.\n",
+    );
+    dir.file("b.md", "# B\n\nText.\n");
+    let out = build(&dir, &[]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let a = dir.read("public/a/index.html");
+    assert!(
+        a.contains("<p class=\"dkt-fresh\">Updated 2026-01-02. Reviewed 2026-03-04.</p>"),
+        "{a}"
+    );
+    assert!(!dir.read("public/b/index.html").contains("dkt-fresh\">"));
+}
+
+#[test]
+fn a_page_that_goes_past_the_days_it_may_is_reported() {
+    let dir = TempDir::new("stale");
+    dir.file(
+        "dkt.toml",
+        "[site]\ntitle = \"T\"\n\n[lint]\nstale_after = 365\n\n[[page]]\nsrc = \"a.md\"\n",
+    );
+    dir.file(
+        "a.md",
+        "# A\n\n<!-- site: page reviewed=2020-01-01 -->\n\nText.\n",
+    );
+    let out = build(&dir, &[]);
+    assert!(!out.status.success());
+    let message = stderr(&out);
+    assert!(
+        message.contains("a.md:3:1: page-stale: the page was reviewed on 2020-01-01"),
+        "{message}"
+    );
+    dir.file(
+        "dkt.toml",
+        "[site]\ntitle = \"T\"\n\n[lint]\nstale_after = 365\ndisable = [\"page-stale\"]\n\n[[page]]\nsrc = \"a.md\"\n",
+    );
+    assert!(build(&dir, &[]).status.success());
+    dir.file(
+        "dkt.toml",
+        "[site]\ntitle = \"T\"\n\n[[page]]\nsrc = \"a.md\"\n",
+    );
+    assert!(build(&dir, &[]).status.success(), "no threshold, no check");
+}

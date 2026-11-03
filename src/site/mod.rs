@@ -6,6 +6,7 @@
 
 pub mod config;
 pub mod exclude;
+mod fresh;
 pub(crate) mod fromfile;
 mod links;
 mod llms;
@@ -574,13 +575,25 @@ fn check(cfg: &Config, root: &Path, documents: &[(&Entry, &str)]) -> Result<Vec<
     for name in cfg.lint.disable.iter().filter(|n| *n != UNSERVED) {
         enabled.remove(&rule(name)?);
     }
-    let found = parallel::map(documents, |(entry, text)| {
-        let path = root.join(&entry.src);
-        rules::check(&path, text, &enabled, LINE_LENGTH)
-            .into_iter()
-            .map(|finding| finding.render(&entry.src))
-            .collect::<Vec<_>>()
-    });
+    let stale_after = cfg
+        .lint
+        .stale_after
+        .filter(|_| !cfg.lint.disable.iter().any(|n| n == Rule::PageStale.name()));
+    let today = crate::date::today();
+    let found =
+        parallel::map(documents, |(entry, text)| {
+            let path = root.join(&entry.src);
+            let mut lines: Vec<String> = rules::check(&path, text, &enabled, LINE_LENGTH)
+                .into_iter()
+                .map(|finding| finding.render(&entry.src))
+                .collect();
+            if let Some(days) = stale_after {
+                lines.extend(fresh::stale(text, i64::from(days), today).into_iter().map(
+                    |(line, why)| format!("{}:{line}:1: {}: {why}", entry.src, Rule::PageStale),
+                ));
+            }
+            lines
+        });
     Ok(found.into_iter().flatten().collect())
 }
 
@@ -1202,6 +1215,8 @@ pub fn build(opts: &Options) -> Result<Report> {
             section => &entry.section,
             nav_title => &link.nav_title,
             weight => link.weight,
+            updated => &page.updated,
+            reviewed => &page.reviewed,
         };
         let nav = nav_for(&entry.url, entry.section.as_deref());
         let html = render(

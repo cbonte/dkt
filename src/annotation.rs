@@ -125,7 +125,14 @@ impl Kind {
 
     fn keys(self) -> &'static [&'static str] {
         match self {
-            Kind::Page => &["title", "description", "nav-title", "weight"],
+            Kind::Page => &[
+                "title",
+                "description",
+                "nav-title",
+                "weight",
+                "updated",
+                "reviewed",
+            ],
             Kind::Figure | Kind::Replace => &["name", "src", "dark", "alt", "caption"],
             Kind::End | Kind::Light => &[],
             Kind::Alias => &["words"],
@@ -395,6 +402,13 @@ fn parse_annotation(rest: &str) -> Result<Annotation, String> {
     if kind == Kind::Alias && annotation.get("words").is_none_or(|w| w.trim().is_empty()) {
         return Err("'alias' needs words".to_string());
     }
+    for key in ["updated", "reviewed"] {
+        if let Some(date) = annotation.get(key)
+            && crate::date::parse(date).is_none()
+        {
+            return Err(format!("{key} '{date}' is not a date such as 2026-01-31"));
+        }
+    }
     if let Some(weight) = annotation.get("weight")
         && weight.parse::<i64>().is_err()
     {
@@ -481,6 +495,12 @@ mod tests {
         assert!(refused(" site: page shout").contains("does not take 'shout'"));
         assert!(refused(" site: figure alt=x").contains("needs a name or a src"));
         assert!(refused(" site: page weight=heavy").contains("not a number"));
+        assert!(refused(" site: page updated=2026-02-30").contains("not a date"));
+        assert!(
+            parsed(" site: page updated=2026-02-28 reviewed=2026-03-01")
+                .get("reviewed")
+                .is_some()
+        );
         assert!(refused(r#" site: page title="open"#).contains("never closed"));
         assert!(refused(" site:").contains("no kind"));
         assert!(refused(" site: end now").contains("does not take"));

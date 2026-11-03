@@ -17,6 +17,7 @@ pub enum Rule {
     FenceLang,
     TrailingSpace,
     LineLength,
+    PageStale,
 }
 
 /// Rules that run unless disabled. The others need `--enable`.
@@ -44,6 +45,7 @@ impl Rule {
             Rule::FenceLang => "fence-lang",
             Rule::TrailingSpace => "trailing-space",
             Rule::LineLength => "line-length",
+            Rule::PageStale => "page-stale",
         }
     }
 
