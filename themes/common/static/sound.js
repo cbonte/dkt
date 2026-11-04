@@ -52,7 +52,7 @@
 
   function create(T, files) {
     const A = {on: false, ctx: null, master: null, bus: {}, chan: {fx: true, music: true, voice: true}, volume: 0.5, theme: "none", voices: new Map(), buffers: new Map(),
-      white: null, narr: null, narrId: 0, narrDone: null, narrFinish: null, duck: 1, rate: 1, recent: {}, warm: new Set()};
+      white: null, narr: null, duck: 1, rate: 1, recent: {}, warm: new Map()};
     const supported = () => !!(window.AudioContext || window.webkitAudioContext);
     // The context is made when the first sound is due, so that a page that stays silent makes none.
     const ensure = () => {
@@ -69,8 +69,9 @@
         A.bus[c].connect(A.master);
       });
       A.ctx.resume();
-      // A small file is decoded now, and a large one when it is first played.
-      Object.entries(files || {}).filter(([, src]) => src.length < 90000).forEach(([n]) => load(n).catch(() => {}));
+      // A file written into the page is decoded now, and an address when it is first played.
+      // A narration plays from an element and is never decoded.
+      Object.entries(files || {}).filter(([, src]) => typeof src === "string" && src.startsWith("data:")).forEach(([n]) => load(n).catch(() => {}));
       return true;
     };
     const live = () => A.on && !T.seeking && ensure();
@@ -143,13 +144,27 @@
     };
     const ducked = () => A.voices.forEach(v => v.duck && v.duck());
     const duck = f => { A.duck = f; ducked(); };
-    // The narration is over: the loops come back up and whoever waits for it goes on.
-    const finishNarration = () => {
-      if (A.narr) { try { A.narr.stop(); } catch (e) { /* already stopped */ } }
-      A.narr = null;
-      A.narrDone = null;
-      duck(1);
-      if (A.narrFinish) { const done = A.narrFinish; A.narrFinish = null; done(); }
+    // The voice that speaks stops, and the loops come back up.
+    // Its `onDone` is not called.
+    const hush = () => {
+      if (A.narr) A.narr.stop();
+    };
+    // An address of another origin plays from its element alone.
+    // Through the Web Audio graph it would be silent without the consent of its server.
+    const foreign = src => {
+      if (typeof location === "undefined" || /^(data|blob):/.test(src)) return false;
+      try { return new URL(src, location.href).origin !== location.origin; } catch (e) { return false; }
+    };
+    // The level of a voice that plays from its element alone.
+    const direct = () => (A.chan.voice ? A.volume : 0);
+    // The elements of the narrations asked ahead of their turn, at most this many.
+    const WARM_LIMIT = 3;
+    const element = name => {
+      const warm = A.warm.get(name);
+      if (warm) { A.warm.delete(name); return warm; }
+      const el = new Audio(files[name]);
+      el.preload = "auto";
+      return el;
     };
 
     const self = {
@@ -171,13 +186,13 @@
       stop() {
         A.voices.forEach(v => { try { v.end(); } catch (e) { /* already stopped */ } });
         A.voices.clear();
-        A.narrId++;
-        finishNarration();
+        hush();
       },
       // The volume, from 0 to 1.
       volume(v) {
         A.volume = level(v, 0.5);
         if (A.master) A.master.gain.value = A.volume;
+        if (A.narr && A.narr.direct) A.narr.el.volume = direct();
       },
       get level() { return A.volume; },
       // Turns a channel on or off: `fx`, `music` or `voice`.
@@ -186,7 +201,7 @@
         if (!CHANNELS.includes(name)) return;
         A.chan[name] = !!on;
         if (A.bus[name]) A.bus[name].gain.setTargetAtTime(on ? 1 : 0, A.ctx.currentTime, 0.05);
-        if (!on && name === "voice") finishNarration();
+        if (!on && name === "voice") hush();
         if (!on && name === "fx") A.voices.forEach((v, key) => { if (!key.startsWith("loop:")) { try { v.end(); } catch (e) { /* already stopped */ } A.voices.delete(key); } });
       },
       channelOn(name) { return !!A.chan[name]; },
@@ -310,33 +325,67 @@
         }).catch(() => {});
       },
       // Plays the sound `name` as a voice, which stops the one before and lowers the loops while it speaks.
-      // A name that is not in the page only stops the voice that speaks.
       // The voice goes at the speed of `rate`, with its own pitch.
-      narrate(name) {
-        if (!live()) return;
-        finishNarration();
-        if (!A.chan.voice || !files || !files[name]) return;
-        const id = ++A.narrId;
-        A.narrDone = new Promise(done => { A.narrFinish = done; });
-        const el = new Audio(files[name]);
+      //
+      // `onDone(ok)` is called once: with true when the voice ends, with false when it fails to load or to start.
+      // A pause of the handle and a stop never call it.
+      //
+      // Gives the handle of the voice: `el`, `pause()`, `resume()`, `stop()` and `position` from 0 to 1.
+      // Gives null when no voice plays: the sound is off, the voice channel is off or the page has no such file.
+      narrate(name, onDone) {
+        if (!live()) return null;
+        hush();
+        if (!A.chan.voice || !files || !files[name]) return null;
+        const el = element(name);
         el.preservesPitch = true;
         el.playbackRate = A.rate;
         let tap = null;
-        try { tap = A.ctx.createMediaElementSource(el); } catch (e) { finishNarration(); return; }
-        out(tap, undefined, "voice");
-        const handle = {el, stop() { el.pause(); try { tap.disconnect(); } catch (e) { /* already apart */ } }};
-        el.onended = () => { if (A.narr === handle) finishNarration(); };
-        el.onerror = () => { if (id === A.narrId) finishNarration(); };
-        A.narr = handle;
+        const h = {el, held: false, over: false, direct: foreign(files[name])};
+        if (h.direct) el.volume = direct();
+        else {
+          try { tap = A.ctx.createMediaElementSource(el); } catch (e) { return null; }
+          out(tap, undefined, "voice");
+        }
+        // The voice leaves: the loops come back up, and the handle is no longer the voice of the page.
+        const leave = () => {
+          if (h.over) return false;
+          h.over = true;
+          el.onended = el.onerror = null;
+          if (tap) { try { tap.disconnect(); } catch (e) { /* already apart */ } }
+          if (A.narr === h) { A.narr = null; duck(1); }
+          return true;
+        };
+        const finish = ok => { if (leave() && typeof onDone === "function") onDone(ok); };
+        // A start that the pause of the handle cuts short is not a failure.
+        const start = () => {
+          const started = el.play();
+          if (started && started.catch) started.catch(() => { if (!h.held) finish(false); });
+        };
+        h.pause = () => { if (h.over) return; h.held = true; el.pause(); };
+        h.resume = () => { if (h.over || !h.held) return; h.held = false; start(); };
+        h.stop = () => { if (leave()) el.pause(); };
+        Object.defineProperty(h, "position", {get: () => (el.duration > 0 ? Math.min(1, el.currentTime / el.duration) : 0)});
+        el.onended = () => finish(true);
+        el.onerror = () => finish(false);
+        A.narr = h;
         duck(0.35);
-        const started = el.play();
-        if (started && started.catch) started.catch(() => { if (id === A.narrId) finishNarration(); });
+        start();
+        return h;
       },
-      // Asks the network for the sound `name` ahead of its turn, so that it starts at once.
+      // The handle of the voice that speaks or is held, or null.
+      get voice() { return A.narr; },
+      // Asks the network for the narration `name` ahead of its turn: its element waits for it, and plays it at its turn.
       preload(name) {
-        if (!files || !files[name] || A.warm.has(name) || typeof fetch !== "function") return;
-        A.warm.add(name);
-        fetch(files[name]).catch(() => {});
+        if (!files || !files[name] || A.warm.has(name) || typeof Audio !== "function") return;
+        if (A.warm.size >= WARM_LIMIT) {
+          const [oldest, el] = A.warm.entries().next().value;
+          A.warm.delete(oldest);
+          el.removeAttribute("src");
+          el.load();
+        }
+        const el = new Audio(files[name]);
+        el.preload = "auto";
+        A.warm.set(name, el);
       },
       // The speed of the voices: 1 is the speed of the recording.
       rate(r) {
@@ -344,15 +393,6 @@
         if (A.narr) A.narr.el.playbackRate = A.rate;
       },
       get speed() { return A.rate; },
-      // Resolves when the narration that plays is over: with true when it waited for the voice to end,
-      // with false at once when none plays or when a moment is skipped.
-      narrated() {
-        if (!A.narrDone) return Promise.resolve(false);
-        return new Promise(done => {
-          const watch = setInterval(() => { if (T.seeking || !A.narrDone) { clearInterval(watch); done(false); } }, 50);
-          A.narrDone.then(() => { clearInterval(watch); done(!T.seeking); });
-        });
-      },
       // Plays the sound `name` again and again, at `volume`, fading in.
       // Called again, it moves the volume of the loop.
       loop(name, volume) {
@@ -478,8 +518,9 @@
 
   const LABELS = {sound: "Sound", volume: "Volume", fx: "Effects", music: "Music", voice: "Voice", speed: "Speed of the voice"};
 
-  // The controls of the sound: a volume, the Sound button and a button for each of the `channels` that the page plays.
-  // The buttons of the channels show once the sound is on.
+  // The controls of the sound: the Sound button, a volume and a button for each of the `channels` that the page plays.
+  // The Sound button is a mark with no text, pressed while the sound is on.
+  // The volume and the buttons of the channels show once the sound is on.
   // `labels` words them.
   function controls(labels, channels) {
     const L = {...LABELS, ...(labels || {})};
@@ -493,8 +534,9 @@
     const snd = make("button", "dkt-snd");
     snd.type = "button";
     snd.setAttribute("aria-pressed", "false");
-    snd.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="on" d="M16 8a5 5 0 010 8M19 5a9 9 0 010 14"/><path class="off" d="M17 9l5 6M22 9l-5 6"/></svg><span></span>';
-    snd.querySelector("span").textContent = L.sound;
+    snd.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="on" d="M16 8a5 5 0 010 8M19 5a9 9 0 010 14"/><path class="off" d="M17 9l5 6M22 9l-5 6"/></svg>';
+    snd.setAttribute("aria-label", L.sound);
+    snd.title = L.sound;
     const group = make("div", "dkt-chan");
     group.setAttribute("role", "group");
     group.setAttribute("aria-label", L.sound);
@@ -516,7 +558,7 @@
       group.appendChild(rate);
     }
     group.hidden = group.children.length < 2;
-    return {vol, snd, group, buttons, rate, nodes: [vol, snd, group]};
+    return {vol, snd, group, buttons, rate, nodes: [snd, vol, group]};
   }
 
   const api = {create, bind, controls, CHANNELS, CUES: Object.keys(CUES), THEMES: Object.keys(THEMES)};

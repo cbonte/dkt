@@ -3,7 +3,7 @@
 The scenes, the slides and the scripts of a site share 1 sound engine.  
 It makes its sounds in the browser, so a cue weighs nothing.
 
-The sound is off until the reader presses the Sound button, which is also the gesture that lets the browser play.  
+The sound is off until the reader presses the Sound button, a speaker mark with no text, which is also the gesture that lets the browser play.  
 The browser keeps the choice and the volume for the next visit.  
 A sound that was on starts again at the first click or key of that visit.
 
@@ -81,7 +81,7 @@ A page with slides chooses a theme, a music and the voice of each slide in its a
 <!-- site: slide narration=intro.mp3 -->
 ```
 
-The presentation gets a Sound button and a volume in its bar.  
+The presentation gets a Sound button and a volume in its bar, the volume showing while the sound is on.  
 It plays the cue of the event `slide` at each change, the voice of the slide that shows and the music in a loop.  
 See [Slides](slides.md).
 
@@ -104,13 +104,29 @@ sound.cue("success");
 | `sound.theme(name)`               | chooses the theme                                              |
 | `sound.event(kind, options)`      | plays the cue that the theme gives to the event                |
 | `sound.cue(name, semitones, pan)` | plays a cue                                                    |
-| `sound.narrate(name)`             | plays a file as a voice, which lowers the loops                |
+| `sound.narrate(name, onDone)`     | plays a file as a voice, which lowers the loops                |
+| `sound.preload(name)`             | loads the file of a voice before its turn                      |
 | `sound.rate(speed)`               | sets the speed of the voices, from 0.5 to 2                    |
 | `sound.loop(name, volume)`        | plays a file again and again                                   |
 | `sound.fade(name, volume, ms)`    | brings a loop to a volume                                      |
 
 The clock has a `seeking` flag.  
 While it is true, nothing plays.
+
+`narrate` gives the handle of the voice, or null when no voice plays.
+
+| Handle     | Is                                      |
+| ---------- | --------------------------------------- |
+| `el`       | the audio element                       |
+| `pause()`  | holds the voice                         |
+| `resume()` | lets the held voice go on               |
+| `stop()`   | ends the voice                          |
+| `position` | how far the voice has gone, from 0 to 1 |
+
+`onDone(ok)` is called once, with true when the voice ends and with false when it fails to load or to start.  
+A pause and a stop never call it.  
+A voice that `preload` loaded plays from the same element, so the file is fetched once.  
+A voice of another origin plays from its element alone, at the volume of the page.
 
 ## Files
 

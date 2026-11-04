@@ -24,19 +24,28 @@ A block quote that starts with `Notes:` holds the notes of the slide.
 ```
 
 The notes are hidden on the page.  
-The key `n` shows them in the presentation.
+The key `n` and the Notes button show them in the presentation.
 
-| Key                | Does                      |
-| ------------------ | ------------------------- |
-| right arrow, space | shows the next slide      |
-| left arrow         | shows the previous slide  |
-| `Home`, `End`      | shows the first, the last |
-| `n`                | shows or hides the notes  |
-| `Esc`              | leaves the presentation   |
+| Key                                        | Does                                              |
+| ------------------------------------------ | ------------------------------------------------- |
+| right arrow, down arrow, `PageDown`, space | shows the next part, or the next slide            |
+| left arrow, up arrow, `PageUp`             | shows the previous part, or starts the slide over |
+| `Home`, `End`                              | shows the first slide, the last slide             |
+| `k`, `p`                                   | plays or pauses                                   |
+| `n`                                        | shows or hides the notes                          |
+| `s`                                        | opens the presenter window                        |
+| `Esc`                                      | leaves the presentation                           |
 
-The button Present opens the first slide.  
+The button Presenter and the key `s` open a window with the notes of the slide, the title of the next slide and a timer, which follows the slide and drives it with its buttons and its arrow keys.  
+The button Present opens the first slide on the whole screen.  
 The address `#slide-3` opens the slide 3.  
-Print gives one slide per page.
+Print gives one slide per page, also during the presentation.
+
+The keys leave alone a key typed in a field of the slide.  
+They leave alone a key held with `Ctrl`, `Alt` or the command key.  
+They leave alone an arrow that a widget of the slide takes, such as a carousel.  
+Space presses the button that holds the focus.  
+A held `k`, `p` or `n` acts once.
 
 ## Header and footer
 
@@ -151,9 +160,49 @@ Words that no part of the slide holds stop the build.
 Without sound, the arrow keys step through the same parts, and the right arrow after the last one shows the next slide.  
 Another slide, the end of the presentation and the sound turned off stop the chain.
 
+## Steps and arrivals
+
+A slide always starts at its beginning: after the right arrow on its last part, the left arrow, a click on its cell, Auto, the button that starts it over, `Home` and `End`.  
+At its beginning, nothing is framed.  
+With the sound and the voice on, its narrations play from the first one.
+
+The right arrow shows the next part, else the next slide, and does nothing after the last part of the last slide.
+
+| Where                                                           | The left arrow shows              |
+| --------------------------------------------------------------- | --------------------------------- |
+| on a part after the first                                       | the previous part                 |
+| on the first part, less than 2.5 seconds after it began to play | the previous slide                |
+| on the first part, later or in silence                          | the same slide from its beginning |
+| at the beginning of the slide                                   | the previous slide                |
+
+A part that the arrows reach plays its narration while the voice runs.  
+In pause or without sound, the arrows only show the part and its caption.  
+The left arrow on the first part that a `say` frames goes back past the narration of the slide.
+
+## Play and pause
+
+| Press of Play                       | Does                                             |
+| ----------------------------------- | ------------------------------------------------ |
+| while a voice or a wait runs        | pauses the voice, the silence and the next slide |
+| in pause                            | goes on from where it stopped                    |
+| when nothing runs                   | tells the slide again from its beginning         |
+| without sound or with the voice off | turns them on and tells the slide                |
+
+The button reads Pause while a narration plays, during the silence between 2 narrations and while the next slide waits.  
+A slide reached in pause stays silent and paused, and Play tells it from its beginning.  
+A voice reached in pause is never the voice that was held before.  
+A tab that hides pauses the presentation.  
+A slide without narration rests, and Auto waits there for the arrow or a click.  
+A deck without narration has no Play and no Auto button.
+
+A narration that fails to load leaves its caption the time to read it, then the next one plays.  
+After 2 failures in a row, the voice stops and the bar says Voice unavailable.  
+Play tries the voice again.
+
 ## Reveal
 
-The flag `reveal` of the `page` annotation hides the list items and the blocks that a narration frames until it reaches them.
+The flag `reveal` of the `page` annotation hides the list items and the blocks that a narration frames until it reaches them.  
+The parts of the first narration that frames show from the beginning, so that a slide never opens empty.
 
 ```
 <!-- site: page slides reveal -->
@@ -165,8 +214,13 @@ On the page, outside the presentation, everything shows.
 ## Captions, speed and progress
 
 The presentation bar has a Captions button, which shows the `caption` of the narration under the slide.  
+The caption shows as it is written, with the names of the speakers it holds.  
 Without sound, the caption of the part that the arrows reach shows too.  
+A deck without caption has no Captions button.  
 The Auto button shows the next slide a moment after the last narration of a slide ends, while the sound is on.  
+Auto is on at first, and the browser keeps the choice.  
+Auto turned off during that moment keeps the slide.  
 The Speed button of the sound goes through 1, 1.25 and 1.5 times the speed of the recording, with the pitch of the voice kept.  
 A bar above the controls has a cell for each slide, as wide as its narrations are many.  
-A cell fills as the narrations of its slide are told, and a click on it shows the slide.
+A cell is full for a slide that was passed, and fills with the voice of the current slide.  
+A click on a cell shows the slide from its beginning, and the cells change at once.
