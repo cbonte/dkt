@@ -51,3 +51,10 @@
 | ---- | ---- | -------- | ----- |
 | `playground` | Run dkt as WebAssembly in a page, so that a reader edits a document and sees its rendering. | 2 | Planned |
 | `convert` | Write a document as Typst source, for print and PDF. | 2 | Planned |
+
+## 0.6.0 Films and PDF through Chrome
+
+| Area | Work | Priority | State |
+| ---- | ---- | -------- | ----- |
+| `film` | Play a scene of a page in Chrome on a virtual clock, and write its frames and its narration as a video or a GIF with `dkt film`. | 2 | Planned |
+| `pdf` | Write a page or a deck as a PDF through Chrome, with a scene as 1 image for each step, from `dkt pdf`. | 2 | Planned |
