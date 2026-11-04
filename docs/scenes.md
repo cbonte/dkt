@@ -42,6 +42,7 @@ done = "Answered"
 | `[[sources]]`, `[[targets]]`          | the sets that the reader can choose and what they link to                                                |
 | `[[scene]]`                           | 1 scene, see below                                                                                       |
 | `autonext`                            | the seconds before the next scene starts by itself, 10 by default, 0 for never                           |
+| `continue`                            | the page after this block, as `{ text = "Next", href = "next.md" }`, offered once the last scene is over |
 
 A block needs a `figure`, a `program` or a `script`, and at least 1 `[[scene]]`.  
 The story and the block must name the same scenes.
@@ -68,6 +69,19 @@ A text in `steps` and `notes` may hold `code` spans between backticks.
 
 The `href` of a `deeper` link is a page of the site, written as a path from the page with an optional `#key` that opens a scene, or an address.  
 A page that the site serves is written with the address it has there.
+
+### A figure written as a template
+
+A `figure` whose name ends in `.j2` is a template of the block: dkt writes the drawing from it with the `vars` table of the block.  
+It repeats a part, reads a number or shares drawings between figures, with `for`, `{{ name }}`, `include` and `import`.
+
+```toml
+figure = "row.svg.j2"
+vars = { n = 8 }
+```
+
+An `include` and an `import` name a file by its path from the folder of the page.  
+A name that the template reads and `vars` does not give stops the build.
 
 ### Sources, targets and labels
 
@@ -241,6 +255,19 @@ A name that nothing defines stops the build.
 | commands           | `move moveAll follow travel travelPath compute wave grow light flash row rowNote plan delete camera`            |
 | the drawing        | `addClass removeClass contains attr setAttr data retext style pos centre select query textWidth box`            |
 | routes             | `named startOf lengthOf backwards`                                                                              |
+
+## What the lint checks
+
+`dkt lint` reads each `scenes` block of a page.  
+It reports the mistakes that stop the build, with the build's own message, and what the build lets through:
+
+| Report                                         | Meaning                                                       |
+| ---------------------------------------------- | ------------------------------------------------------------- |
+| the story or the block does not read           | the same message as the build, found before it                |
+| a figure above 100 KiB                         | a page with several figures becomes slow to load              |
+| a scene whose narrations differ from its steps | a step would have no voice, or a voice no step                |
+| a scene with no narration beside one that has  | the voice would stop between 2 scenes                         |
+| a `deeper` link to a file that does not exist  | the link would lead nowhere                                   |
 
 ## The controls
 

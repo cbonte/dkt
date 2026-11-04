@@ -35,6 +35,11 @@ pub struct Args {
     /// NAME, and leave the rest of DIR as it is.
     #[arg(long, value_name = "NAME")]
     docs_version: Option<String>,
+
+    /// Build from another tree: every path of the properties file that begins with PREFIX begins with PATH
+    /// instead. It can be given several times. A path is read from the folder of the properties file.
+    #[arg(long = "use", value_name = "PREFIX=PATH")]
+    uses: Vec<String>,
 }
 
 pub fn run(args: &Args) -> Result<ExitCode> {
@@ -45,6 +50,7 @@ pub fn run(args: &Args) -> Result<ExitCode> {
         lint: !args.no_lint,
         only: args.only.clone(),
         docs_version: args.docs_version.clone(),
+        uses: args.uses.clone(),
     })?;
     match report.versions {
         Some(count) => eprintln!(

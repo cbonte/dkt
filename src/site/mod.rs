@@ -52,6 +52,24 @@ pub struct Options {
     pub only: Vec<String>,
     /// The version of the documentation that the build writes into `out/NAME`.
     pub docs_version: Option<String>,
+    /// `PREFIX=PATH`: each path of the properties file that begins with PREFIX begins with PATH instead.
+    pub uses: Vec<String>,
+}
+
+/// The properties file with each quoted path that begins with a prefix of `uses` written with the path
+/// that replaces it, so that a site pinned to released sources can be built from other trees.
+fn apply_uses(text: &str, uses: &[String]) -> Result<String> {
+    let mut text = text.to_string();
+    for use_ in uses {
+        let Some((prefix, path)) = use_.split_once('=') else {
+            bail!("--use takes PREFIX=PATH, not {use_}");
+        };
+        if prefix.is_empty() || path.is_empty() {
+            bail!("--use takes PREFIX=PATH, not {use_}");
+        }
+        text = text.replace(&format!("\"{prefix}"), &format!("\"{path}"));
+    }
+    Ok(text)
 }
 
 /// The part of a site that a build is asked for.
@@ -913,6 +931,7 @@ pub fn layout(config: &Path) -> Result<Layout> {
 pub fn build(opts: &Options) -> Result<Report> {
     let text = fs::read_to_string(&opts.config)
         .with_context(|| format!("cannot read {}", opts.config.display()))?;
+    let text = apply_uses(&text, &opts.uses)?;
     refuse_the_repository(&text, &opts.config)?;
     let cfg: Config = toml::from_str(&text)
         .with_context(|| format!("cannot read the properties in {}", opts.config.display()))?;
@@ -1507,6 +1526,18 @@ pub fn build(opts: &Options) -> Result<Report> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn use_builds_a_site_pinned_to_released_sources_from_other_trees() {
+        let text = "src = \".src/soups/docs/a.md\"\nsrc = \".src/other/b.md\"\n";
+        let uses = vec![".src/soups=../guide".to_string()];
+        assert_eq!(
+            apply_uses(text, &uses).unwrap(),
+            "src = \"../soups/docs/a.md\"\nsrc = \".src/other/b.md\"\n"
+        );
+        assert!(apply_uses(text, &["nowhere".to_string()]).is_err());
+        assert!(apply_uses(text, &["=x".to_string()]).is_err());
+    }
+
     use super::*;
 
     #[test]

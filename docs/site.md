@@ -49,3 +49,15 @@ dkt site --only section:3.4 --only home -o public
 Before anything is written, the documents are checked as `dkt lint` does, with its default rules and the changes of `[lint]`.  
 A finding stops the build and is printed as `file:line:column: rule: message`.  
 A page hidden by a `page` annotation is not served, not listed and not linked to.
+
+## Build from other trees
+
+A site can pin its sources, as submodules of a release for example, so that a page that is not in the pinned tree cannot be previewed.
+`dkt site --use PREFIX=PATH` writes each quoted path of the properties file that begins with PREFIX with PATH instead:
+
+```sh
+dkt site dkt.toml --use .src/soups=../guide
+```
+
+PATH is read from the folder of the properties file.
+The option can be given several times, and it changes nothing in the file.

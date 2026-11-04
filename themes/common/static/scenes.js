@@ -155,7 +155,7 @@
       const go = END.querySelector('[data-end="go"]');
       if (go) go.textContent = nextName();
     }
-    const nextScene = () => { const at = D.scenes.findIndex(s => s.key === CTL.key); return at >= 0 ? D.scenes[at + 1] : undefined; };
+    const nextScene = () => { const at = order.indexOf(CTL.key); return at >= 0 && order[at + 1] ? sceneOf(order[at + 1]) : undefined; };
     const nextName = () => { const n = nextScene(); return n ? `${L.goNext}: ${n.name || n.title || n.key}` : ""; };
     const link = l => `<li><a href="${esc(l.href)}">${esc(l.text)}</a></li>`;
 
@@ -385,8 +385,9 @@
       const s = sceneOf(CTL.key), next = nextScene();
       const actions = [];
       if (next) actions.push(`<button type="button" data-end="go" class="dkt-end-main"></button><button type="button" data-end="stay">${esc(L.stay)}</button>`);
+      if (!next && D.continue) actions.push(`<a class="dkt-end-main dkt-end-page" href="${esc(D.continue.href)}">${esc(D.continue.text)}</a>`);
       actions.push(`<button type="button" data-end="again">${esc(L.again)}</button>`);
-      if (!next && D.scenes.length > 1) actions.push(`<button type="button" data-end="first">${esc(L.firstScene)}</button>`);
+      if (!next && order.length > 1) actions.push(`<button type="button" data-end="first">${esc(L.firstScene)}</button>`);
       END.querySelector(".dkt-end-title").textContent = next ? L.upNext : L.finished;
       END.querySelector(".dkt-end-next").textContent = next ? (next.title || next.name || next.key) : "";
       END.querySelector(".dkt-end-actions").innerHTML = actions.join("");
@@ -689,7 +690,7 @@
         const next = nextScene();
         if (end.dataset.end === "go" && next) start(next.key, 0, false);
         else if (end.dataset.end === "again") start(CTL.key, 0, false);
-        else if (end.dataset.end === "first") start(D.scenes[0].key, 0, false);
+        else if (end.dataset.end === "first") start(order[0], 0, false);
         else stopNext();
         return;
       }

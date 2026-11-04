@@ -560,6 +560,38 @@ fn check_scenes(src: &Source<'_>, out: &mut Vec<Finding>) {
     }
 }
 
+/// Checks the `scenes` blocks: the story reads, the files exist, the narration matches the steps.
+fn check_scenes_blocks(src: &Source<'_>, out: &mut Vec<Finding>) {
+    let dir = src.path.parent().unwrap_or(Path::new("."));
+    let mut held: Option<(usize, String)> = None;
+    for (event, range) in Parser::new_ext(src.text, parser_options()).into_offset_iter() {
+        match event {
+            Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info)))
+                if info.split_whitespace().next() == Some("scenes") =>
+            {
+                held = Some((range.start, String::new()));
+            }
+            Event::Text(text) => {
+                if let Some((_, body)) = &mut held {
+                    body.push_str(&text);
+                }
+            }
+            Event::End(TagEnd::CodeBlock) => {
+                if let Some((at, body)) = held.take() {
+                    for message in crate::scenes::figure::problems(&body, dir) {
+                        out.push(src.finding(
+                            at,
+                            Rule::SiteAnnotation,
+                            format!("scenes: {message}"),
+                        ));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 /// The widgets that a `tabs` widget may hold, 1 level deep.
 const NESTED_IN_TABS: [&str; 2] = ["steps", "checklist"];
 
@@ -640,6 +672,7 @@ pub fn check(path: &Path, text: &str, enabled: &HashSet<Rule>, line_length: usiz
     if enabled.contains(&Rule::SiteAnnotation) {
         check_annotations(&src, &mut out);
         check_scenes(&src, &mut out);
+        check_scenes_blocks(&src, &mut out);
     }
     check_widget_files(&src, enabled, &mut out);
     check_lines(&src, enabled, line_length, &mut out);

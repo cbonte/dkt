@@ -46,6 +46,8 @@ struct Spec {
     script: Option<String>,
     title: Option<String>,
     #[serde(default)]
+    vars: toml::Table,
+    #[serde(default)]
     sounds: std::collections::BTreeMap<String, String>,
     #[serde(default)]
     scene: Vec<toml::Table>,
@@ -64,6 +66,22 @@ fn texts(scene: &toml::Table, key: &str) -> Vec<String> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// The page that a block sends the reader to once its last scene is over: its text and the address it has on the site.
+fn continue_of(spec: &Spec, served: Served<'_>) -> Result<Option<(String, String)>> {
+    let Some(link) = spec.rest.get("continue") else {
+        return Ok(None);
+    };
+    let text = link.get("text").and_then(toml::Value::as_str);
+    let href = link.get("href").and_then(toml::Value::as_str);
+    let (Some(text), Some(href)) = (text, href) else {
+        bail!("continue needs a text and an href");
+    };
+    let address = served
+        .and_then(|address| address(href).ok())
+        .unwrap_or_else(|| href.to_string());
+    Ok(Some((text.to_string(), address)))
 }
 
 /// The `deeper` links of a scene: the text of each and the address it goes to.
@@ -94,6 +112,99 @@ fn deeper_of(scene: &toml::Table, served: Served<'_>) -> Result<Vec<(String, Str
     Ok(out)
 }
 
+/// The drawing that a template writes: the text of `svg` rendered with the `vars` of the block.
+/// A name that the template reads and the block does not give is an error, and an `include` or an
+/// `import` names a file by its path from the folder of the page.
+fn render_figure(svg: &str, dir: Option<&Path>, vars: &toml::Table) -> Result<String> {
+    let mut env = minijinja::Environment::new();
+    env.set_undefined_behavior(minijinja::UndefinedBehavior::Strict);
+    env.set_auto_escape_callback(|_| minijinja::AutoEscape::None);
+    env.set_loader(minijinja::path_loader(dir.unwrap_or(Path::new("."))));
+    env.render_str(svg, minijinja::Value::from_serialize(vars))
+        .map_err(|e| anyhow::anyhow!("{e:#}"))
+}
+
+/// The largest figure of a block that the lint lets through, in bytes.
+const FIGURE_LIMIT: usize = 100 * 1024;
+
+/// What `dkt lint` says of a `scenes` block: the mistakes that stop the build, and what a reader of
+/// the page would meet that the build lets through.
+/// `dir` is the folder of the page.
+pub fn problems(body: &str, dir: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Err(why) = expand(body, Some(dir), "lint", None) {
+        out.push(format!("{why:#}"));
+        return out;
+    }
+    let Ok(spec) = toml::from_str::<Spec>(body) else {
+        return out;
+    };
+    if let Ok(meta) = std::fs::metadata(dir.join(&spec.figure))
+        && meta.len() as usize > FIGURE_LIMIT
+    {
+        out.push(format!(
+            "the figure {} weighs {} KiB, above the {} KiB that a page carries well",
+            spec.figure,
+            meta.len() / 1024,
+            FIGURE_LIMIT / 1024
+        ));
+    }
+    if let Some(path) = spec
+        .rest
+        .get("continue")
+        .and_then(|c| c.get("href"))
+        .and_then(toml::Value::as_str)
+        .and_then(|h| h.split('#').next())
+        && !path.is_empty()
+        && !path.contains("://")
+        && !dir.join(path).exists()
+    {
+        out.push(format!("continue points to {path}, which does not exist"));
+    }
+    let voiced: Vec<&str> = spec
+        .scene
+        .iter()
+        .filter(|s| !texts(s, "narration").is_empty())
+        .filter_map(|s| s.get("key").and_then(toml::Value::as_str))
+        .collect();
+    for s in &spec.scene {
+        let key = s
+            .get("key")
+            .and_then(toml::Value::as_str)
+            .unwrap_or_default();
+        let steps = texts(s, "steps").len();
+        let voices = texts(s, "narration").len();
+        if voices > 0 && voices != steps {
+            out.push(format!(
+                "the scene {key} has {steps} steps and {voices} narrations"
+            ));
+        }
+        if voices == 0 && !voiced.is_empty() {
+            out.push(format!(
+                "the scene {key} has no narration, while the scene {} has one",
+                voiced[0]
+            ));
+        }
+        for link in s
+            .get("deeper")
+            .and_then(toml::Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let Some(href) = link.get("href").and_then(toml::Value::as_str) else {
+                continue;
+            };
+            let path = href.split('#').next().unwrap_or_default();
+            if !path.is_empty() && !path.contains("://") && !dir.join(path).exists() {
+                out.push(format!(
+                    "a deeper link of the scene {key} points to {path}, which does not exist"
+                ));
+            }
+        }
+    }
+    out
+}
+
 /// A text as HTML, with each `code` span between backticks written as a `code` element.
 /// A text with an odd number of backticks keeps them as written.
 fn inline(text: &str) -> String {
@@ -119,6 +230,12 @@ pub fn expand(body: &str, dir: Option<&Path>, prefix: &str, served: Served<'_>) 
     let svg_path = in_dir(&spec.figure);
     let svg = std::fs::read_to_string(&svg_path)
         .with_context(|| format!("the block names {}, which cannot be read", spec.figure))?;
+    let svg = if spec.figure.ends_with(".j2") {
+        render_figure(&svg, dir, &spec.vars)
+            .with_context(|| format!("the figure {} does not render", spec.figure))?
+    } else {
+        svg
+    };
     let source = match (&spec.program, &spec.script) {
         (Some(_), Some(_)) => bail!("a block has a program or a script, not both"),
         (Some(file), None) => std::fs::read_to_string(in_dir(file))
@@ -195,6 +312,12 @@ pub fn expand(body: &str, dir: Option<&Path>, prefix: &str, served: Served<'_>) 
         data.insert("title".into(), title.clone().into());
     }
     data.insert("scenes".into(), serde_json::to_value(&scenes)?);
+    if let Some((text, href)) = continue_of(&spec, served)? {
+        data.insert(
+            "continue".into(),
+            serde_json::json!({"text": text, "href": href}),
+        );
+    }
     let tree = program.to_json();
     if names_a(&tree, "key") {
         data.insert("keys".into(), true.into());
@@ -641,6 +764,94 @@ mod tests {
             format!("{err:#}").contains("needs a text and an href"),
             "{err:#}"
         );
+    }
+
+    #[test]
+    fn the_lint_reports_what_the_build_lets_through() {
+        let d = dir("lint");
+        let two = "scene one\n  wait 1s\nend\nscene two\n  wait 1s\nend\n";
+        let block = |extra: &str, more: &str| {
+            format!(
+                "figure = \"f.svg\"\nscript = '''\n{two}'''\n[sounds]\na = \"a.wav\"\n\n[[scene]]\nkey = \"one\"\nsteps = [\"A\", \"B\"]\nnarration = [{extra}]\n{more}\n[[scene]]\nkey = \"two\"\nsteps = [\"C\"]\n"
+            )
+        };
+        std::fs::write(d.join("a.wav"), b"x").unwrap();
+        let mismatch = problems(&block("\"a\"", ""), &d);
+        assert!(
+            mismatch
+                .iter()
+                .any(|m| m.contains("2 steps and 1 narrations")),
+            "{mismatch:?}"
+        );
+        let silent = problems(&block("\"a\", \"a\"", ""), &d);
+        assert!(
+            silent
+                .iter()
+                .any(|m| m.contains("scene two has no narration")),
+            "{silent:?}"
+        );
+        let away = problems(
+            &block(
+                "\"a\", \"a\"",
+                "deeper = [{ text = \"x\", href = \"gone.md#k\" }]\n",
+            ),
+            &d,
+        );
+        assert!(
+            away.iter()
+                .any(|m| m.contains("gone.md, which does not exist")),
+            "{away:?}"
+        );
+        let broken = problems("figure = \"f.svg\"", &d);
+        assert!(!broken.is_empty());
+    }
+
+    #[test]
+    fn a_figure_can_be_a_template_of_the_block() {
+        let d = dir("template");
+        std::fs::write(
+            d.join("f.svg.j2"),
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 20\" aria-label=\"a row\">{% for i in range(n) %}<rect id=\"r{{ i }}\" x=\"{{ i * 10 }}\" width=\"8\" height=\"8\"/>{% endfor %}<g data-anim=\"\"></g></svg>",
+        )
+        .unwrap();
+        let block = |vars: &str| {
+            block("scene one\n  wait 1s\nend\n").replace(
+                "figure = \"f.svg\"",
+                &format!("figure = \"f.svg.j2\"\n{vars}"),
+            )
+        };
+        let html = expand(&block("vars = { n = 3 }\n"), Some(&d), "p", None).unwrap();
+        assert!(html.contains("id=\"p-r2\""), "{html}");
+        assert!(!html.contains("id=\"p-r3\""), "{html}");
+        let err = expand(&block(""), Some(&d), "p", None).unwrap_err();
+        assert!(format!("{err:#}").contains("does not render"), "{err:#}");
+    }
+
+    #[test]
+    fn a_block_sends_the_reader_to_the_next_page_when_it_is_over() {
+        let d = dir("continue");
+        let text = format!(
+            "continue = {{ text = \"Next page\", href = \"next.md\" }}\n{}",
+            block("scene one\n  wait 1s\nend\n")
+        );
+        let site =
+            |file: &str| -> Result<String> { Ok(format!("/site/{}", file.replace(".md", "/"))) };
+        let html = expand(&text, Some(&d), "p", Some(&site)).unwrap();
+        assert!(
+            html.contains("\"continue\":{\"href\":\"/site/next/\",\"text\":\"Next page\"}"),
+            "{html}"
+        );
+        let gone = problems(&text, &d);
+        assert!(
+            gone.iter()
+                .any(|m| m.contains("next.md, which does not exist")),
+            "{gone:?}"
+        );
+        let bad = format!(
+            "continue = {{ text = \"x\" }}\n{}",
+            block("scene one\n  wait 1s\nend\n")
+        );
+        assert!(expand(&bad, Some(&d), "p", None).is_err());
     }
 
     #[test]

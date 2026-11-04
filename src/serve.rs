@@ -301,6 +301,7 @@ fn build(options: &Serve, out: &Path, base_url: &str) -> Result<usize> {
         lint: true,
         only: Vec::new(),
         docs_version: None,
+        uses: Vec::new(),
     })?;
     Ok(report.pages)
 }
