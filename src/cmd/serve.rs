@@ -20,6 +20,11 @@ pub struct Args {
     /// Address to listen on. Use 0.0.0.0 to serve the other machines of the network.
     #[arg(short, long, default_value = "127.0.0.1:8000", value_name = "ADDRESS")]
     address: String,
+
+    /// Where a tree that the properties file declares lies, instead of its path there: `NAME=PATH`. It can be given
+    /// several times.
+    #[arg(long = "source", value_name = "NAME=PATH")]
+    sources: Vec<String>,
 }
 
 pub fn run(args: &Args) -> Result<ExitCode> {
@@ -28,6 +33,7 @@ pub fn run(args: &Args) -> Result<ExitCode> {
             config: args.config.clone(),
             output: args.output.clone(),
             address: args.address.clone(),
+            sources: args.sources.clone(),
         },
         |url| eprintln!("dkt serve: {url}"),
     )?;

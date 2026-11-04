@@ -13,6 +13,7 @@ mod links;
 mod llms;
 pub(crate) mod scene;
 mod snapshots;
+pub(crate) mod sources;
 mod terminal;
 pub mod versions;
 
@@ -31,7 +32,7 @@ use crate::cmd::lint::rules;
 use crate::page::{self, Hooks, Page};
 use crate::parallel;
 use config::Config;
-use links::{LinkMap, Mirrored, Served, normalize};
+use links::{LinkMap, Mirrored, Served, normalize, normalize_outside};
 
 /// File that marks a directory this module wrote, so that a build only clears its own output.
 const MARKER: &str = ".dkt-site";
@@ -52,24 +53,8 @@ pub struct Options {
     pub only: Vec<String>,
     /// The version of the documentation that the build writes into `out/NAME`.
     pub docs_version: Option<String>,
-    /// `PREFIX=PATH`: each path of the properties file that begins with PREFIX begins with PATH instead.
-    pub uses: Vec<String>,
-}
-
-/// The properties file with each quoted path that begins with a prefix of `uses` written with the path
-/// that replaces it, so that a site pinned to released sources can be built from other trees.
-fn apply_uses(text: &str, uses: &[String]) -> Result<String> {
-    let mut text = text.to_string();
-    for use_ in uses {
-        let Some((prefix, path)) = use_.split_once('=') else {
-            bail!("--use takes PREFIX=PATH, not {use_}");
-        };
-        if prefix.is_empty() || path.is_empty() {
-            bail!("--use takes PREFIX=PATH, not {use_}");
-        }
-        text = text.replace(&format!("\"{prefix}"), &format!("\"{path}"));
-    }
-    Ok(text)
+    /// `NAME=PATH`: the tree that a `[[source]]` of the properties file names lies at PATH.
+    pub sources: Vec<String>,
 }
 
 /// The part of a site that a build is asked for.
@@ -430,7 +415,7 @@ struct GroupView {
 /// Whether the document `src` is named by `pattern`, an exact path or one with a single `*`.
 fn names(pattern: &str, src: &str) -> bool {
     match pattern.split_once('*') {
-        None => normalize(pattern).as_deref() == Some(src),
+        None => normalize_outside(pattern) == normalize_outside(src),
         Some((head, tail)) => {
             src.len() >= head.len() + tail.len()
                 && src.starts_with(head)
@@ -883,6 +868,7 @@ pub struct Layout {
 pub fn layout(config: &Path) -> Result<Layout> {
     let text =
         fs::read_to_string(config).with_context(|| format!("cannot read {}", config.display()))?;
+    let text = sources::resolve(&text, config, &[])?;
     refuse_the_repository(&text, config)?;
     let cfg: Config = toml::from_str(&text)
         .with_context(|| format!("cannot read the properties in {}", config.display()))?;
@@ -931,7 +917,7 @@ pub fn layout(config: &Path) -> Result<Layout> {
 pub fn build(opts: &Options) -> Result<Report> {
     let text = fs::read_to_string(&opts.config)
         .with_context(|| format!("cannot read {}", opts.config.display()))?;
-    let text = apply_uses(&text, &opts.uses)?;
+    let text = sources::resolve(&text, &opts.config, &opts.sources)?;
     refuse_the_repository(&text, &opts.config)?;
     let cfg: Config = toml::from_str(&text)
         .with_context(|| format!("cannot read the properties in {}", opts.config.display()))?;
@@ -1053,7 +1039,7 @@ pub fn build(opts: &Options) -> Result<Report> {
 
     let served: HashMap<String, String> = served_entries
         .iter()
-        .filter_map(|(src, url)| Some((normalize(src)?, url.clone())))
+        .map(|(src, url)| (normalize_outside(src), url.clone()))
         .collect();
     let assets: Vec<Served> = asset_dirs(&cfg);
     let mirrors: Vec<Mirrored> = cfg
@@ -1526,17 +1512,6 @@ pub fn build(opts: &Options) -> Result<Report> {
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn use_builds_a_site_pinned_to_released_sources_from_other_trees() {
-        let text = "src = \".src/soups/docs/a.md\"\nsrc = \".src/other/b.md\"\n";
-        let uses = vec![".src/soups=../guide".to_string()];
-        assert_eq!(
-            apply_uses(text, &uses).unwrap(),
-            "src = \"../soups/docs/a.md\"\nsrc = \".src/other/b.md\"\n"
-        );
-        assert!(apply_uses(text, &["nowhere".to_string()]).is_err());
-        assert!(apply_uses(text, &["=x".to_string()]).is_err());
-    }
 
     use super::*;
 

@@ -19,6 +19,9 @@ pub struct Config {
     /// Groups of pages that get an index page of their own.
     #[serde(default)]
     pub section: Vec<Section>,
+    /// The trees that the documents come from, named so that a table writes `NAME:path`.
+    #[serde(default)]
+    pub source: Vec<SourceDecl>,
     /// The documents the site serves.
     #[serde(default)]
     pub page: Vec<PageEntry>,
@@ -245,4 +248,11 @@ pub struct LintConfig {
     /// The days after which a page that has a `reviewed` or an `updated` date is stale, which the
     /// check reports. Without it the dates are not checked.
     pub stale_after: Option<u32>,
+}
+
+/// A tree that the documents of a site come from.
+#[derive(Debug, Deserialize)]
+pub struct SourceDecl {
+    pub name: String,
+    pub path: String,
 }

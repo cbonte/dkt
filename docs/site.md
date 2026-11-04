@@ -50,14 +50,37 @@ Before anything is written, the documents are checked as `dkt lint` does, with i
 A finding stops the build and is printed as `file:line:column: rule: message`.  
 A page hidden by a `page` annotation is not served, not listed and not linked to.
 
-## Build from other trees
+## Trees of sources
 
-A site can pin its sources, as submodules of a release for example, so that a page that is not in the pinned tree cannot be previewed.
-`dkt site --use PREFIX=PATH` writes each quoted path of the properties file that begins with PREFIX with PATH instead:
+A site can take its documents from trees that live elsewhere, such as the submodules of a release or a clone for each version.
+The properties file declares each tree once and names a path of it as `NAME:path`:
 
-```sh
-dkt site dkt.toml --use .src/soups=../guide
+```toml
+[[source]]
+name = "soups"
+path = ".src/soups"
+
+[[page]]
+src = "soups:docs/start/leek.md"
+url = "/soups/leek/"
 ```
 
-PATH is read from the folder of the properties file.
-The option can be given several times, and it changes nothing in the file.
+`NAME:path` is read in the keys `src` and `pages`.
+A name has 2 characters or more of `a-z`, `0-9`, `-` and `_`, and begins with a letter.
+A text that is not a path, such as a title, is never changed.
+
+Where a tree lies is set in the declaration, and a person can set it elsewhere without touching the file:
+
+| Where                      | Used by                                               |
+| -------------------------- | ----------------------------------------------------- |
+| `path` of the `[[source]]` | everyone, the tree that the site is published from    |
+| `dkt.local.toml`           | one machine: the same `[[source]]` tables, kept out of version control |
+| `--source NAME=PATH`       | one run of `dkt site` or `dkt serve`, over the other 2 |
+
+A path is read from the folder of the properties file.
+`dkt.local.toml` can only move a tree that the properties file declares.
+`dkt serve` watches the trees where they lie, so that a change in a working tree builds the site again.
+
+```sh
+dkt serve --source soups=../soups
+```

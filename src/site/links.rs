@@ -18,6 +18,22 @@ pub fn normalize(path: &str) -> Option<String> {
     Some(parts.join("/"))
 }
 
+/// [`normalize`] for a path that may lie outside the folder of the site: a `..` that nothing precedes stays at the
+/// start of the path, as for a tree of sources that is declared beside the site.
+pub fn normalize_outside(path: &str) -> String {
+    let mut parts: Vec<&str> = Vec::new();
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." if parts.last().is_some_and(|last| *last != "..") => {
+                parts.pop();
+            }
+            p => parts.push(p),
+        }
+    }
+    parts.join("/")
+}
+
 /// The documents the site serves and its asset directories.
 pub struct LinkMap {
     root: PathBuf,
@@ -116,7 +132,13 @@ impl LinkMap {
             return None;
         }
         let dir = from.rsplit_once('/').map_or("", |(d, _)| d);
-        Some((normalize(&format!("{dir}/{path}"))?, frag))
+        let joined = format!("{dir}/{path}");
+        let rel = if dir.starts_with("..") {
+            normalize_outside(&joined)
+        } else {
+            normalize(&joined)?
+        };
+        Some((rel, frag))
     }
 
     /// Where `target`, written in the document `from`, goes on the site. `None` leaves it as

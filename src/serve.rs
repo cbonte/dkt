@@ -56,6 +56,8 @@ pub struct Serve {
     /// The directory the pages are written to, a directory of the system when omitted.
     pub output: Option<PathBuf>,
     pub address: String,
+    /// `NAME=PATH`: where a tree of the properties file lies.
+    pub sources: Vec<String>,
 }
 
 fn content_type(path: &Path) -> &'static str {
@@ -301,7 +303,7 @@ fn build(options: &Serve, out: &Path, base_url: &str) -> Result<usize> {
         lint: true,
         only: Vec::new(),
         docs_version: None,
-        uses: Vec::new(),
+        sources: options.sources.clone(),
     })?;
     Ok(report.pages)
 }
@@ -358,10 +360,16 @@ pub fn run(options: &Serve, ready: impl FnOnce(&str)) -> Result<()> {
             std::thread::spawn(move || handle(stream, &shared));
         }
     });
-    let mut seen = stamp(&watched, &out);
+    let trees = crate::site::sources::trees(&options.config, &options.sources);
+    let stamps = |out: &Path| {
+        trees.iter().fold(stamp(&watched, out), |all, tree| {
+            all.wrapping_add(stamp(tree, out))
+        })
+    };
+    let mut seen = stamps(&out);
     loop {
         std::thread::sleep(POLL);
-        let now = stamp(&watched, &out);
+        let now = stamps(&out);
         if now == seen {
             continue;
         }
@@ -369,7 +377,7 @@ pub fn run(options: &Serve, ready: impl FnOnce(&str)) -> Result<()> {
         let mut settled = now;
         loop {
             std::thread::sleep(SETTLE);
-            let again = stamp(&watched, &out);
+            let again = stamps(&out);
             if again == settled {
                 break;
             }
