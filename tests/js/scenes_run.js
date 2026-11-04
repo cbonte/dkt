@@ -11,18 +11,27 @@ const failures = [];
 (async () => {
   for (const c of cases) {
     const log = [];
+    const written = [];
     class Thing {}
     const host = {
       later: (ms, f) => setTimeout(f, ms / 10),
+      // A case that reads the console calls the built-in `log`, which writes there.
+      console: {log: x => written.push(x), error: x => written.push(`error ${x}`)},
       names: {
         log: x => { log.push(JSON.stringify(x)); },
         wait: ms => new Promise(r => setTimeout(r, ms / 10)),
         thing: () => new Thing(),
         each_of: async (list, f) => { for (const x of list) await f(x); },
+        boom: () => { throw new Error("the figure failed"); },
       },
     };
+    if (c.console !== undefined) delete host.names.log;
     try {
-      if (c.expect !== undefined || c.error !== undefined) {
+      if (c.console !== undefined) {
+        await run.run(c.ast, c.scene || "a", host);
+        await new Promise(r => setTimeout(r, 20));
+        assert.deepStrictEqual(written, c.console);
+      } else if (c.expect !== undefined || c.error !== undefined) {
         let error = null;
         try { await run.run(c.ast, c.scene || "a", host); } catch (e) { error = e.message; }
         if (c.error !== undefined) assert.strictEqual(error, c.error);

@@ -40,8 +40,8 @@
   // `none` is silent.
   const THEMES = {
     none: {},
-    soft: {gain: 0.7, pitch: 0, step: "tick", slide: "tick", emit: "pop", wave: "tick", compute: "riser", arrive: "pop", light: "click"},
-    arcade: {gain: 1, pitch: 5, step: "click", slide: "whoosh", emit: "ding", wave: "tick", compute: "whoosh", arrive: "ding", light: "tick"},
+    soft: {gain: 0.7, pitch: 0, step: "tick", slide: "tick", flash: "pop", wave: "tick", compute: "riser", arrive: "pop", light: "click"},
+    arcade: {gain: 1, pitch: 5, step: "click", slide: "whoosh", flash: "ding", wave: "tick", compute: "whoosh", arrive: "ding", light: "tick"},
   };
 
   // A move shorter than this, in milliseconds, gives its event a cue at most once in that time.

@@ -4,14 +4,52 @@ use super::ast::{Call, Error, Expr, Program, Scene, Stmt, Value};
 use super::lex::{Kind, Token, number_text, tokenize};
 
 /// The words of the language.
-/// They name nothing.
-const RESERVED: &[&str] = &[
-    "let", "if", "then", "elif", "else", "end", "for", "in", "while", "to", "return", "together",
-    "also", "start", "finish", "later", "scene", "and", "or", "not", "true", "false", "none",
-    "over", "via", "along", "speed", "laps", "tracked", "by", "each", "say", "busy", "on", "off",
-    "at", "from", // The words of the commands.
-    "step", "wait", "glide", "move", "compute", "wave", "swell", "light", "add", "drop", "remove",
-    "emit", "row",
+/// They name nothing, and neither do the words of the commands.
+const WORDS: &[&str] = &[
+    "let", "if", "then", "else", "end", "for", "in", "while", "to", "return", "function",
+    "parallel", "async", "await", "after", "scene", "and", "or", "not", "true", "false", "none",
+    "via", "along", "speed", "laps", "tracked", "by", "each", "say", "busy", "on", "off", "at",
+    "all",
+];
+
+/// The words that begin a command.
+const COMMANDS: &[&str] = &[
+    "step",
+    "wait",
+    "move",
+    "compute",
+    "wave",
+    "grow",
+    "light",
+    "addClass",
+    "removeClass",
+    "delete",
+    "flash",
+    "row",
+    "camera",
+];
+
+/// Whether `w` is a word of the language.
+fn reserved(w: &str) -> bool {
+    WORDS.contains(&w) || COMMANDS.contains(&w)
+}
+
+/// The words that the language no longer has, and what a story writes in their place.
+const RETIRED: &[(&str, &str)] = &[
+    ("elif", "else if"),
+    ("together", "parallel"),
+    ("also", "and"),
+    ("start", "async"),
+    ("finish", "await"),
+    ("later", "after"),
+    ("glide", "move"),
+    ("add", "addClass"),
+    ("drop", "removeClass"),
+    ("remove", "delete"),
+    ("emit", "flash"),
+    ("swell", "grow"),
+    ("view", "camera"),
+    ("over", "in"),
 ];
 
 type Parsed<T> = Result<T, Error>;
@@ -24,7 +62,7 @@ pub fn parse(src: &str) -> Parsed<Program> {
     let mut reader = Reader {
         toks: tokenize(src)?,
         p: 0,
-        in_proc: 0,
+        in_function: 0,
     };
     reader.file()
 }
@@ -44,11 +82,44 @@ fn boxed(e: Expr) -> Box<Expr> {
     Box::new(e)
 }
 
+/// The number that a literal gives, with its sign.
+fn number(e: &Expr) -> Option<f64> {
+    match e {
+        Expr::Lit {
+            v: Value::Number(n),
+        } => Some(*n),
+        Expr::Neg { a, .. } => number(a).map(|n| -n),
+        _ => None,
+    }
+}
+
+/// Whether `e` is a rectangle `(x, y, w, h)` written with a width or a height of 0 or less.
+/// A width or a height computed when the story runs is checked by the page.
+fn empty_frame(e: &Expr) -> bool {
+    match e {
+        Expr::List { items, .. } if items.len() == 4 => {
+            items[2..].iter().filter_map(number).any(|n| n <= 0.0)
+        }
+        _ => false,
+    }
+}
+
+/// The error for a word that the language no longer has, or `None` for any other word.
+fn retired(word: &str, line: u32) -> Option<Error> {
+    RETIRED
+        .iter()
+        .find(|(old, _)| *old == word)
+        .map(|(old, new)| Error {
+            line,
+            message: format!("`{old}` is no longer a word of the language: write `{new}`"),
+        })
+}
+
 struct Reader {
     toks: Vec<Token>,
     p: usize,
-    /// How many procedures the statement being read sits in.
-    in_proc: u32,
+    /// How many functions the statement being read sits in.
+    in_function: u32,
 }
 
 impl Reader {
@@ -126,7 +197,7 @@ impl Reader {
     fn ident(&mut self) -> Parsed<String> {
         let t = self.next();
         match t.kind {
-            Kind::Id(w) if !RESERVED.contains(&w.as_str()) => Ok(w),
+            Kind::Id(w) if !reserved(&w) => Ok(w),
             other => fail(
                 t.line,
                 format!("expected a name, found {}", other.describe()),
@@ -375,9 +446,7 @@ impl Reader {
                 "true" => Ok(lit(Value::Bool(true))),
                 "false" => Ok(lit(Value::Bool(false))),
                 "none" => Ok(lit(Value::None)),
-                _ if RESERVED.contains(&w.as_str()) => {
-                    fail(t.line, format!("`{w}` is a word of the language"))
-                }
+                _ if reserved(&w) => fail(t.line, format!("`{w}` is a word of the language")),
                 _ => Ok(Expr::Name {
                     name: w,
                     line: t.line,
@@ -519,10 +588,18 @@ impl Reader {
 
     fn statement(&mut self) -> Parsed<Stmt> {
         let line = self.peek().line;
-        if let Kind::Id(word) = self.peek().kind.clone()
-            && let Some(stmt) = self.keyword_statement(&word, line)?
-        {
-            return Ok(stmt);
+        if let Kind::Id(word) = self.peek().kind.clone() {
+            if let Some(stmt) = self.keyword_statement(&word, line)? {
+                return Ok(stmt);
+            }
+            // A line that begins with a retired word and changes or calls nothing used it as a word.
+            let names_a_value = matches!(
+                self.toks.get(self.p + 1).map(|t| &t.kind),
+                Some(Kind::Op("=" | "+=" | "-=" | "(" | "." | "["))
+            );
+            if !names_a_value && let Some(e) = retired(&word, line) {
+                return Err(e);
+            }
         }
         // An assignment, or a call used as a statement.
         let target = self.postfix()?;
@@ -585,11 +662,12 @@ impl Reader {
                 let body = self.closed_block()?;
                 Stmt::While { c, body, line }
             }
-            "to" => self.proc_statement(line)?,
+            "function" => self.function_statement(line)?,
+            "to" => return fail(line, "`to` no longer begins a function: write `function`"),
             "return" => {
                 self.p += 1;
-                if self.in_proc == 0 {
-                    return fail(line, "`return` outside a procedure");
+                if self.in_function == 0 {
+                    return fail(line, "`return` outside a function");
                 }
                 let e = if self.at_end_of_statement() {
                     None
@@ -599,24 +677,24 @@ impl Reader {
                 self.end_stmt()?;
                 Stmt::Return { e, line }
             }
-            "together" => self.together_statement(line)?,
-            "start" => {
+            "parallel" => self.parallel_statement(line)?,
+            "async" => {
                 self.p += 1;
                 let name = self.ident()?;
                 let body = self.closed_block()?;
-                Stmt::Start { name, body, line }
+                Stmt::Async { name, body, line }
             }
-            "finish" => {
+            "await" => {
                 self.p += 1;
                 let name = self.ident()?;
                 self.end_stmt()?;
-                Stmt::Finish { name, line }
+                Stmt::Await { name, line }
             }
-            "later" => {
+            "after" => {
                 self.p += 1;
                 let ms = self.expr()?;
                 let body = self.closed_block()?;
-                Stmt::Later { ms, body, line }
+                Stmt::After { ms, body, line }
             }
             _ => return self.command(word, line),
         };
@@ -636,16 +714,16 @@ impl Reader {
         let mut arms = Vec::new();
         let c = self.expr()?;
         self.eat_id("then");
-        arms.push((c, self.block(&["elif", "else", "end"])?));
+        arms.push((c, self.block(&["else", "end"])?));
         let mut other = None;
-        loop {
-            if self.eat_id("elif") {
+        // `else if` on 1 line adds an arm, and `else` alone opens the last block.
+        while self.eat_id("else") {
+            if self.eat_id("if") {
                 let c = self.expr()?;
                 self.eat_id("then");
-                arms.push((c, self.block(&["elif", "else", "end"])?));
-            } else if self.eat_id("else") {
-                other = Some(self.block(&["end"])?);
+                arms.push((c, self.block(&["else", "end"])?));
             } else {
+                other = Some(self.block(&["end"])?);
                 break;
             }
         }
@@ -654,7 +732,7 @@ impl Reader {
         Ok(Stmt::If { arms, other, line })
     }
 
-    fn proc_statement(&mut self, line: u32) -> Parsed<Stmt> {
+    fn function_statement(&mut self, line: u32) -> Parsed<Stmt> {
         self.p += 1;
         let name = self.ident()?;
         self.need("(")?;
@@ -668,10 +746,10 @@ impl Reader {
             }
         }
         self.need(")")?;
-        self.in_proc += 1;
+        self.in_function += 1;
         let body = self.closed_block();
-        self.in_proc -= 1;
-        Ok(Stmt::Proc {
+        self.in_function -= 1;
+        Ok(Stmt::Function {
             name,
             params,
             body: body?,
@@ -679,27 +757,29 @@ impl Reader {
         })
     }
 
-    fn together_statement(&mut self, line: u32) -> Parsed<Stmt> {
+    fn parallel_statement(&mut self, line: u32) -> Parsed<Stmt> {
         self.p += 1;
         if self.eat_id("for") {
             let names = self.names()?;
             self.need_id("in")?;
             let src = self.expr()?;
             let body = self.closed_block()?;
-            return Ok(Stmt::TogetherFor {
+            return Ok(Stmt::ParallelFor {
                 names,
                 src,
                 body,
                 line,
             });
         }
-        let mut branches = vec![self.block(&["also", "end"])?];
-        while self.eat_id("also") {
-            branches.push(self.block(&["also", "end"])?);
+        // `and` alone on its line separates the branches.
+        let mut branches = vec![self.block(&["and", "end"])?];
+        while self.eat_id("and") {
+            self.end_stmt()?;
+            branches.push(self.block(&["and", "end"])?);
         }
         self.need_id("end")?;
         self.end_stmt()?;
-        Ok(Stmt::Together { branches, line })
+        Ok(Stmt::Parallel { branches, line })
     }
 
     /// The commands, which read like the story.
@@ -719,31 +799,12 @@ impl Reader {
                 self.end_stmt()?;
                 Self::verb("say", line, vec![e, lit(Value::Bool(busy))])
             }
-            "glide" => {
-                self.p += 1;
-                let mut moves = Vec::new();
-                loop {
-                    let d = self.expr()?;
-                    self.need_id("to")?;
-                    let to = self.expr()?;
-                    moves.push(Self::points(vec![d, to], line));
-                    if !self.eat(",") {
-                        break;
-                    }
-                }
-                self.need_id("over")?;
-                let ms = self.expr()?;
-                let each = if self.eat_id("each") {
-                    self.expr()?
-                } else {
-                    lit(Value::None)
-                };
-                self.end_stmt()?;
-                Self::verb("glide", line, vec![Self::points(moves, line), ms, each])
-            }
             "move" => {
                 self.p += 1;
                 let d = self.expr()?;
+                if self.eat_id("to") {
+                    return self.move_to(d, line).map(Some);
+                }
                 // Through points, or along a path written as an SVG path.
                 let (verb, route) = if self.eat_id("via") {
                     let pts = self.list1()?;
@@ -751,7 +812,7 @@ impl Reader {
                 } else if self.eat_id("along") {
                     ("travelPath", self.expr()?)
                 } else {
-                    return fail(self.peek().line, "expected via or along");
+                    return fail(self.peek().line, "expected to, via or along");
                 };
                 self.need_id("speed")?;
                 let speed = self.expr()?;
@@ -762,7 +823,7 @@ impl Reader {
                     None
                 };
                 let tracked = self.eat_id("tracked");
-                // The procedure told which element the dot is near, as `NAME(label, x)`.
+                // The function told which element the dot is near, as `NAME(label, x)`.
                 let report = if tracked && self.eat_id("by") {
                     lit(Value::Text(self.ident()?))
                 } else {
@@ -795,7 +856,7 @@ impl Reader {
                 self.end_stmt()?;
                 Self::verb("wave", line, vec![l, ms])
             }
-            "swell" => {
+            "grow" => {
                 self.p += 1;
                 let ds = self.list1()?;
                 let on = if self.eat_id("off") {
@@ -806,7 +867,7 @@ impl Reader {
                 };
                 self.end_stmt()?;
                 Self::verb(
-                    "swell",
+                    "grow",
                     line,
                     vec![Self::points(ds, line), lit(Value::Bool(on))],
                 )
@@ -830,32 +891,26 @@ impl Reader {
                 self.end_stmt()?;
                 Self::verb("light", line, vec![part, name, on, inner])
             }
-            "add" | "drop" => {
+            "addClass" | "removeClass" => {
                 self.p += 1;
+                let things = self.list1()?;
                 let class = self.expr()?;
-                self.need_id(if word == "add" { "to" } else { "from" })?;
-                let things = self.list1()?;
                 self.end_stmt()?;
-                let verb = if word == "add" {
-                    "addClass"
-                } else {
-                    "dropClass"
-                };
-                Self::verb(verb, line, vec![class, Self::points(things, line)])
+                Self::verb(word, line, vec![class, Self::points(things, line)])
             }
-            "remove" => {
+            "delete" => {
                 self.p += 1;
                 let things = self.list1()?;
                 self.end_stmt()?;
-                Self::verb("remove", line, vec![Self::points(things, line)])
+                Self::verb("delete", line, vec![Self::points(things, line)])
             }
-            "emit" => {
+            "flash" => {
                 self.p += 1;
+                let text = self.expr()?;
                 self.need_id("at")?;
                 let at = self.expr()?;
-                let text = self.expr()?;
                 self.end_stmt()?;
-                Self::verb("emit", line, vec![at, text])
+                Self::verb("flash", line, vec![at, text])
             }
             "row" => {
                 self.p += 1;
@@ -864,9 +919,63 @@ impl Reader {
                 self.end_stmt()?;
                 Self::verb("row", line, vec![i, text])
             }
+            "camera" => {
+                self.p += 1;
+                // `all` is the whole figure, given to the verb as `none`.
+                let targets = if self.eat_id("all") {
+                    lit(Value::None)
+                } else {
+                    let items = self.list1()?;
+                    if items.iter().any(empty_frame) {
+                        return fail(line, "a frame needs a width and a height above 0");
+                    }
+                    Self::points(items, line)
+                };
+                let ms = if self.eat_id("in") {
+                    self.expr()?
+                } else {
+                    self.refuse_over()?;
+                    lit(Value::None)
+                };
+                self.end_stmt()?;
+                Self::verb("camera", line, vec![targets, ms])
+            }
             _ => return Ok(None),
         };
         Ok(Some(stmt))
+    }
+
+    /// After `move d to`: the moves of several dots at once, then `in` and the time they take.
+    fn move_to(&mut self, d: Expr, line: u32) -> Parsed<Stmt> {
+        let mut moves = vec![Self::points(vec![d, self.expr()?], line)];
+        while self.eat(",") {
+            let d = self.expr()?;
+            self.need_id("to")?;
+            let to = self.expr()?;
+            moves.push(Self::points(vec![d, to], line));
+        }
+        self.refuse_over()?;
+        self.need_id("in")?;
+        let ms = self.expr()?;
+        let each = if self.eat_id("each") {
+            self.expr()?
+        } else {
+            lit(Value::None)
+        };
+        self.end_stmt()?;
+        Ok(Self::verb(
+            "move",
+            line,
+            vec![Self::points(moves, line), ms, each],
+        ))
+    }
+
+    /// Refuses `over`, which gave the time of a move before `in` did.
+    fn refuse_over(&self) -> Parsed<()> {
+        match retired("over", self.peek().line) {
+            Some(e) if self.is_id("over") => Err(e),
+            _ => Ok(()),
+        }
     }
 
     // ---- A file ---------------------------------------------------------------------------------

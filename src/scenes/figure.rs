@@ -66,6 +66,34 @@ fn texts(scene: &toml::Table, key: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// The `deeper` links of a scene: the text of each and the address it goes to.
+/// An address that the site serves is written as the site serves it, and any other stays as written.
+fn deeper_of(scene: &toml::Table, served: Served<'_>) -> Result<Vec<(String, String)>> {
+    let key = scene
+        .get("key")
+        .and_then(toml::Value::as_str)
+        .unwrap_or_default();
+    let Some(list) = scene.get("deeper") else {
+        return Ok(Vec::new());
+    };
+    let Some(list) = list.as_array() else {
+        bail!("the scene {key} has a deeper that is not a list");
+    };
+    let mut out = Vec::new();
+    for item in list {
+        let text = item.get("text").and_then(toml::Value::as_str);
+        let href = item.get("href").and_then(toml::Value::as_str);
+        let (Some(text), Some(href)) = (text, href) else {
+            bail!("a deeper link of the scene {key} needs a text and an href");
+        };
+        let address = served
+            .and_then(|address| address(href).ok())
+            .unwrap_or_else(|| href.to_string());
+        out.push((text.to_string(), address));
+    }
+    Ok(out)
+}
+
 /// A text as HTML, with each `code` span between backticks written as a `code` element.
 /// A text with an odd number of backticks keeps them as written.
 fn inline(text: &str) -> String {
@@ -131,6 +159,33 @@ pub fn expand(body: &str, dir: Option<&Path>, prefix: &str, served: Served<'_>) 
         );
     }
 
+    if let Some(wait) = spec.rest.get("autonext") {
+        let seconds = wait
+            .as_integer()
+            .map(|n| n as f64)
+            .or_else(|| wait.as_float());
+        if !seconds.is_some_and(|n| n >= 0.0) {
+            bail!("autonext is a number of seconds, 0 or more");
+        }
+    }
+    let mut scenes = spec.scene.clone();
+    let mut deeper = Vec::new();
+    for s in &mut scenes {
+        let links = deeper_of(s, served)?;
+        if !links.is_empty() {
+            let resolved: Vec<toml::Value> = links
+                .iter()
+                .map(|(text, href)| {
+                    let mut link = toml::Table::new();
+                    link.insert("text".into(), text.clone().into());
+                    link.insert("href".into(), href.clone().into());
+                    toml::Value::Table(link)
+                })
+                .collect();
+            s.insert("deeper".into(), toml::Value::Array(resolved));
+        }
+        deeper.push(links);
+    }
     let mut data = serde_json::Map::new();
     data.insert("prefix".into(), prefix.into());
     for (k, v) in &spec.rest {
@@ -139,7 +194,7 @@ pub fn expand(body: &str, dir: Option<&Path>, prefix: &str, served: Served<'_>) 
     if let Some(title) = &spec.title {
         data.insert("title".into(), title.clone().into());
     }
-    data.insert("scenes".into(), serde_json::to_value(&spec.scene)?);
+    data.insert("scenes".into(), serde_json::to_value(&scenes)?);
     let tree = program.to_json();
     if names_a(&tree, "key") {
         data.insert("keys".into(), true.into());
@@ -148,6 +203,7 @@ pub fn expand(body: &str, dir: Option<&Path>, prefix: &str, served: Served<'_>) 
     if !sounds.is_empty() {
         data.insert("sounds".into(), serde_json::to_value(&sounds)?);
     }
+    check_camera(&spec, &tree, &svg)?;
     let themed = check_sound(&spec, &tree, &sounds)?;
     if !sounds.is_empty() || themed || SOUND_NAMES.iter().any(|n| names_a(&tree, n)) {
         data.insert("sound".into(), true.into());
@@ -172,6 +228,7 @@ pub fn expand(body: &str, dir: Option<&Path>, prefix: &str, served: Served<'_>) 
         sheets.push_str(&css.replace("</", "<\\/"));
         sheets.push('\n');
     }
+    let sheets = scene::figure_urls(&svg, prefix, &sheets)?;
     let mut out = format!("<div class=\"dkt-scenes\" id=\"{prefix}-scenes\">\n");
     if !sheets.trim().is_empty() {
         let body: Vec<&str> = sheets.lines().filter(|l| !l.trim().is_empty()).collect();
@@ -183,7 +240,7 @@ pub fn expand(body: &str, dir: Option<&Path>, prefix: &str, served: Served<'_>) 
     );
     out.push_str(&figure);
     out.push_str("\n<div class=\"dkt-steps\">");
-    for s in &spec.scene {
+    for (n, s) in spec.scene.iter().enumerate() {
         let key = s
             .get("key")
             .and_then(toml::Value::as_str)
@@ -202,7 +259,20 @@ pub fn expand(body: &str, dir: Option<&Path>, prefix: &str, served: Served<'_>) 
         for step in texts(s, "steps") {
             let _ = write!(out, "<li>{}</li>", inline(&step));
         }
-        out.push_str("</ol></section>");
+        out.push_str("</ol>");
+        if !deeper[n].is_empty() {
+            out.push_str("<ul class=\"dkt-deeper\">");
+            for (text, href) in &deeper[n] {
+                let _ = write!(
+                    out,
+                    "<li><a href=\"{}\">{}</a></li>",
+                    escape::html(href),
+                    escape::html(text)
+                );
+            }
+            out.push_str("</ul>");
+        }
+        out.push_str("</section>");
     }
     out.push_str("</div>\n</div>");
     if spec.source == Some(true) {
@@ -398,6 +468,96 @@ fn check_sound(
     Ok(asked)
 }
 
+/// The keys of the `camera` table of a block.
+const CAMERA_KEYS: &[&str] = &["below", "margin", "duration", "ratio"];
+
+/// The attributes that give a name to a part of the figure that `camera` frames.
+const FRAMED_BY: &[&str] = &["data-part", "data-name"];
+
+/// Stops the build on a `camera` table that does not read, on a `camera` in a block with no camera table,
+/// and on a `camera` that names what the figure does not hold.
+fn check_camera(spec: &Spec, tree: &serde_json::Value, svg: &str) -> Result<()> {
+    let camera = match spec.rest.get("camera") {
+        None => None,
+        Some(toml::Value::Table(t)) => Some(t),
+        Some(_) => bail!("the camera is a table, such as camera = {{below = 640}}"),
+    };
+    if let Some(t) = camera {
+        if t.contains_key("over") {
+            bail!("the camera key over is now duration, such as duration = 600");
+        }
+        if let Some(key) = t.keys().find(|k| !CAMERA_KEYS.contains(&k.as_str())) {
+            bail!("the camera has no key {key}");
+        }
+        for (key, value) in t {
+            let n = value
+                .as_float()
+                .or_else(|| value.as_integer().map(|i| i as f64));
+            match n {
+                Some(n) if key == "below" && n > 0.0 => {}
+                Some(n) if key == "ratio" && n > 0.0 => {}
+                Some(n) if key != "below" && key != "ratio" && n >= 0.0 => {}
+                _ if key == "below" => bail!("the camera key below is a width above 0"),
+                _ if key == "ratio" => bail!("the camera key ratio is a number above 0"),
+                _ => bail!("the camera key {key} is a number of 0 or more"),
+            }
+        }
+        if !t.contains_key("below") {
+            bail!("the camera needs below, the width of the column under which it frames");
+        }
+    }
+    let mut frames = Vec::new();
+    camera_calls(tree, &mut frames);
+    if camera.is_none()
+        && let Some((line, _)) = frames.first()
+    {
+        bail!(
+            "the story, line {line}: camera frames the figure, but the block has no [camera] table"
+        );
+    }
+    let named = scene::attribute_values(svg, FRAMED_BY)?;
+    for (line, names) in &frames {
+        if let Some(name) = names.iter().find(|n| !named.contains(*n)) {
+            bail!(
+                "the story, line {line}: camera names {name}, which no data-part or data-name of the figure holds"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Each call of `camera` in a story: its line and the texts it names as targets.
+fn camera_calls(tree: &serde_json::Value, out: &mut Vec<(u64, Vec<String>)>) {
+    match tree {
+        serde_json::Value::Object(o) => {
+            let called = o.get("f").is_some_and(|f| {
+                f.get("k").and_then(|k| k.as_str()) == Some("name")
+                    && f.get("name").and_then(|n| n.as_str()) == Some("camera")
+            });
+            if called {
+                let line = o.get("line").and_then(serde_json::Value::as_u64);
+                let names = o
+                    .get("list")
+                    .and_then(|l| l.get(0))
+                    .and_then(|t| t.get("items"))
+                    .and_then(serde_json::Value::as_array)
+                    .map(|items| {
+                        items
+                            .iter()
+                            .filter_map(|i| i.get("v").and_then(|v| v.as_str()))
+                            .map(str::to_string)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                out.push((line.unwrap_or_default(), names));
+            }
+            o.values().for_each(|v| camera_calls(v, out));
+        }
+        serde_json::Value::Array(a) => a.iter().for_each(|v| camera_calls(v, out)),
+        _ => {}
+    }
+}
+
 /// Whether the tree of a story names `name` somewhere.
 fn names_a(tree: &serde_json::Value, name: &str) -> bool {
     match tree {
@@ -446,6 +606,63 @@ mod tests {
     }
 
     #[test]
+    fn a_scene_links_to_scenes_elsewhere_with_its_deeper_list() {
+        let d = dir("deeper");
+        let text = format!(
+            "{}deeper = [{{ text = \"Ovens\", href = \"ovens.md#preheat\" }}, {{ text = \"Away\", href = \"https://x.io/a\" }}]\n",
+            block("scene one\n  wait 1s\nend\n")
+        );
+        let site = |file: &str| -> Result<String> {
+            match file.strip_suffix(".md#preheat") {
+                Some(page) => Ok(format!("/kitchen/{page}/#preheat")),
+                None => bail!("{file} is not served"),
+            }
+        };
+        let html = expand(&text, Some(&d), "p", Some(&site)).unwrap();
+        assert!(
+            html.contains("\"href\":\"/kitchen/ovens/#preheat\""),
+            "{html}"
+        );
+        assert!(html.contains("\"href\":\"https://x.io/a\""), "{html}");
+        assert!(
+            html.contains(
+                "<ul class=\"dkt-deeper\"><li><a href=\"/kitchen/ovens/#preheat\">Ovens</a></li>"
+            ),
+            "{html}"
+        );
+        let plain = expand(&text, Some(&d), "p", None).unwrap();
+        assert!(plain.contains("\"href\":\"ovens.md#preheat\""), "{plain}");
+        let bad = format!(
+            "{}deeper = [{{ text = \"x\" }}]\n",
+            block("scene one\n  wait 1s\nend\n")
+        );
+        let err = expand(&bad, Some(&d), "p", None).unwrap_err();
+        assert!(
+            format!("{err:#}").contains("needs a text and an href"),
+            "{err:#}"
+        );
+    }
+
+    #[test]
+    fn the_wait_before_the_next_scene_is_a_number_of_seconds() {
+        let d = dir("autonext");
+        let ok = format!("autonext = 8\n{}", block("scene one\n  wait 1s\nend\n"));
+        assert!(
+            expand(&ok, Some(&d), "p", None)
+                .unwrap()
+                .contains("\"autonext\":8")
+        );
+        let off = format!("autonext = 0\n{}", block("scene one\n  wait 1s\nend\n"));
+        assert!(expand(&off, Some(&d), "p", None).is_ok());
+        let bad = format!(
+            "autonext = \"soon\"\n{}",
+            block("scene one\n  wait 1s\nend\n")
+        );
+        let err = expand(&bad, Some(&d), "p", None).unwrap_err();
+        assert!(format!("{err:#}").contains("autonext"), "{err:#}");
+    }
+
+    #[test]
     fn the_style_of_the_drawing_is_written_in_the_block() {
         let d = dir("style");
         std::fs::write(
@@ -470,6 +687,28 @@ mod tests {
             format!("{:#}", expand(&missing, Some(&d), "p", None).unwrap_err())
                 .contains("nope.css")
         );
+    }
+
+    #[test]
+    fn the_style_of_the_block_names_the_ids_of_the_figure_as_the_page_does() {
+        let d = dir("style-urls");
+        std::fs::write(
+            d.join("f.css"),
+            ".x{fill:url(#a)}\n.y{fill:url(\"#a\")}\n.z{fill:url( '#a' )}\n.w{background:url(img/a.png)}\n.v{fill:url(#nope)}\n",
+        )
+        .unwrap();
+        let text = format!(
+            "style = \"f.css\"\n{}",
+            block("scene one\n  wait 1s\nend\n")
+        );
+        let html = expand(&text, Some(&d), "p", None).unwrap();
+        assert!(
+            html.contains(
+                "<style>.x{fill:url(#p-a)}\n.y{fill:url(#p-a)}\n.z{fill:url(#p-a)}\n.w{background:url(img/a.png)}\n.v{fill:url(#nope)}</style>"
+            ),
+            "{html}"
+        );
+        assert!(html.contains("id=\"p-a\""), "{html}");
     }
 
     #[test]
@@ -658,6 +897,118 @@ mod tests {
         );
         let out = expand(&text, Some(&d), "p", None).unwrap();
         assert!(out.contains("https://example.org/a.mp3"), "{out}");
+    }
+
+    /// A block over a figure with a part `gate` and an element named `oven`, with `camera` before
+    /// its scenes when it is given.
+    fn framed(name: &str, script: &str, camera: Option<&str>) -> (std::path::PathBuf, String) {
+        let d = dir(name);
+        std::fs::write(
+            d.join("g.svg"),
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 500"><g data-part="gate"><rect x="10" y="10" width="50" height="50"/></g><rect data-name="oven" x="600" y="200" width="100" height="80"/><g data-anim=""></g></svg>"#,
+        )
+        .unwrap();
+        let mut text = block(script).replace("figure = \"f.svg\"", "figure = \"g.svg\"");
+        if let Some(camera) = camera {
+            text = text.replace("\n[[scene]]", &format!("\n{camera}\n\n[[scene]]"));
+        }
+        (d, text)
+    }
+
+    #[test]
+    fn a_block_with_no_camera_is_unchanged() {
+        let (d, text) = framed("camera-none", "scene one\n  wait 1s\nend\n", None);
+        let out = expand(&text, Some(&d), "p", None).unwrap();
+        assert!(!out.contains("camera"), "{out}");
+    }
+
+    #[test]
+    fn the_camera_goes_to_the_page_with_the_block() {
+        let script = "scene one\n  camera \"gate\", \"oven\" in 600ms\n  camera (0, 0, 10, 10)\n  camera named(\"oven\")\n  camera all\nend\n";
+        let (d, text) = framed(
+            "camera-data",
+            script,
+            Some("[camera]\nbelow = 640\nmargin = 16\nduration = 400.5\nratio = 1.5"),
+        );
+        let out = expand(&text, Some(&d), "p", None).unwrap();
+        assert!(
+            out.contains(
+                "\"camera\":{\"below\":640,\"duration\":400.5,\"margin\":16,\"ratio\":1.5}"
+            ),
+            "{out}"
+        );
+        let inline = text.replace(
+            "[camera]\nbelow = 640\nmargin = 16\nduration = 400.5\nratio = 1.5",
+            "camera = {below = 500}",
+        );
+        assert!(expand(&inline, Some(&d), "p", None).is_ok());
+    }
+
+    #[test]
+    fn a_camera_that_does_not_read_stops_the_build() {
+        let script = "scene one\n  wait 1s\nend\n";
+        let cases = [
+            ("camera = 640", "the camera is a table"),
+            ("[camera]\nmargin = 4", "the camera needs below"),
+            ("[camera]\nbelow = 0", "below is a width above 0"),
+            (
+                "[camera]\nbelow = 640\nratio = 0",
+                "ratio is a number above 0",
+            ),
+            ("[camera]\nbelow = \"wide\"", "below is a width above 0"),
+            (
+                "[camera]\nbelow = 640\nduration = -1",
+                "duration is a number of 0 or more",
+            ),
+            (
+                "[camera]\nbelow = 640\nover = 600",
+                "the camera key over is now duration, such as duration = 600",
+            ),
+            (
+                "[camera]\nbelow = 640\nzoom = 2",
+                "the camera has no key zoom",
+            ),
+        ];
+        for (camera, word) in cases {
+            let (d, text) = framed("camera-bad", script, Some(camera));
+            let err = expand(&text, Some(&d), "p", None).unwrap_err();
+            assert!(format!("{err:#}").contains(word), "{camera}: {err:#}");
+        }
+    }
+
+    #[test]
+    fn a_camera_that_cannot_frame_stops_the_build() {
+        let camera = Some("[camera]\nbelow = 640");
+        let (d, text) = framed(
+            "camera-view",
+            "scene one\n  wait 1s\n  camera \"nope\"\nend\n",
+            camera,
+        );
+        let err = expand(&text, Some(&d), "p", None).unwrap_err();
+        assert!(
+            format!("{err:#}").contains(
+                "the story, line 3: camera names nope, which no data-part or data-name of the figure holds"
+            ),
+            "{err:#}"
+        );
+        let (d, text) = framed(
+            "camera-view",
+            "scene one\n  camera (0, 0, 10, 0)\nend\n",
+            camera,
+        );
+        let err = expand(&text, Some(&d), "p", None).unwrap_err();
+        assert!(
+            format!("{err:#}").contains("line 2: a frame needs a width and a height above 0"),
+            "{err:#}"
+        );
+        let (d, text) = framed("camera-view", "scene one\n  camera \"gate\"\nend\n", None);
+        let err = expand(&text, Some(&d), "p", None).unwrap_err();
+        assert!(
+            format!("{err:#}").contains(
+                "the story, line 2: camera frames the figure, but the block has no [camera] table"
+            ),
+            "{err:#}"
+        );
     }
 
     #[test]

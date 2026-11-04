@@ -478,6 +478,33 @@ pub(crate) fn plain_figure(svg: &str, prefix: &str, alt: &str) -> Result<String>
     ))
 }
 
+/// A style sheet written with an SVG figure, with each `url(#id)` that names an id of the figure
+/// pointing at that id as the page names it.
+/// A `url()` of a file, or of an id that the figure does not hold, is left as written.
+pub(crate) fn figure_urls(svg: &str, prefix: &str, css: &str) -> Result<String> {
+    let (list, _) = tokens(svg).context("the figure does not read")?;
+    let names = Rename {
+        prefix,
+        ids: ids(&list),
+        frames: BTreeSet::new(),
+    };
+    Ok(names.urls(css))
+}
+
+/// The values that the attributes `names` take in an SVG figure, on any element.
+pub(crate) fn attribute_values(svg: &str, names: &[&str]) -> Result<BTreeSet<String>> {
+    let (list, _) = tokens(svg).context("the figure does not read")?;
+    Ok(list
+        .iter()
+        .filter_map(|t| match t {
+            Token::Tag(e) if !e.closing => Some(e),
+            _ => None,
+        })
+        .flat_map(|e| names.iter().filter_map(|n| e.get(n)))
+        .map(str::to_string)
+        .collect())
+}
+
 /// A piece of the text of an SVG figure.
 #[derive(Debug)]
 enum Token<'a> {
@@ -1269,6 +1296,15 @@ mod tests {
         assert!(
             !out.contains("\n\n<rect"),
             "the blank line inside is gone: {out}"
+        );
+    }
+
+    #[test]
+    fn a_sheet_written_with_the_figure_names_its_ids_as_the_page_does() {
+        let css = ".a{fill:url(#shade)} .b{fill:url(\"#shade\")} .c{fill:url('#shade')} .d{background:url(shade.png)} .e{fill:url(#other)} .f{mask:url(m.svg#shade)}";
+        assert_eq!(
+            figure_urls(SVG, "dkt-f9", css).unwrap(),
+            ".a{fill:url(#dkt-f9-shade)} .b{fill:url(#dkt-f9-shade)} .c{fill:url(#dkt-f9-shade)} .d{background:url(shade.png)} .e{fill:url(#other)} .f{mask:url(m.svg#shade)}"
         );
     }
 

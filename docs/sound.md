@@ -56,9 +56,9 @@ A theme gives a cue to the events of a page, so that nothing is written for them
 | --------- | -------------------------------------------- |
 | `step`    | a scene moves to a step                      |
 | `slide`   | a presentation shows another slide           |
-| `emit`    | a word fades out of a point                  |
+| `flash`   | a word fades out of a point                  |
 | `wave`    | an element of a wave lights, each one higher |
-| `compute` | dots swell while they compute                |
+| `compute` | dots grow while they compute                 |
 | `arrive`  | a dot ends a move                            |
 | `light`   | a part of the figure plays a move            |
 

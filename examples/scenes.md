@@ -32,6 +32,11 @@ reroute3 = "scenes/narration/reroute3.mp3"
 reroute4 = "scenes/narration/reroute4.mp3"
 reroute5 = "scenes/narration/reroute5.mp3"
 
+[camera]
+below = 560
+margin = 40
+duration = 700
+
 [inlay]
 pad = [62, 62]
 below = 560
@@ -78,6 +83,7 @@ The links, the laptop and the server carry a `data-name` in the drawing, and the
 The packet is a sprite, an envelope kept in the `defs` of the drawing and copied by `sprite`.  
 The routers carry `data-track`, so a tracked move lights each router and calls `report`.  
 The story names the router in the Now line.  
+In a column narrower than 560 pixels, the camera of the first scene frames the part of the network where the packet goes, and `camera` names that part.  
 The cross on the broken link is a sprite too, so leaving the scene removes it.  
 The source below shows the block, the story and the drawing.
 
@@ -175,7 +181,7 @@ keep = true
 ```
 
 Each part of the drawing is a source with a few lines of text, so a click on it opens a box.  
-The copies in the cache are drawn by the story, with procedures that the 3 scenes share.  
+The copies in the cache are drawn by the story, with functions that the 3 scenes share.  
 The source below shows the block, the story and the drawing.
 
 ## The solar system
@@ -259,8 +265,8 @@ keep = true
 The figure holds the Sun and the orbits, and each orbit is a circle with a `data-name`.  
 A planet is a dot that starts where its orbit starts, and it moves along that circle with `move` and `along`.  
 The speed comes from `lengthOf` the orbit, and `laps` gives the number of turns, with a fraction.  
-`start` runs the 4 moves at the same time, and the main story goes on to narrate the steps while they turn.  
-`finish` waits until a planet is home.  
+`async` runs the 4 moves at the same time, and the main story goes on to narrate the steps while they turn.  
+`await` waits until a planet is home.  
 The source of this scene is under the figure.
 
 ## A road in pseudo 3D

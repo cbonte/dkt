@@ -141,7 +141,7 @@ pub enum Stmt {
         body: Vec<Stmt>,
         line: u32,
     },
-    Proc {
+    Function {
         name: String,
         params: Vec<String>,
         body: Vec<Stmt>,
@@ -151,26 +151,26 @@ pub enum Stmt {
         e: Option<Expr>,
         line: u32,
     },
-    Together {
+    Parallel {
         branches: Vec<Vec<Stmt>>,
         line: u32,
     },
-    TogetherFor {
+    ParallelFor {
         names: Vec<String>,
         src: Expr,
         body: Vec<Stmt>,
         line: u32,
     },
-    Start {
+    Async {
         name: String,
         body: Vec<Stmt>,
         line: u32,
     },
-    Finish {
+    Await {
         name: String,
         line: u32,
     },
-    Later {
+    After {
         ms: Expr,
         body: Vec<Stmt>,
         line: u32,

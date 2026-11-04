@@ -1,6 +1,6 @@
 //! The names a scenes file may use.
 //!
-//! A name is defined by a `let`, a loop, a procedure, a parameter, a function built into the
+//! A name is defined by a `let`, a loop, a function of the story, a parameter, a function built into the
 //! language or a name that the figure offers.
 //! The check does not follow the order of the lines: a name defined anywhere in the file is known.
 
@@ -30,6 +30,7 @@ pub const BUILTINS: &[&str] = &[
     "str",
     "join",
     "fixed",
+    "log",
 ];
 
 /// What the figures offer to a story: values, verbs and functions.
@@ -60,22 +61,22 @@ pub const FIGURE_NAMES: &[&str] = &[
     "dot",
     "dotAt",
     "shape",
-    "glide",
-    "glideAll",
+    "move",
+    "moveAll",
     "follow",
     "travel",
     "travelPath",
     "compute",
     "wave",
-    "swell",
+    "grow",
     "light",
-    "emit",
+    "flash",
     "row",
     "rowNote",
     "plan",
-    "remove",
+    "delete",
     "addClass",
-    "dropClass",
+    "removeClass",
     "contains",
     "attr",
     "setAttr",
@@ -93,6 +94,7 @@ pub const FIGURE_NAMES: &[&str] = &[
     "lengthOf",
     "backwards",
     "sprite",
+    "camera",
 ];
 
 /// The names that nothing defines, as errors at the line of their first use.
@@ -152,7 +154,7 @@ impl Walk {
             Stmt::For {
                 names, src, body, ..
             }
-            | Stmt::TogetherFor {
+            | Stmt::ParallelFor {
                 names, src, body, ..
             } => {
                 self.define(names);
@@ -163,7 +165,7 @@ impl Walk {
                 self.expr(c);
                 self.block(body);
             }
-            Stmt::Proc {
+            Stmt::Function {
                 name, params, body, ..
             } => {
                 self.defined.insert(name.clone());
@@ -175,10 +177,10 @@ impl Walk {
                     self.expr(e);
                 }
             }
-            Stmt::Together { branches, .. } => branches.iter().for_each(|b| self.block(b)),
-            Stmt::Start { body, .. } => self.block(body),
-            Stmt::Finish { .. } => {}
-            Stmt::Later { ms, body, .. } => {
+            Stmt::Parallel { branches, .. } => branches.iter().for_each(|b| self.block(b)),
+            Stmt::Async { body, .. } => self.block(body),
+            Stmt::Await { .. } => {}
+            Stmt::After { ms, body, .. } => {
                 self.expr(ms);
                 self.block(body);
             }

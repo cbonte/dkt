@@ -4,9 +4,15 @@
 // `host.names` holds what the figure offers: values, verbs and functions.
 // `host.stopped()` tells that the person has left the scene.
 // `host.later(ms, f)` runs `f` after a delay.
+// `host.console` takes what `log` writes and the errors of a block that runs after a delay, the console by default.
 (() => {
-  class ScriptError extends Error {}
-  const fail = (line, message) => { throw new ScriptError(`line ${line}: ${message}`); };
+  // A mistake of the story at a line: `text` is the mistake alone.
+  class ScriptError extends Error {
+    constructor(line, text) { super(`line ${line}: ${text}`); this.line = line; this.text = text; }
+  }
+  const fail = (line, message) => { throw new ScriptError(line, message); };
+  // An error of a scene as the console shows it: `[key:line] text`.
+  const where = (key, e) => (e instanceof ScriptError ? `[${key}:${e.line}] ${e.text}` : `[${key}] ${e && e.message}`);
   // Thrown when the person has left the scene.
   // It is not an error.
   class Stop extends Error {}
@@ -66,6 +72,25 @@
     join: (l, s = "") => l.join(s), fixed: (x, n) => x.toFixed(n),
   };
 
+  // A value as `log` writes it.
+  // A text at the top stands as it is, and a text inside a list or an object takes its quotes.
+  const shown = (x, inner = false, depth = 0) => {
+    if (x === null || x === undefined) return "none";
+    if (typeof x === "string") return inner ? JSON.stringify(x) : x;
+    if (typeof x === "number" || typeof x === "boolean") return String(x);
+    if (depth > 4) return "...";
+    if (Array.isArray(x)) return `[${x.map(v => shown(v, true, depth + 1)).join(", ")}]`;
+    if (x.proc) return `function ${x.proc.name}`;
+    if (typeof x === "function") return "function";
+    if (x.tagName) {
+      const id = x.id ? `#${x.id}` : "", name = x.dataset && x.dataset.name ? ` ${JSON.stringify(x.dataset.name)}` : "";
+      return `<${x.tagName.toLowerCase()}${id}${name}>`;
+    }
+    return `{${Object.entries(x).map(([k, v]) => `${k}: ${shown(v, true, depth + 1)}`).join(", ")}}`;
+  };
+  const LOG = () => null;
+  BUILTINS.log = LOG;
+
   // What an expression is called in a message.
   const called = e => (e.k === "name" ? e.name : e.k === "prop" ? `${called(e.a)}.${e.name}` : "the value");
 
@@ -82,14 +107,18 @@
       if (name in BUILTINS) return BUILTINS[name];
       return fail(line, `unknown name ${name}`);
     };
+    const out = host.console || console;
     const callable = async (f, argv, named, line) => {
       let value;
-      if (f && f.proc) {
+      if (f === LOG) {
+        out.log(`[${key}:${line}] ${argv.map(x => shown(x)).join(" ")}`);
+        value = null;
+      } else if (f && f.proc) {
         const scope = new Scope(f.scope);
         f.proc.params.forEach((n, i) => scope.vars.set(n, i < argv.length ? argv[i] : ((named.find(([k2]) => k2 === n) || [])[1] ?? null)));
         try { await execBlock(f.proc.body, scope); value = null; } catch (e) { if (e instanceof Return) value = e.v; else throw e; }
       } else if (typeof f === "function") {
-        // A procedure given to a function of the figure is called by it, as `each` is at each frame.
+        // A function of the story given to a function of the figure is called by it, as `each` is at each frame.
         const given = argv.map(a => (a && a.proc ? (...xs) => quietly(callable(a, xs, [], line)) : a));
         value = await f(...given, ...(named.length ? [Object.fromEntries(named)] : []));
       } else fail(line, "this cannot be called");
@@ -171,13 +200,24 @@
         default: return fail(e.line, `cannot evaluate ${e.k}`);
       }
     }
+    // An error of the figure or of the page takes the line of the statement it stopped.
     async function execBlock(body, scope) {
       for (const s of body) {
         check1();
-        await exec(s, scope);
+        try {
+          await exec(s, scope);
+        } catch (e) {
+          if (e instanceof Error && !(e instanceof ScriptError) && !(e instanceof Stop)) fail(s.line, e.message);
+          throw e;
+        }
       }
     }
     const quietly = p => p.catch(e => { if (!(e instanceof Stop)) throw e; });
+    // A block that runs on its own tells its error to the console, once.
+    const told = p => p.catch(e => {
+      if (!e.told) { e.told = true; out.error(where(key, e)); }
+      throw e;
+    });
     async function exec(s, scope) {
       switch (s.k) {
         case "let": scope.vars.set(s.name, await evalExpr(s.e, scope)); break;
@@ -192,7 +232,7 @@
           else (await evalExpr(s.target.a, scope))[await evalExpr(s.target.i, scope)] = v;
           break;
         }
-        case "proc": scope.vars.set(s.name, {proc: s, scope}); break;
+        case "function": scope.vars.set(s.name, {proc: s, scope}); break;
         case "call": await evalExpr(s, scope); break;
         case "return": throw new Return(s.e ? await evalExpr(s.e, scope) : null);
         case "if": {
@@ -209,19 +249,23 @@
           }
           break;
         }
-        case "together": await Promise.all(s.branches.map(b => execBlock(b, new Scope(scope)))); break;
-        case "togetherfor": {
+        case "parallel": await Promise.all(s.branches.map(b => execBlock(b, new Scope(scope)))); break;
+        case "parallelfor": {
           const items = await evalExpr(s.src, scope);
           await Promise.all(items.map(it => { const inner = new Scope(scope); destructure(inner, s.names, it); return execBlock(s.body, inner); }));
           break;
         }
-        case "start":
-          background.set(s.name, quietly(execBlock(s.body, new Scope(scope))));
+        case "async": {
+          const p = told(quietly(execBlock(s.body, new Scope(scope))));
+          // An error is told even when no `await` waits for the block.
+          p.catch(() => {});
+          background.set(s.name, p);
           break;
-        case "finish": await (background.get(s.name) || fail(s.line, `nothing started as ${s.name}`)); break;
-        case "later": {
+        }
+        case "await": await (background.get(s.name) || fail(s.line, `no async block named ${s.name}`)); break;
+        case "after": {
           const ms = await evalExpr(s.ms, scope);
-          host.later(ms, () => quietly(execBlock(s.body, new Scope(scope))));
+          host.later(ms, () => told(quietly(execBlock(s.body, new Scope(scope)))).catch(() => {}));
           break;
         }
         default: fail(s.line, `cannot run ${s.k}`);
@@ -229,7 +273,7 @@
     }
     const sceneBody = program.scenes[key];
     if (!sceneBody) fail(0, `no scene ${key}`);
-    // The host calls a procedure of the story by its name, as a tracked move does.
+    // The host calls a function of the story by its name, as a tracked move does.
     host.invoke = (name, args) => quietly(callable(lookup(scene, name, 0), args, [], 0));
     try {
       await execBlock(program.shared, root);
@@ -242,7 +286,7 @@
     return true;
   }
 
-  const api = {run, ScriptError, Stop};
+  const api = {run, where, shown, ScriptError, Stop};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.DktScenes = api;
 })();

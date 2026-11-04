@@ -22,9 +22,9 @@
     now: "Now", play: "Play", pause: "Pause", resume: "Resume", again: "Play again",
     playLabel: "Play the scene", againLabel: "Play the scene again",
     step: "Step {n} of {m}", goTo: "Go to step {n}", previous: "Previous", next: "Next",
-    previousLabel: "Previous step", nextLabel: "Next step",
+    previousLabel: "Previous step", nextLabel: "Next step", restartLabel: "Back to the first step",
     sound: "Sound", volume: "Volume", effects: "Effects", music: "Music", voice: "Voice", fullscreen: "Full screen", exitFullscreen: "Exit full screen",
-    controls: "Scene controls", scenes: "Scenes", steps: "Steps", parts: "Parts of the figure",
+    controls: "Scene controls", transport: "Playback", tools: "Sound and display", finished: "Finished", upNext: "Up next", goNext: "Go now", inSeconds: "in {n} s", stay: "Stay here", firstScene: "Back to the first scene", deeper: "Go deeper", scenes: "Scenes", steps: "Steps", parts: "Parts of the figure",
     source: "Source", target: "Target", to: "Links to", from: "Linked from",
     failed: "This scene could not be played.",
   };
@@ -66,20 +66,33 @@
     const head = document.createElement("header");
     head.className = "dkt-head";
     head.innerHTML = `<div>${D.eyebrow ? `<p class="dkt-eyebrow">${esc(D.eyebrow)}</p>` : ""}` +
-      `${D.title ? `<h2 class="dkt-title">${esc(D.title)}</h2>` : ""}</div>` +
-      `<div class="dkt-tools">` +
-      `<button type="button" class="dkt-fs" aria-pressed="false" aria-label="${esc(L.fullscreen)}" hidden>` +
-      `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>` +
-      `<span>${esc(L.fullscreen)}</span></button></div>`;
+      `${D.title ? `<h2 class="dkt-title">${esc(D.title)}</h2>` : ""}</div>`;
+    // The tools that act on the page rather than on the scene: the sound and the full screen, at the end of the player.
+    const tools = document.createElement("div");
+    tools.className = "dkt-tools";
+    tools.setAttribute("role", "group");
+    tools.setAttribute("aria-label", L.tools);
+    tools.innerHTML = `<button type="button" class="dkt-fs" aria-pressed="false" aria-label="${esc(L.fullscreen)}" title="${esc(L.fullscreen)}" hidden>` +
+      `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>`;
     // The controls of the sound, when the story or the block makes any.
     const SOUNDBAR = D.sound ? Snd.controls({sound: L.sound, volume: L.volume, fx: L.effects, music: L.music, voice: L.voice}, D.channels) : null;
-    if (SOUNDBAR) head.querySelector(".dkt-tools").prepend(...SOUNDBAR.nodes);
+    if (SOUNDBAR) tools.prepend(...SOUNDBAR.nodes);
     const key = document.createElement("nav");
     key.className = "dkt-key";
     key.setAttribute("aria-label", L.parts);
     key.innerHTML = sources.filter(s => s.button !== false).map(s => `<button type="button" data-source="${esc(s.key)}" aria-pressed="false"` +
       ` style="--c:${esc(s.color || "var(--dkt-accent)")}"><i></i>${esc(s.name)}</button>`).join("");
     key.hidden = !sources.some(s => s.button !== false);
+    // The marks of the transport buttons, which carry no text.
+    const MARKS = {
+      rewind: `<path d="M12 5V2L7 7l5 5V8a5 5 0 1 1-5 5H5a7 7 0 1 0 7-8z"/>`,
+      previous: `<path d="M6 5h2v14H6z"/><path d="M20 5v14L9 12z"/>`,
+      next: `<path d="M16 5h2v14h-2z"/><path d="M4 5v14l11-7z"/>`,
+      play: `<path d="M7 4.5v15l13-7.5z"/>`,
+      pause: `<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>`,
+    };
+    const mark = name => `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${MARKS[name]}</svg>`;
+    const ctl = (name, act, cls, label) => `<button type="button" class="${cls}" data-act="${act}" aria-label="${esc(label)}" title="${esc(label)}">${mark(name)}</button>`;
     const bar = document.createElement("div");
     bar.className = "dkt-bar";
     bar.setAttribute("role", "toolbar");
@@ -87,16 +100,26 @@
     bar.hidden = true;
     bar.innerHTML = (order.length > 1 ? `<div class="dkt-modes" role="group" aria-label="${esc(L.scenes)}">` +
       order.map(k => `<button type="button" data-scene="${esc(k)}" aria-pressed="false">${esc(sceneOf(k).name || sceneOf(k).title || k)}</button>`).join("") + `</div>` : "") +
+      `<div class="dkt-player">` +
+      `<div class="dkt-transport" role="group" aria-label="${esc(L.transport)}">` +
+      ctl("rewind", "restart", "dkt-go", L.restartLabel) + ctl("previous", "prev", "dkt-go", L.previousLabel) +
       `<button type="button" class="dkt-play" data-act="play"></button>` +
-      `<button type="button" class="dkt-go" data-act="prev" aria-label="${esc(L.previousLabel)}">${esc(L.previous)}</button>` +
-      `<button type="button" class="dkt-go" data-act="next" aria-label="${esc(L.nextLabel)}">${esc(L.next)}</button>` +
-      `<div class="dkt-dots" role="group" aria-label="${esc(L.steps)}"></div>`;
+      ctl("next", "next", "dkt-go", L.nextLabel) + `</div>` +
+      `<div class="dkt-dots" role="group" aria-label="${esc(L.steps)}"></div></div>`;
+    bar.querySelector(".dkt-player").append(tools);
     const about = document.createElement("p");
     about.className = "dkt-about";
     const STAGE = document.createElement("div");
     STAGE.className = "dkt-scroll";
     FIGURE.insertBefore(STAGE, SVG);
     STAGE.append(SVG);
+    // The card over the figure when a scene is over: the next scene with its countdown, or the end of the block.
+    const END = document.createElement("div");
+    END.className = "dkt-end";
+    END.hidden = true;
+    END.innerHTML = `<div class="dkt-end-card" role="group"><p class="dkt-end-title"></p><p class="dkt-end-next"></p>` +
+      `<div class="dkt-end-actions"></div><ul class="dkt-end-deeper"></ul></div>`;
+    STAGE.append(END);
     const cap = document.createElement("figcaption");
     cap.innerHTML = (D.caption ? `<span>${esc(D.caption)}</span>` : "") + `<span class="dkt-runs"></span>` +
       (D.hint ? `<span class="dkt-hint">${esc(D.hint)}</span>` : "");
@@ -105,6 +128,10 @@
     live.className = "dkt-sr";
     live.setAttribute("role", "status");
     live.setAttribute("aria-live", "polite");
+    const DEEPER = document.createElement("nav");
+    DEEPER.className = "dkt-deeper";
+    DEEPER.hidden = true;
+    ROOT.append(DEEPER);
     ROOT.prepend(head, key, bar, about, live);
     const fsBtn = $(".dkt-fs");
 
@@ -112,16 +139,54 @@
     const T = Kit.clock(on => { ROOT.classList.toggle("paused", on); AUDIO.pause(on); syncCtl(); });
     const AUDIO = Snd.create(T, D.sounds);
     // Every call of a step counts.
-    // Next seeks the following step, and Previous replays the scene up to the step before.
+    // Next and Previous replay the scene up to the step after or before the one shown.
     //
     // `epoch` counts the stops, so that a timer of a stopped scene leaves the next scene alone.
     //
     // `visited` holds the steps that a run has reached, so that a loop narrates each step once.
-    const CTL = {count: 0, target: 0, hold: false, key: null, want: null, epoch: 0, visited: new Set()};
+    const CTL = {count: 0, target: 0, hold: false, key: null, want: null, epoch: 0, visited: new Set(), reading: null};
     let anim = null;
     let base = "";
+    // The seconds before the next scene starts by itself, 0 for never.
+    const AUTONEXT = Number.isFinite(D.autonext) ? Math.max(0, D.autonext) : 10;
+    let nextTimer = null;
+    function stopNext() {
+      if (nextTimer) { clearInterval(nextTimer); nextTimer = null; }
+      const go = END.querySelector('[data-end="go"]');
+      if (go) go.textContent = nextName();
+    }
+    const nextScene = () => { const at = D.scenes.findIndex(s => s.key === CTL.key); return at >= 0 ? D.scenes[at + 1] : undefined; };
+    const nextName = () => { const n = nextScene(); return n ? `${L.goNext}: ${n.name || n.title || n.key}` : ""; };
+    const link = l => `<li><a href="${esc(l.href)}">${esc(l.text)}</a></li>`;
+
     const stepItems = () => [...ROOT.querySelectorAll(`.dkt-steps section[data-scene="${CTL.key}"] li`)];
     const stepText = li => li.textContent.replace(/\s+/g, " ").trim();
+    // The step shown, which Previous and Next count from.
+    const shown = () => stepItems().findIndex(li => li.classList.contains("now"));
+
+    // The narration of the step that plays, which the next step waits for.
+    // It is over when it ends, fails or is cut by another voice or a stop.
+    let told = null;
+    function narrate(name) {
+      const me = {over: false, waiting: []};
+      const over = () => { me.over = true; me.waiting.splice(0).forEach(f => f()); };
+      me.handle = AUDIO.narrate(name, over);
+      told = me.handle ? me : null;
+    }
+    // Resolves when the narration of the step is over: with true when a step waited for it,
+    // with false at once when none plays or when a moment is skipped.
+    function narrated() {
+      const me = told;
+      if (!me || me.over || AUDIO.voice !== me.handle) return Promise.resolve(false);
+      return new Promise(done => {
+        const end = ok => { clearInterval(watch); done(ok); };
+        const watch = setInterval(() => {
+          if (T.seeking) end(false);
+          else if (AUDIO.voice !== me.handle) end(true);
+        }, 50);
+        me.waiting.push(() => end(!T.seeking));
+      });
+    }
 
     function stepped() {
       CTL.count++;
@@ -131,11 +196,15 @@
         T.seeking = false; T.at = performance.now(); CTL.want = null;
         if (CTL.hold) T.pause(true);
         settle();
+        if (CAM) CAM.land();
       }
       if (!T.seeking && j >= 0) live.textContent = fill(L.step, {n: j + 1, m: lis.length}) + ": " + stepText(lis[j]);
       const first = j >= 0 && !CTL.visited.has(j);
       if (j >= 0) CTL.visited.add(j);
-      if (first && !T.seeking) AUDIO.narrate((sceneOf(CTL.key).narration || [])[j]);
+      // The text of a step that is read for the first time is owed its reading time, as its narration is told once.
+      CTL.reading = first && !T.seeking ? stepText(lis[j]) : null;
+      CTL.readFrom = T.now();
+      if (first && !T.seeking) narrate((sceneOf(CTL.key).narration || [])[j]);
       if (j >= 0) AUDIO.preload((sceneOf(CTL.key).narration || [])[j + 1]);
       if (j >= 0) BOX.step.innerHTML = `<b>${j + 1}</b> ${esc(stepText(lis[j]))}`;
       syncCtl();
@@ -145,11 +214,20 @@
     function syncCtl() {
       const b = $(".dkt-play");
       const label = !anim ? (CTL.count ? L.again : L.play) : T.paused ? L.resume : L.pause;
-      b.textContent = label;
-      b.setAttribute("aria-label", label === L.again ? L.againLabel : label === L.play ? L.playLabel : label);
-      $('[data-act="prev"]').disabled = !anim || CTL.count < 2;
-      const j = stepItems().findIndex(li => li.classList.contains("now"));
-      $$(".dkt-dots button").forEach((d, i) => i === j ? d.setAttribute("aria-current", "step") : d.removeAttribute("aria-current"));
+      const text = label === L.again ? L.againLabel : label === L.play ? L.playLabel : label;
+      b.innerHTML = mark(anim && !T.paused ? "pause" : "play");
+      b.setAttribute("aria-label", text);
+      b.title = text;
+      $('[data-act="restart"]').disabled = !CTL.count;
+      const j = shown();
+      $('[data-act="prev"]').disabled = !anim || j < 1;
+      const rail = $$(".dkt-dots button");
+      rail.forEach((d, i) => {
+        if (i === j) d.setAttribute("aria-current", "step"); else d.removeAttribute("aria-current");
+        d.classList.toggle("seen", j >= 0 ? i < j : ROOT.dataset.state === "done");
+      });
+      const count = $(".dkt-count");
+      if (count) count.textContent = `${j >= 0 ? j + 1 : ROOT.dataset.state === "done" ? rail.length : "\u2013"} / ${rail.length}`;
     }
 
     // Plays the scene `k` from the start, seeking step call `target` when it is above 0, or the
@@ -158,15 +236,18 @@
       autoSound(k);
       stopAnim();
       setScene(k);
-      CTL.count = 0; CTL.target = target; CTL.hold = hold; CTL.want = want; CTL.visited.clear();
+      CTL.count = 0; CTL.target = target; CTL.hold = hold; CTL.want = want; CTL.visited.clear(); CTL.reading = null;
       T.seeking = target > 0 || want !== null;
       ROOT.classList.toggle("seeking", T.seeking);
       ROOT.dataset.state = "play";
       play(k);
     }
 
+    // Next goes to the step after the one shown, and past the last one it lets the story run on.
     function next() {
       if (!anim) return start(CTL.key, 1, true);
+      const j = shown();
+      if (j >= 0 && j + 1 < stepItems().length) return start(CTL.key, 0, T.paused, j + 1);
       CTL.target = CTL.count + 1; CTL.hold = T.paused;
       T.seeking = true;
       ROOT.classList.add("seeking");
@@ -174,14 +255,20 @@
 
     // The end of a seek: the styles reached are computed with no transition, then transitions
     // come back for what happens next.
+    //
+    // The animations that the steps passed by the seek started stand at their end.
+    // The step reached starts its own animations after this, and a pause holds them at their start.
     function settle() {
       void ROOT.offsetWidth;
+      if (SVG.getAnimations) Kit.finish(SVG.getAnimations({subtree: true}));
       ROOT.classList.remove("seeking");
     }
 
+    // Previous goes to the step before the one shown, whatever the order the story called them in.
     function prev() {
-      if (!anim) return;
-      start(CTL.key, Math.max(1, CTL.count - 1), T.paused);
+      const j = shown();
+      if (!anim || j < 1) return;
+      start(CTL.key, 0, T.paused, j - 1);
     }
 
     // In a narrow column the figure drops the empty margins on its sides.
@@ -197,9 +284,35 @@
       const [left, right] = flow ? [0, 0] : (D.inlay && D.inlay.pad) || [0, 0];
       const x0 = Math.max(WHOLE.x, b.x - pad) - left, w = Math.min(WHOLE.width, b.width + 2 * pad) + left + right;
       SVG.setAttribute("viewBox", `${x0} ${WHOLE.y} ${w} ${WHOLE.height}`);
+      BASE = {x: x0, y: WHOLE.y, width: w, height: WHOLE.height};
+      if (CAM) CAM.sync();
+    }
+
+    // The frame of the drawing without the camera: the whole figure, or its crop.
+    let BASE = {...WHOLE};
+    // The camera frames the part of the drawing that each `camera` of the story asks for, in a column
+    // narrower than `camera.below`.
+    // In a wider column the figure stays whole, and the camera keeps the last view for when it narrows.
+    // A block with no camera has none, and nothing here writes its viewBox.
+    const CAM = D.camera ? Kit.camera({
+      T, base: () => BASE,
+      ratio: () => D.camera.ratio,
+      acts: () => Kit.cameraActs(D.camera, STAGE.clientWidth),
+      reduce: () => matchMedia("(prefers-reduced-motion: reduce)").matches,
+      set: f => SVG.setAttribute("viewBox", `${f.x} ${f.y} ${f.width} ${f.height}`),
+    }) : null;
+    // The matrix from the units of the figure to the screen, as if the figure showed its frame without the camera.
+    // The boxes are placed with it, so the camera neither moves nor cuts them.
+    // A frame of the camera has the ratio of that frame unless the camera gives `ratio`, which changes the height of the figure.
+    function baseCTM() {
+      const m = SVG.getScreenCTM(), v = SVG.viewBox.baseVal;
+      if (!CAM || !v.width) return m;
+      return DOMMatrix.fromMatrix(m).multiply(new DOMMatrix().translate(v.x, v.y).scale(v.width / BASE.width).translate(-BASE.x, -BASE.y));
     }
 
     function stopAnim() {
+      stopNext();
+      END.hidden = true;
       if (anim) anim.stop = true;
       anim = null;
       AUDIO.stop();
@@ -213,8 +326,13 @@
       CTL.epoch++;
       ROOT.classList.remove("seeking");
       if (T.paused) T.pause(false);
+      if (CAM) CAM.reset();
+      if (DRAWN) DRAWN.restore();
     }
     const heldMoves = new Set();
+    // The drawing as the figure draws it, which each stop brings back before the next run.
+    // It watches the drawing from the start of the engine on.
+    let DRAWN = null;
 
     // ---- What a scene shows -------------------------------------------------------------------
     const rowOf = r => (typeof r === "string" ? {label: r} : r);
@@ -223,8 +341,14 @@
       const s = sceneOf(k);
       const n = s.steps.length;
       $$(".dkt-modes button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.scene === k)));
-      $(".dkt-dots").innerHTML = [...Array(n)].map((_, i) =>
-        `<button type="button" data-step="${i}" aria-label="${esc(fill(L.goTo, {n: i + 1}))}">${i + 1}</button>`).join("");
+      // A row of scenes that scrolls keeps the scene that plays in view.
+      const chosenMode = $('.dkt-modes button[aria-pressed="true"]'), modes = $(".dkt-modes");
+      if (chosenMode && modes && modes.scrollWidth > modes.clientWidth) modes.scrollLeft = chosenMode.offsetLeft - (modes.clientWidth - chosenMode.offsetWidth) / 2;
+      // The steps are a rail of as many segments as the scene has steps, so a scene may have any number of them.
+      $(".dkt-dots").innerHTML = `<span class="dkt-count" aria-hidden="true"></span><span class="dkt-rail">` + [...Array(n)].map((_, i) =>
+        `<button type="button" data-step="${i}" aria-label="${esc(fill(L.goTo, {n: i + 1}))}"${s.now && s.now[i] ? ` title="${esc(s.now[i])}"` : ""}></button>`).join("") + `</span>`;
+      DEEPER.innerHTML = (s.deeper || []).length ? `<span>${esc(L.deeper)}</span><ul>` + s.deeper.map(link).join("") + `</ul>` : "";
+      DEEPER.hidden = !(s.deeper || []).length;
       about.innerHTML = s.about ? fmt(s.about) : "";
       about.hidden = !s.about;
       BOX.title.innerHTML = `<span class="e">${esc(s.eyebrow ?? D.caption ?? D.title ?? "")}</span><span class="t">${esc(s.title || s.name || k)}</span>`;
@@ -249,8 +373,41 @@
       if (T.seeking) { T.seeking = false; settle(); }
       stepItems().forEach(li => { li.classList.remove("now"); li.removeAttribute("aria-current"); });
       ROOT.dataset.state = "done";
+      endCard();
       syncCtl();
       layout();
+    }
+
+    // The card of the end of a scene.
+    // It offers the next scene, which starts by itself after a few seconds unless the reader acts.
+    // The last scene shows that the block is finished.
+    function endCard() {
+      const s = sceneOf(CTL.key), next = nextScene();
+      const actions = [];
+      if (next) actions.push(`<button type="button" data-end="go" class="dkt-end-main"></button><button type="button" data-end="stay">${esc(L.stay)}</button>`);
+      actions.push(`<button type="button" data-end="again">${esc(L.again)}</button>`);
+      if (!next && D.scenes.length > 1) actions.push(`<button type="button" data-end="first">${esc(L.firstScene)}</button>`);
+      END.querySelector(".dkt-end-title").textContent = next ? L.upNext : L.finished;
+      END.querySelector(".dkt-end-next").textContent = next ? (next.title || next.name || next.key) : "";
+      END.querySelector(".dkt-end-actions").innerHTML = actions.join("");
+      const more = s.deeper || [];
+      END.querySelector(".dkt-end-deeper").innerHTML = more.length ? `<li class="dkt-end-label">${esc(L.deeper)}</li>` + more.map(link).join("") : "";
+      END.hidden = false;
+      live.textContent = next ? `${L.upNext}: ${next.title || next.name || next.key}` : L.finished;
+      stopNext();
+      if (next && AUTONEXT > 0) {
+        let left = AUTONEXT;
+        const go = END.querySelector('[data-end="go"]');
+        const label = () => { go.textContent = `${nextName()} ${fill(L.inSeconds, {n: left})}`; };
+        label();
+        nextTimer = setInterval(() => {
+          left -= 1;
+          if (left <= 0) { const k = next.key; stopNext(); start(k, 0, false); } else label();
+        }, 1000);
+      } else {
+        const go = END.querySelector('[data-end="go"]');
+        if (go) go.textContent = nextName();
+      }
     }
 
     function setNow(text, busy) {
@@ -269,6 +426,7 @@
     function figure(run) {
       return {
         svg: SVG, layer: LAYER, T, run, held: heldMoves, moves: MOVES,
+        zoom: () => (CAM ? CAM.zoom() : 1),
         epoch: () => CTL.epoch,
         say: setNow,
         now: () => base,
@@ -307,15 +465,30 @@
         focus: k => (k === undefined || k === null ? light([], null, null) : light([k], k, null)), select: sel => $(scoped(sel)), scoped,
         pressed: name => KEYS.down.has(name),
         audio: AUDIO,
+        narrated,
+        voiced: () => !!told,
+        reading: () => CTL.reading,
+        view: (rect, ms) => { if (CAM) CAM.view(rect, ms ?? D.camera.duration ?? 0); },
+        margin: D.camera && D.camera.margin,
       });
-      try { await Run.run(D.program, s.key, host); } catch (e) { console.error(e); live.textContent = L.failed; }
+      // An error that stops the story names the scene and the line in the console.
+      try { await Run.run(D.program, s.key, host); } catch (e) { if (!e.told) console.error(Run.where(s.key, e)); live.textContent = L.failed; }
+      if (run.stop) return;
+      // The scene is over once the voice of its last step has ended, or once its text had its reading time.
+      await narrated();
+      if (!run.stop && CTL.reading && !told && !T.seeking) {
+        const left = Kit.readTime(CTL.reading) - (T.now() - CTL.readFrom);
+        if (left > 0) await T.wait(left);
+      }
       if (run.stop) return;
       // A scene with `keep` leaves the drawing as the story left it, until the next scene.
       if (!s.keep) {
         LAYER.replaceChildren();
         SVG.classList.remove("playing");
-        if (s.done !== undefined) setNow(s.done, false);
+        if (CAM) CAM.view(null, D.camera.duration ?? 0);
       }
+      // The closing text of the scene shows with or without `keep`, so the reader sees that the story is over.
+      if (s.done !== undefined) setNow(s.done, false);
       ended();
     }
 
@@ -325,6 +498,7 @@
       stopAnim();
       CTL.count = 0;
       CTL.visited.clear();
+      CTL.reading = null;
       light([], null, null);
       setScene(CTL.key);
     }
@@ -403,7 +577,7 @@
     // The zones of the figure, from its data, else the corners of its drawing.
     function zones() {
       if (D.inlay && D.inlay.title) return D.inlay;
-      const v = SVG.viewBox.baseVal, w = v.width / 3;
+      const v = CAM ? BASE : SVG.viewBox.baseVal, w = v.width / 3;
       return {title: [[v.x + 8, 8, v.x + w, 90]], step: [[v.x + 8, v.height * .7, v.x + w, v.height - 8]],
               now: [[v.x + v.width - w, v.height * .7, v.x + v.width - 8, v.height - 8]]};
     }
@@ -412,7 +586,7 @@
     function fitBox(e, list, above) {
       const lit = [...SVG.querySelectorAll("[data-source].lit .t,[data-source].sel .t,[data-track].hot")].map(x => x.getBoundingClientRect());
       const put = z => {
-        const m = SVG.getScreenCTM(), r = STAGE.getBoundingClientRect();
+        const m = baseCTM(), r = STAGE.getBoundingClientRect();
         const a = new DOMPoint(z[0], z[1]).matrixTransform(m), b = new DOMPoint(z[2], z[3]).matrixTransform(m);
         const w = b.x - a.x - 2 * GAP;
         let top = a.y - r.top + GAP;
@@ -449,6 +623,7 @@
       queued = false;
       const flow = isFlow();
       crop(flow);
+      if (CAM) CAM.sync();
       ROOT.classList.toggle("dkt-flow", flow);
       const Z = zones(), shown = SHOWN[ROOT.dataset.state || "rest"] || [];
       const j = stepItems().findIndex(li => li.classList.contains("now"));
@@ -478,7 +653,7 @@
       const label = on ? L.exitFullscreen : L.fullscreen;
       fsBtn.setAttribute("aria-pressed", String(on));
       fsBtn.setAttribute("aria-label", label);
-      fsBtn.querySelector("span").textContent = label;
+      fsBtn.title = label;
       layout();
       if (on) $(".dkt-play").focus();
     }
@@ -501,24 +676,41 @@
     const chosen = el => el.closest("[data-source],[data-target]");
     const choose = el => {
       stopAnim();
+      // The plan of the scene stays on the stack while a source or a target is shown.
+      if (sceneOf(CTL.key).plan) fig().plan(sceneOf(CTL.key).plan);
       if (el.dataset.source) showSource(el.dataset.source); else showTarget(el.dataset.target);
     };
+    // Any action of the reader keeps the next scene from starting by itself.
+    ROOT.addEventListener("pointerdown", e => { if (nextTimer && !e.target.closest('[data-end="go"]')) stopNext(); }, true);
+    ROOT.addEventListener("keydown", () => { if (nextTimer) stopNext(); }, true);
     ROOT.addEventListener("click", e => {
+      const end = e.target.closest("[data-end]");
+      if (end) {
+        const next = nextScene();
+        if (end.dataset.end === "go" && next) start(next.key, 0, false);
+        else if (end.dataset.end === "again") start(CTL.key, 0, false);
+        else if (end.dataset.end === "first") start(D.scenes[0].key, 0, false);
+        else stopNext();
+        return;
+      }
       const act = e.target.closest("[data-act]");
       if (act) {
         if (act.dataset.act === "play") { if (!anim) start(CTL.key, 0, false); else T.pause(!T.paused); }
+        else if (act.dataset.act === "restart") start(CTL.key, 0, false);
         else if (act.dataset.act === "next") next();
         else prev();
         return;
       }
       const dot = e.target.closest(".dkt-dots button");
-      if (dot) { start(CTL.key, 0, true, +dot.dataset.step); return; }
+      // A step chosen while the scene plays goes on playing from that step, and one chosen otherwise is held to be read.
+      if (dot) { start(CTL.key, 0, !(anim && !T.paused), +dot.dataset.step); return; }
       const sc = e.target.closest(".dkt-modes button");
       if (sc) { start(sc.dataset.scene, 0, false); return; }
       const t = chosen(e.target);
       if (t) { choose(t); return; }
       if (D.keys && e.target.closest(".dkt-scroll")) { SVG.focus({preventScroll: true}); return; }
-      if (e.target.closest("svg")) rest();
+      // A click on the figure pauses or resumes the scene that plays, and leaves a scene at rest as it is.
+      if (e.target.closest("svg")) { if (anim) T.pause(!T.paused); else rest(); }
     });
     ROOT.addEventListener("keydown", e => {
       if (e.key === "Escape") {
@@ -557,6 +749,9 @@
     bar.hidden = false;
     const asked = first ? location.hash.slice(1) : "";
     CTL.key = order.includes(asked) ? asked : order[0];
+    // The drawing is kept before the engine gives it a plan or a light.
+    // The layer of the story and the links are drawn again by the engine, and are not kept.
+    DRAWN = Kit.drawing(SVG, n => LAYER.contains(n) || links.contains(n), MutationObserver);
     show();
     rest();
     if (first) {

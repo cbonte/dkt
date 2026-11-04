@@ -110,3 +110,87 @@ fn the_sound_is_silent_until_turned_on_and_while_a_step_is_sought() {
         String::from_utf8_lossy(&out.stderr)
     );
 }
+
+#[test]
+fn the_kit_of_the_scenes_holds() {
+    if Command::new("node").arg("--version").output().is_err() {
+        eprintln!("node is not installed: the kit of the scenes is not checked");
+        return;
+    }
+    let out = Command::new("node")
+        .arg(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/js/scenes_kit.js"
+        ))
+        .output()
+        .expect("run node");
+    assert!(
+        out.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+#[test]
+fn the_camera_frames_in_the_shape_of_the_figure() {
+    if Command::new("node").arg("--version").output().is_err() {
+        eprintln!("node is not installed: the camera of the scenes is not checked");
+        return;
+    }
+    let out = Command::new("node")
+        .arg(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/js/scenes_camera.js"
+        ))
+        .output()
+        .expect("run node");
+    assert!(
+        out.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+#[test]
+fn each_run_starts_from_the_drawing_as_drawn() {
+    if Command::new("node").arg("--version").output().is_err() {
+        eprintln!("node is not installed: the drawing of the scenes is not checked");
+        return;
+    }
+    let out = Command::new("node")
+        .arg(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/js/scenes_drawing.js"
+        ))
+        .output()
+        .expect("run node");
+    assert!(
+        out.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+#[test]
+fn a_seek_writes_no_word_of_the_steps_it_passes() {
+    if Command::new("node").arg("--version").output().is_err() {
+        eprintln!("node is not installed: the words of the scenes are not checked");
+        return;
+    }
+    let out = Command::new("node")
+        .arg(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/js/scenes_flash.js"
+        ))
+        .output()
+        .expect("run node");
+    assert!(
+        out.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+}

@@ -52,17 +52,17 @@
   "error": "line 2: index out of range"
  },
  {
-  "name": "start twice keeps the second block under the name",
-  "src": "scene a\n  start x\n    wait 40ms\n    log(\"first\")\n  end\n  start x\n    log(\"second\")\n  end\n  finish x\n  log(\"after\")\nend\n",
+  "name": "async twice keeps the second block under the name",
+  "src": "scene a\n  async x\n    wait 40ms\n    log(\"first\")\n  end\n  async x\n    log(\"second\")\n  end\n  await x\n  log(\"after\")\nend\n",
   "expect": [
    "\"second\"",
    "\"after\""
   ]
  },
  {
-  "name": "finish of a name never started is an error",
-  "src": "scene a\n  finish x\nend\n",
-  "error": "line 2: nothing started as x"
+  "name": "await of a name that no async block runs is an error",
+  "src": "scene a\n  await x\nend\n",
+  "error": "line 2: no async block named x"
  },
  {
   "name": "a word of the language names a property",
@@ -81,8 +81,8 @@
   ]
  },
  {
-  "name": "together waits for every branch",
-  "src": "scene a\n  together\n    wait 40ms\n    log(\"slow\")\n  also\n    log(\"fast\")\n  end\n  log(\"after\")\nend\n",
+  "name": "parallel waits for every branch",
+  "src": "scene a\n  parallel\n    wait 40ms\n    log(\"slow\")\n  and\n    log(\"fast\")\n  end\n  log(\"after\")\nend\n",
   "expect": [
    "\"fast\"",
    "\"slow\"",
@@ -90,8 +90,8 @@
   ]
  },
  {
-  "name": "a procedure returns a value",
-  "src": "to twice(x)\n  return x * 2\nend\nscene a\n  log(twice(4))\nend\n",
+  "name": "a function returns a value",
+  "src": "function twice(x)\n  return x * 2\nend\nscene a\n  log(twice(4))\nend\n",
   "expect": [
    "8"
   ]
@@ -110,15 +110,15 @@
   "error": "line 2: x was not declared; use let"
  },
  {
-  "name": "names of lets, loops and procedures are defined",
-  "src": "to f(p)\n  return p\nend\nscene a\n  let y = 1\n  for z in [y]\n    log(f(z))\n  end\nend\n",
+  "name": "names of lets, loops and functions are defined",
+  "src": "function f(p)\n  return p\nend\nscene a\n  let y = 1\n  for z in [y]\n    log(f(z))\n  end\nend\n",
   "expect": [
    "1"
   ]
  },
  {
-  "name": "a procedure given to a function of the figure can be called by it",
-  "src": "to twice(x)\n  log(x * 2)\nend\n\nscene a\n  each_of([1, 2], twice)\nend\n",
+  "name": "a function of the story given to a function of the figure can be called by it",
+  "src": "function twice(x)\n  log(x * 2)\nend\n\nscene a\n  each_of([1, 2], twice)\nend\n",
   "expect": [
    "2",
    "4"
@@ -131,5 +131,28 @@
    "4",
    "1"
   ]
+ },
+ {
+  "name": "log writes to the console with the scene and the line",
+  "src": "scene run\n  let x = 4\n  log(\"x =\", x)\n  log([1, (2, 3)], {a: \"b\"}, none, true)\nend\n",
+  "scene": "run",
+  "console": [
+   "[run:3] x = 4",
+   "[run:4] [1, [2, 3]] {a: \"b\"} none true"
+  ]
+ },
+ {
+  "name": "an error of a block that runs after a delay is told with the scene and the line",
+  "src": "scene run\n  after 10ms\n    log(nope)\n  end\n  wait 50ms\nend\n",
+  "scene": "run",
+  "console": [
+   "error [run:3] unknown name nope"
+  ]
+ },
+ {
+  "name": "an error of the figure takes the line of its statement",
+  "src": "scene run\n  wait 1\n  boom()\nend\n",
+  "scene": "run",
+  "error": "line 3: the figure failed"
  }
 ]

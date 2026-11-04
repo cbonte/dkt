@@ -10,7 +10,7 @@ let hits = 0
 let misses = 0
 
 # The cache keeps a copy of an item in its next free slot.
-to put(item)
+function put(item)
   let slot = SLOTS[len(cached)]
   let x = attr(slot, "x")
   let y = attr(slot, "y")
@@ -20,7 +20,7 @@ to put(item)
 end
 
 # Where the cache holds an item, or -1.
-to find(item)
+function find(item)
   for [i, c] in enumerate(cached)
     if c == item
       return i
@@ -29,27 +29,27 @@ to find(item)
   return -1
 end
 
-to count()
+function count()
   row 0 str(hits) + " / " + str(misses)
 end
 
 # The request leaves the client with a tag above the client.
-to ask(item)
+function ask(item)
   let top = centre(named("client"))
   return [dotAt(startOf(named("to-cache")), 5), shape("text", {class: "tag", x: top[0], y: top[1] - 52}, "get item " + str(item))]
 end
 
 # The answer is written above the client and goes away after a moment.
-to answer(item)
+function answer(item)
   let top = centre(named("client"))
   let word = shape("text", {class: "answer", x: top[0], y: top[1] - 78}, "item " + str(item) + " = " + str(VALUE[str(item)]))
-  later 1500ms
-    remove word
+  after 1500ms
+    delete word
   end
 end
 
 # A request that the cache answers alone. It tells its steps from `s`.
-to hit_trip(item, s)
+function hit_trip(item, s)
   step s
   let both = ask(item)
   let q = both[0]
@@ -57,16 +57,16 @@ to hit_trip(item, s)
   move q along named("to-cache") speed 320
   step s + 1
   compute q for 600ms say "Item " + str(item) + " is in the cache"
-  add "hit" to marks[2 * find(item)]
+  addClass marks[2 * find(item)] "hit"
   hits += 1
   count()
   move q along backwards(named("to-cache")) speed 320
   answer(item)
-  remove q, tag
+  delete q, tag
 end
 
 # A request that goes through to the database and leaves a copy in the cache.
-to miss_trip(item, s)
+function miss_trip(item, s)
   step s
   let both = ask(item)
   let q = both[0]
@@ -88,7 +88,7 @@ to miss_trip(item, s)
   move q along backwards(named("through")) speed 320
   move q along backwards(named("to-cache")) speed 320
   answer(item)
-  remove q, tag
+  delete q, tag
 end
 
 scene hit

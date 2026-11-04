@@ -242,7 +242,7 @@ fn then_after_a_condition_is_optional() {
 
 #[test]
 fn a_choice_has_arms_and_an_other() {
-    let Stmt::If { arms, other, .. } = one("if a\n wait 1\nelif b\n wait 2\nelse\n wait 3\nend")
+    let Stmt::If { arms, other, .. } = one("if a\n wait 1\nelse if b\n wait 2\nelse\n wait 3\nend")
     else {
         panic!("not a choice")
     };
@@ -251,26 +251,26 @@ fn a_choice_has_arms_and_an_other() {
 }
 
 #[test]
-fn the_forms_that_run_together_in_the_background_or_later() {
+fn the_forms_that_run_in_parallel_in_the_background_or_after() {
     assert!(matches!(
-        one("together\n wait 1\nalso\n wait 2\nend"),
-        Stmt::Together { branches, .. } if branches.len() == 2
+        one("parallel\n wait 1\nand\n wait 2\nend"),
+        Stmt::Parallel { branches, .. } if branches.len() == 2
     ));
     assert!(matches!(
-        one("together for x in l\n wait 1\nend"),
-        Stmt::TogetherFor { .. }
+        one("parallel for x in l\n wait 1\nend"),
+        Stmt::ParallelFor { .. }
     ));
-    assert!(matches!(one("start b\n wait 1\nend"), Stmt::Start { name, .. } if name == "b"));
-    assert!(matches!(one("finish b"), Stmt::Finish { name, .. } if name == "b"));
+    assert!(matches!(one("async b\n wait 1\nend"), Stmt::Async { name, .. } if name == "b"));
+    assert!(matches!(one("await b"), Stmt::Await { name, .. } if name == "b"));
     assert!(matches!(
-        one("later 400ms\n wait 1\nend"),
-        Stmt::Later { .. }
+        one("after 400ms\n wait 1\nend"),
+        Stmt::After { .. }
     ));
 }
 
 #[test]
-fn a_procedure_may_be_shared_and_a_scene_may_precede_it() {
-    let src = "scene a\n f()\nend\nto f()\n return 1\nend\n";
+fn a_function_may_be_shared_and_a_scene_may_precede_it() {
+    let src = "scene a\n f()\nend\nfunction f()\n return 1\nend\n";
     let program = parse(src).expect("reads");
     assert_eq!(program.shared.len(), 1);
     assert_eq!(program.scenes.len(), 1);
@@ -304,10 +304,10 @@ fn say_tells_whether_it_is_busy() {
 }
 
 #[test]
-fn glide_gathers_its_moves_into_pairs() {
-    let stmt = one("glide p to (1, 2), q to r over 500 each f");
+fn move_to_gathers_its_moves_into_pairs() {
+    let stmt = one("move p to (1, 2), q to r in 500 each f");
     let (verb, list) = args(&stmt);
-    assert_eq!(verb, "glide");
+    assert_eq!(verb, "move");
     assert!(matches!(&list[0], Expr::List { items, .. } if items.len() == 2));
     assert_eq!(list[1], num(500.0));
     assert!(matches!(&list[2], Expr::Name { name, .. } if name == "f"));
@@ -352,10 +352,14 @@ fn move_along_a_path_calls_travel_path() {
 }
 
 #[test]
-fn move_needs_via_or_along_and_a_speed() {
+fn move_needs_to_via_or_along_and_a_speed() {
+    assert_eq!(
+        message(&scene("move p speed 1")),
+        "line 2: expected to, via or along"
+    );
     assert_eq!(
         message(&scene("move p to q speed 1")),
-        "line 2: expected via or along"
+        "line 2: expected in"
     );
     assert_eq!(message(&scene("move p along d")), "line 2: expected speed");
 }
@@ -369,9 +373,13 @@ fn along_is_a_word_of_the_language() {
 }
 
 #[test]
-fn add_and_drop_call_the_class_verbs() {
-    assert_eq!(args(&one("add \"hot\" to a, b")).0, "addClass");
-    assert_eq!(args(&one("drop \"hot\" from a")).0, "dropClass");
+fn add_class_and_remove_class_call_the_class_verbs() {
+    let stmt = one("addClass a, b \"hot\"");
+    let (verb, list) = args(&stmt);
+    assert_eq!(verb, "addClass");
+    assert_eq!(list[0], text("hot"));
+    assert!(matches!(&list[1], Expr::List { items, .. } if items.len() == 2));
+    assert_eq!(args(&one("removeClass a \"hot\"")).0, "removeClass");
 }
 
 #[test]
@@ -395,10 +403,10 @@ fn the_other_commands_read() {
     for src in [
         "compute p, q for 700ms say \"x\"",
         "wave l 30ms",
-        "swell p, q on",
-        "swell p off",
-        "remove p, q",
-        "emit at (1, 2) \"t\"",
+        "grow p, q on",
+        "grow p off",
+        "delete p, q",
+        "flash \"t\" at (1, 2)",
         "row 0 \"t\"",
     ] {
         assert!(matches!(one(src), Stmt::Call(_)), "{src}");
@@ -418,21 +426,21 @@ fn a_word_of_a_command_names_nothing() {
         "line 2: `row` is a word of the language"
     );
     assert_eq!(
-        message(&scene("to light(a)\nend")),
+        message(&scene("function light(a)\nend")),
         "line 2: expected a name, found light"
     );
 }
 
-// ---- Procedures and scenes ------------------------------------------------------------------
+// ---- Functions and scenes -------------------------------------------------------------------
 
 #[test]
-fn return_is_for_a_procedure() {
+fn return_is_for_a_function() {
     assert_eq!(
         message(&scene("return 1")),
-        "line 2: `return` outside a procedure"
+        "line 2: `return` outside a function"
     );
-    assert!(parse("to f()\n if true\n  return 1\n end\nend\n").is_ok());
-    assert!(parse("to f()\n return\nend\n").is_ok());
+    assert!(parse("function f()\n if true\n  return 1\n end\nend\n").is_ok());
+    assert!(parse("function f()\n return\nend\n").is_ok());
 }
 
 #[test]
@@ -457,7 +465,7 @@ fn the_mistakes_say_what_and_where() {
         ("x", "line 2: a line must do something"),
         ("1 + 2", "line 2: unexpected +"),
         ("let x = a[]", "line 2: unexpected ]"),
-        ("swell p", "line 2: expected on"),
+        ("grow p", "line 2: expected on"),
         ("let x = (1", "line 3: expected )"),
         ("let x = 1 2", "line 2: unexpected 2"),
     ];
@@ -470,8 +478,8 @@ fn the_mistakes_say_what_and_where() {
 fn a_missing_end_is_found_at_the_end_of_the_file() {
     assert_eq!(message("scene a\n let x = 1\n"), "line 3: expected end");
     assert_eq!(
-        message("scene a\n together\n wait 1\n"),
-        "line 4: expected also or end"
+        message("scene a\n parallel\n wait 1\n"),
+        "line 4: expected and or end"
     );
 }
 
@@ -516,7 +524,7 @@ fn a_whole_scene_reads() {
     let src = r#"
 # The scene of the oven.
 
-to target(i, j)
+function target(i, j)
   return 0.25 + 0.75 * max(0, 1 - hypot(i - 1.2, j - 1.5) / 2.6)
 end
 
@@ -544,7 +552,7 @@ end
 }
 
 #[test]
-fn tracked_move_names_the_procedure_it_reports_to() {
+fn tracked_move_names_the_function_it_reports_to() {
     let stmt = one("move p along PATHS.loop speed 240 tracked by report");
     let (_, list) = args(&stmt);
     assert_eq!(
@@ -576,14 +584,22 @@ fn unknown_names(src: &str) -> Vec<String> {
 #[test]
 fn a_name_that_nothing_defines_is_found() {
     assert_eq!(
-        unknown_names(&scene("log(nope)\nlog(nope)")),
-        ["line 2: unknown name log", "line 2: unknown name nope"]
+        unknown_names(&scene("show(nope)\nshow(nope)")),
+        ["line 2: unknown name show", "line 2: unknown name nope"]
     );
 }
 
 #[test]
-fn lets_loops_procedures_parameters_and_the_figure_define_names() {
-    let src = "to f(p)\n  return p\nend\nscene a\n  let y = 1\n  for z in [y]\n    wait f(z)\n  end\n  let l = [q for q in range(3)]\nend\n";
+fn log_is_a_built_in_function() {
+    let stmt = one("log(\"x =\", x, [1, 2], {a: (3, 4)})");
+    let (verb, list) = args(&stmt);
+    assert_eq!((verb, list.len()), ("log", 4));
+    assert!(unknown_names(&scene("let x = 4\nlog(\"x =\", x)")).is_empty());
+}
+
+#[test]
+fn lets_loops_functions_parameters_and_the_figure_define_names() {
+    let src = "function f(p)\n  return p\nend\nscene a\n  let y = 1\n  for z in [y]\n    wait f(z)\n  end\n  let l = [q for q in range(3)]\nend\n";
     assert!(unknown_names(src).is_empty());
 }
 
@@ -607,4 +623,272 @@ fn a_move_along_a_route_may_turn_several_laps() {
         message(&scene("move p via (1, 2) speed 100 laps 2")),
         "line 2: unexpected laps"
     );
+}
+
+// ---- The camera -----------------------------------------------------------------------------
+
+#[test]
+fn camera_frames_its_targets_in_a_time() {
+    let stmt = one("camera \"gate\", (10, 20, 300, 200) in 600ms");
+    let (verb, list) = args(&stmt);
+    assert_eq!(verb, "camera");
+    assert_eq!(list.len(), 2);
+    let Expr::List { items, .. } = &list[0] else {
+        panic!("not a list of targets: {:?}", list[0])
+    };
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[0], text("gate"));
+    assert!(matches!(&items[1], Expr::List { items, .. } if items.len() == 4));
+    assert_eq!(list[1], num(600.0));
+    let bare = one("camera named(\"card\")");
+    assert_eq!(args(&bare).1[1], Expr::Lit { v: Value::None });
+}
+
+#[test]
+fn camera_all_is_the_whole_figure() {
+    let stmt = one("camera all in 1s");
+    let (verb, list) = args(&stmt);
+    assert_eq!(verb, "camera");
+    assert_eq!(list[0], Expr::Lit { v: Value::None });
+    assert_eq!(list[1], num(1000.0));
+    assert_eq!(args(&one("camera all")).1[1], Expr::Lit { v: Value::None });
+    assert_eq!(message(&scene("camera all, \"x\"")), "line 2: unexpected ,");
+}
+
+#[test]
+fn a_frame_needs_a_width_and_a_height_above_0() {
+    for src in [
+        "camera (0, 0, 0, 10)",
+        "camera (0, 0, 10, -5)",
+        "camera \"a\", [1, 2, 3, 0] in 1s",
+    ] {
+        assert_eq!(
+            message(&scene(src)),
+            "line 2: a frame needs a width and a height above 0",
+            "{src}"
+        );
+    }
+    // A width computed when the story runs is checked by the page.
+    assert!(matches!(one("camera (0, 0, w, 10)"), Stmt::Call(_)));
+    assert_eq!(message(&scene("camera")), "line 2: unexpected nl");
+}
+
+#[test]
+fn camera_and_all_are_words_of_the_language() {
+    assert_eq!(
+        message(&scene("let camera = 1")),
+        "line 2: expected a name, found camera"
+    );
+    assert_eq!(
+        message(&scene("let all = 1")),
+        "line 2: expected a name, found all"
+    );
+    assert_eq!(
+        message(&scene("let x = all")),
+        "line 2: `all` is a word of the language"
+    );
+    // A key and a property may still be `all`, as stories already write them.
+    let Expr::Prop { name, .. } = expr("{all: 1}.all") else {
+        panic!("not a property")
+    };
+    assert_eq!(name, "all");
+    assert!(unknown_names(&scene("camera all\ncamera \"a\" in 1s")).is_empty());
+}
+
+// ---- The old words --------------------------------------------------------------------------
+
+/// The message for an old word, which names the word that replaced it.
+fn retired(old: &str, new: &str) -> String {
+    format!("line 2: `{old}` is no longer a word of the language: write `{new}`")
+}
+
+#[test]
+fn function_replaces_to() {
+    assert_eq!(
+        message(&scene("to f(a)\n return a\nend")),
+        "line 2: `to` no longer begins a function: write `function`"
+    );
+    assert!(matches!(
+        one("function f(a)\n return a\nend"),
+        Stmt::Function { name, params, .. } if name == "f" && params == ["a"]
+    ));
+}
+
+#[test]
+fn else_if_replaces_elif() {
+    // The old arm reads as a statement of the first one.
+    assert_eq!(
+        message("scene a\n if p\n  wait 1\n elif q\n  wait 2\n end\nend\n"),
+        "line 4: `elif` is no longer a word of the language: write `else if`"
+    );
+    let Stmt::If { arms, other, .. } = one("if p\n wait 1\nelse if q then\n wait 2\nend") else {
+        panic!("not a choice")
+    };
+    assert_eq!((arms.len(), other), (2, None));
+    // `else` with `if` on the next line opens a choice of its own, which needs its own `end`.
+    let Stmt::If { arms, other, .. } = one("if p\n wait 1\nelse\n if q\n  wait 2\n end\nend")
+    else {
+        panic!("not a choice")
+    };
+    assert_eq!(arms.len(), 1);
+    assert!(matches!(other.as_deref(), Some([Stmt::If { .. }])));
+}
+
+#[test]
+fn parallel_and_and_replace_together_and_also() {
+    assert_eq!(
+        message(&scene("together\n wait 1\nend")),
+        retired("together", "parallel")
+    );
+    assert_eq!(
+        message("scene a\n parallel\n  wait 1\n also\n  wait 2\n end\nend\n"),
+        "line 4: `also` is no longer a word of the language: write `and`"
+    );
+    assert!(matches!(
+        one("parallel\n wait 1\nand\n wait 2\nand\n wait 3\nend"),
+        Stmt::Parallel { branches, .. } if branches.len() == 3
+    ));
+    assert!(matches!(
+        one("parallel for x in l\n wait x\nend"),
+        Stmt::ParallelFor { .. }
+    ));
+    // `and` stands alone between 2 branches, and stays the operator in an expression.
+    assert_eq!(
+        message(&scene("parallel\n wait 1\nand wait 2\nend")),
+        "line 4: unexpected wait"
+    );
+    assert!(matches!(
+        one("parallel\n let x = p and q\nend"),
+        Stmt::Parallel { branches, .. } if branches.len() == 1
+    ));
+}
+
+#[test]
+fn async_and_await_replace_start_and_finish() {
+    assert_eq!(
+        message(&scene("start b\n wait 1\nend")),
+        retired("start", "async")
+    );
+    assert_eq!(message(&scene("finish b")), retired("finish", "await"));
+    let stmts = body("async b\n wait 1\nend\nawait b");
+    assert!(matches!(&stmts[0], Stmt::Async { name, .. } if name == "b"));
+    assert!(matches!(&stmts[1], Stmt::Await { name, .. } if name == "b"));
+    // The old words are free names now.
+    assert!(matches!(one("let start = 1"), Stmt::Let { .. }));
+    assert!(matches!(one("let from = 1"), Stmt::Let { .. }));
+}
+
+#[test]
+fn after_replaces_later() {
+    assert_eq!(
+        message(&scene("later 400ms\n wait 1\nend")),
+        retired("later", "after")
+    );
+    assert!(matches!(
+        one("after 400ms\n wait 1\nend"),
+        Stmt::After { ms, .. } if ms == num(400.0)
+    ));
+}
+
+#[test]
+fn move_to_in_replaces_glide_over() {
+    assert_eq!(
+        message(&scene("glide p to (1, 2) over 500")),
+        retired("glide", "move")
+    );
+    assert_eq!(
+        message(&scene("move p to (1, 2) over 500")),
+        retired("over", "in")
+    );
+    let stmt = one("move p to (1, 2), q to (3, 4) in 500ms each f");
+    let (verb, list) = args(&stmt);
+    assert_eq!(verb, "move");
+    assert!(matches!(&list[0], Expr::List { items, .. } if items.len() == 2));
+    assert_eq!(list[1], num(500.0));
+    assert_eq!(
+        unknown_names(&scene("move p to (1, 2) in 1s")),
+        ["line 2: unknown name p"]
+    );
+    // A story calls the verb only through the statement.
+    assert_eq!(
+        unknown_names(&scene("glide([], 1)")),
+        ["line 2: unknown name glide"]
+    );
+}
+
+#[test]
+fn add_class_and_remove_class_replace_add_and_drop() {
+    assert_eq!(
+        message(&scene("add \"hot\" to a, b")),
+        retired("add", "addClass")
+    );
+    assert_eq!(
+        message(&scene("drop \"hot\" from a")),
+        retired("drop", "removeClass")
+    );
+    let stmt = one("removeClass a, b \"hot\"");
+    let (verb, list) = args(&stmt);
+    assert_eq!(verb, "removeClass");
+    assert_eq!(list[0], text("hot"));
+    // The statements are the only way to the class verbs.
+    assert_eq!(
+        message(&scene("addClass(\"hot\", a)")),
+        "line 2: unexpected nl"
+    );
+    assert_eq!(
+        unknown_names(&scene("dropClass(\"hot\", [])")),
+        ["line 2: unknown name dropClass"]
+    );
+}
+
+#[test]
+fn delete_replaces_remove() {
+    assert_eq!(message(&scene("remove p, q")), retired("remove", "delete"));
+    let stmt = one("delete p, q");
+    let (verb, list) = args(&stmt);
+    assert_eq!(verb, "delete");
+    assert!(matches!(&list[0], Expr::List { items, .. } if items.len() == 2));
+}
+
+#[test]
+fn flash_replaces_emit() {
+    assert_eq!(
+        message(&scene("emit at (1, 2) \"t\"")),
+        retired("emit", "flash")
+    );
+    let stmt = one("flash \"t\" at (1, 2)");
+    let (verb, list) = args(&stmt);
+    assert_eq!(verb, "flash");
+    assert!(matches!(&list[0], Expr::List { items, .. } if items.len() == 2));
+    assert_eq!(list[1], text("t"));
+    assert_eq!(message(&scene("flash \"t\"")), "line 2: expected at");
+}
+
+#[test]
+fn grow_replaces_swell() {
+    assert_eq!(message(&scene("swell p on")), retired("swell", "grow"));
+    let stmt = one("grow p, q off");
+    let (verb, list) = args(&stmt);
+    assert_eq!(verb, "grow");
+    assert_eq!(
+        list[1],
+        Expr::Lit {
+            v: Value::Bool(false)
+        }
+    );
+}
+
+#[test]
+fn camera_in_replaces_view_over() {
+    assert_eq!(
+        message(&scene("view \"gate\" over 600ms")),
+        retired("view", "camera")
+    );
+    assert_eq!(
+        message(&scene("camera \"gate\" over 600ms")),
+        retired("over", "in")
+    );
+    let stmt = one("camera \"gate\" in 600ms");
+    let (verb, list) = args(&stmt);
+    assert_eq!((verb, &list[1]), ("camera", &num(600.0)));
 }

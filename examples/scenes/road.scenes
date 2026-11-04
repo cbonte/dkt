@@ -26,35 +26,35 @@ let S = {pos: 0, pace: 0, drift: 0, frames: 0, turn: 0, hits: 0, immune: 0}
 
 # How much the road bends in the strip `j` of the track, negative to the left.
 # The track has a bend to the right, then a bend to the left, and starts again after a lap.
-to curve(j)
+function curve(j)
   let m = j % LAP
   if m >= 80 and m < 180
     return 1.2 * sin(PI * (m - 80) / 100)
-  elif m >= 190 and m < 290
+  else if m >= 190 and m < 290
     return -1.2 * sin(PI * (m - 190) / 100)
   end
   return 0
 end
 
 # `x` brought into 0 to `size`.
-to wrap(x, size)
+function wrap(x, size)
   return ((x % size) + size) % size
 end
 
 # The outline of a strip of road between 2 heights, as a path.
-to quad(y1, x1, w1, y2, x2, w2)
+function quad(y1, x1, w1, y2, x2, w2)
   return ("M" + fixed(x1 - w1, 1) + " " + fixed(y1, 1) + "L" + fixed(x1 + w1, 1) + " " + fixed(y1, 1)
     + "L" + fixed(x2 + w2, 1) + " " + fixed(y2, 1) + "L" + fixed(x2 - w2, 1) + " " + fixed(y2, 1) + "Z")
 end
 
 # The height of the ground in strip `j`, in units of the drawing.
-to hill(j)
+function hill(j)
   return 38 * sin(j / 38) + 22 * sin(j / 17 + 1)
 end
 
 # The drawing of the road, drawn from the bottom up with the layers in order.
 # The rivals are only in the scene where the person drives.
-to build(rivals)
+function build(rivals)
   S.dark = shape("path", {class: "grass-dark"})
   S.grass = shape("path", {class: "grass"})
   S.red = shape("path", {class: "rumble-red"})
@@ -75,7 +75,7 @@ end
 
 # Puts a sprite at the strip `u`, which may lie between 2 strips, `side` road widths from the middle.
 # A sprite behind the crest of a hill is hidden.
-to place_at(el, u, side, size, xs, ys, ks, tops)
+function place_at(el, u, side, size, xs, ys, ks, tops)
   if u < 0 or u >= STRIPS
     setAttr(el, "visibility", "hidden")
     return none
@@ -91,7 +91,7 @@ end
 
 # Draws the road as seen by a camera at `lane`, in units of half the road.
 # The strips are walked from the nearest, and a strip that lies behind the crest of a hill is skipped.
-to draw(lane)
+function draw(lane)
   let j0 = floor(S.pos)
   let frac = S.pos - j0
   let eye = hill(S.pos)
@@ -159,7 +159,7 @@ end
 
 # The engine hums higher with the speed and drops back when the gear changes.
 # The wind rises with the speed, and the gravel rumbles while the wheels are off the road.
-to engine_sound(lane)
+function engine_sound(lane)
   let gear = min(3, floor(S.pace / 8))
   let within = S.pace - gear * 8
   let idle = min(1, S.pace / 4)
@@ -169,7 +169,7 @@ to engine_sound(lane)
 end
 
 # Draws a frame with the camera at `lane`, in units of half the road, and the car leaning toward `S.turn`.
-to frame(dt, lane)
+function frame(dt, lane)
   S.pos += S.pace * dt
   S.drift += curve(floor(S.pos)) * S.pace * dt
   draw(lane)
@@ -191,7 +191,7 @@ end
 
 # Drives by itself until the car has gone `distance` strips further, toward `pace`.
 # The time limit stops the loop when a jump to a step skips the waits.
-to drive(distance, pace)
+function drive(distance, pace)
   let goal = S.pos + distance
   let t0 = clock()
   let last = t0
@@ -209,7 +209,7 @@ end
 
 # The rivals drive on at their own pace.
 # One that the car has left far behind comes back at the far end of the road.
-to move_rivals(dt)
+function move_rivals(dt)
   for r in S.rivals
     r.z += r.pace * dt
     if r.z < S.pos - 3
@@ -221,7 +221,7 @@ to move_rivals(dt)
 end
 
 # A rival that the car touches takes most of its speed, and the car cannot be hit again for a moment.
-to crash(lane, now)
+function crash(lane, now)
   if now < S.immune
     return none
   end
@@ -231,14 +231,14 @@ to crash(lane, now)
       S.pace = S.pace * 0.25
       S.immune = now + 1500
       sound("crash")
-      emit at (CENTRE, 260) "Crash"
+      flash "Crash" at (CENTRE, 260)
     end
   end
 end
 
 # The person drives with the arrow keys for as long as they stay in the scene.
 # The road pushes the car to the outside of a bend, and the grass slows it down.
-to race(limit)
+function race(limit)
   let lane = 0
   let t0 = clock()
   let last = t0
@@ -252,7 +252,7 @@ to race(limit)
     lane = max(-1.6, min(1.6, lane))
     if key("up")
       S.pace += 16 * dt
-    elif key("down")
+    else if key("down")
       S.pace -= 40 * dt
     else
       S.pace -= 5 * dt

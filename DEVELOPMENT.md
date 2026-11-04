@@ -15,6 +15,12 @@ intentional change.
 `scripts/notice.py` rewrites `NOTICE` from the crates that the binary links.
 `scripts/notice.py --check` exits 1 when `NOTICE` is stale, and runs in the CI.
 
+## Browser tests
+
+`scripts/e2e.sh` builds the site, serves it and runs the browser tests of the scenes player in `tests/e2e`.
+It needs `npm install` in `tests/e2e` once, and a Chromium: `DKT_CHROME` names one, otherwise Playwright's own (`npx playwright install chromium`).
+The tests are not part of `cargo test` or of the CI.
+
 ## Continuous integration
 
 The checks do not run on a push to a branch. They run in 3 cases:
