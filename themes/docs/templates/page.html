@@ -1,7 +1,10 @@
 {# A page of a section: the other pages of the section on the left when it asks for a sidebar, the headings on the right. #}
 {% extends "base.html" %}
-{% block main %}
 {% set sec = site.sections[page.section] if page.section else none %}
+{% block navextra %}{% if sec and sec.sidebar %}{% set bar = nav | map(attribute="url") | list %}{% set rest = sec.pages | rejectattr("url", "in", bar) | list %}{% if rest %}<div class="nav-section"><b>{{ sec.title }}</b>
+{% if sec.groups %}{% for g in sec.groups %}{% set mine = g.pages | rejectattr("url", "in", bar) | list %}{% if mine %}<b class="group">{{ g.title }}</b>{% for p in mine %}<a href="{{ p.url }}" title="{{ p.nav_title }}"{% if p.url == page.url %} aria-current="page"{% endif %}>{{ p.nav_title }}</a>{% endfor %}{% endif %}{% endfor %}
+{% else %}{% for p in rest %}<a href="{{ p.url }}" title="{{ p.nav_title }}"{% if p.url == page.url %} aria-current="page"{% endif %}>{{ p.nav_title }}</a>{% endfor %}{% endif %}</div>{% endif %}{% endif %}{% endblock %}
+{% block main %}
 {% set toc = page.headings | rejectattr("tab") | selectattr("level", "in", [2, 3]) | list %}
 <div class="layout{% if sec and sec.sidebar %} has-side{% endif %}">
 {% if sec and sec.sidebar %}
@@ -10,7 +13,6 @@
 {% else %}{% for p in sec.pages %}<a href="{{ p.url }}" title="{{ p.nav_title }}"{% if p.url == page.url %} aria-current="page"{% endif %}>{{ p.nav_title }}</a>{% endfor %}{% endif %}</aside>
 {% endif %}
 <main class="prose">
-{% if site.version and not (sec and sec.sidebar) %}<div class="version-bar">{% include "partials/versions.html" %}</div>{% endif %}
 {% if sec %}<div class="crumbs">{{ sec.title }} <span aria-hidden="true">/</span> {{ page.nav_title }}</div>{% endif %}
 {{ page.content }}
 {% if page.updated or page.reviewed %}<p class="dkt-fresh">{% if page.updated %}Updated {{ page.updated }}.{% endif %}{% if page.reviewed %} Reviewed {{ page.reviewed }}.{% endif %}</p>{% endif %}

@@ -1338,3 +1338,29 @@ fn the_other_themes_have_a_button_for_the_menu_of_their_header() {
             .contains(".menu-js.menu-open .top nav")
     );
 }
+
+#[test]
+fn the_docs_theme_puts_the_pages_of_the_section_in_the_menu_of_the_header() {
+    let dir = TempDir::new("docs-menu");
+    dir.file(
+        "dkt.toml",
+        "[site]\ntitle = \"T\"\nbase_url = \"https://example.com/t\"\ntheme = \"docs\"\n\n[[section]]\nname = \"guides\"\ntitle = \"Guides\"\nsidebar = true\n\n[[page]]\nsrc = \"a.md\"\nsection = \"guides\"\n\n[[page]]\nsrc = \"b.md\"\nsection = \"guides\"\n",
+    );
+    dir.file("a.md", "# A\n\nlede\n");
+    dir.file("b.md", "# B\n\nlede\n");
+    assert!(build(&dir, &[]).status.success());
+    let page = dir.read("public/guides/a/index.html");
+    let nav = &page[page.find("<nav id=\"site-nav\"").expect("the nav")..];
+    let nav = &nav[..nav.find("</nav>").expect("its end")];
+    assert!(
+        nav.contains("<div class=\"nav-section\"><b>Guides</b>"),
+        "{nav}"
+    );
+    assert!(nav.contains("href=\"/t/guides/b/\""), "{nav}");
+    assert!(nav.contains("aria-current=\"page\">A</a>"), "{nav}");
+    // The index of the section has no side menu to move.
+    assert!(
+        !dir.read("public/guides/index.html")
+            .contains("nav-section\">")
+    );
+}

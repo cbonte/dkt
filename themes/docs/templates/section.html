@@ -2,7 +2,6 @@
 {% block title %}{{ section.title }} - {{ site.title }}{% endblock %}
 {% block main %}
 <div class="layout"><main class="prose">
-{% if site.version %}<div class="version-bar">{% include "partials/versions.html" %}</div>{% endif %}
 <h1>{{ section.title }}</h1>
 {% if section.description %}<p>{{ section.description }}</p>{% endif %}
 {% if section.groups %}{% for g in section.groups %}<h2>{{ g.title }}</h2>

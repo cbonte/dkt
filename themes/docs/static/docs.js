@@ -41,7 +41,7 @@
   var toggle = document.querySelector(".menu-toggle");
   var menu = document.getElementById("site-nav");
   if (toggle && menu) {
-    var narrow = matchMedia("(max-width: 700px)");
+    var narrow = matchMedia("(max-width: 900px)");
     var setMenu = function (open) {
       root.classList.toggle("menu-open", open);
       toggle.setAttribute("aria-expanded", String(open));
