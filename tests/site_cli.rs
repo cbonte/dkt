@@ -1340,6 +1340,35 @@ fn the_other_themes_have_a_button_for_the_menu_of_their_header() {
 }
 
 #[test]
+fn the_files_of_the_data_folder_are_the_data_of_the_templates() {
+    let dir = TempDir::new("data-folder");
+    dir.file(
+        "dkt.toml",
+        "[site]\ntitle = \"T\"\n\n[home]\ntemplate = \"index.html\"\n\n[data]\nrepo = \"r\"\n",
+    );
+    dir.file(
+        "templates/index.html",
+        "{{ data.repo }} {{ data.hero.lede }} {{ data.cards[1].name }}",
+    );
+    dir.file("data/hero.toml", "[hero]\nlede = \"Hello\"\n");
+    dir.file(
+        "data/cards.toml",
+        "[[cards]]\nname = \"a\"\n\n[[cards]]\nname = \"b\"\n",
+    );
+    let out = build(&dir, &[]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(dir.read("public/index.html").contains("r Hello b"));
+    dir.file("data/more.toml", "[hero]\nlede = \"Again\"\n");
+    let out = build(&dir, &[]);
+    assert!(!out.status.success());
+    assert!(
+        stderr(&out).contains("data/hero.toml and in data/more.toml"),
+        "{}",
+        stderr(&out)
+    );
+}
+
+#[test]
 fn the_docs_theme_puts_the_pages_of_the_section_in_the_menu_of_the_header() {
     let dir = TempDir::new("docs-menu");
     dir.file(

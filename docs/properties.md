@@ -104,6 +104,18 @@ A group names its documents by `src`, or by a pattern with a `*` for the files o
 The label of a page in the menu is its `nav-title`, or its title.  
 A name that matches no page of the section stops the build.
 
+## The data folder
+
+The `.toml` files of a folder `data`, beside the properties file, add their keys to `[data]`.
+
+| In `data/NAME.toml` | Read by the templates as |
+| ------------------- | ------------------------ |
+| `[sites.bread]`     | `data.sites.bread`       |
+| `[[components]]`    | `data.components`        |
+
+The files are read in the order of their names.  
+A key that 2 files, or a file and `[data]`, both give stops the build and names them.
+
 ## Linking to a document of another site tree
 
 A document that another repository holds is linked by the address it has there, so that the link works on its own host too.  
