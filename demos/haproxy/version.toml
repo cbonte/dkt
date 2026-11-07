@@ -1,0 +1,77 @@
+[site]
+title = "HAProxy documentation"
+description = "The documentation of HAProxy, one version after the other."
+base_url = "https://cbonte.github.io/dkt/demos/haproxy"
+
+[home]
+template = "index.html"
+
+[colors.light]
+accent = "#1d4ed8"
+accent-bg = "#e8eefc"
+link = "#1d4ed8"
+
+[colors.dark]
+accent = "#7aa2ff"
+accent-bg = "#141d36"
+link = "#7aa2ff"
+
+[[source]]
+name = "haproxy"
+path = "../../.cache/haproxy/doc"
+
+[[nav]]
+name = "Starter Guide"
+url = "/intro/"
+
+[[nav]]
+name = "Configuration Manual"
+url = "/configuration/"
+
+[[nav]]
+name = "Management Guide"
+url = "/management/"
+
+[[nav]]
+name = "Lua API"
+url = "/lua/"
+
+[[section]]
+name = "docs"
+title = "Documentation"
+sidebar = true
+pager = true
+
+[[page]]
+src = "haproxy:intro.txt"
+format = "haproxy"
+url = "/intro/"
+title = "Starter Guide"
+section = "docs"
+
+[[page]]
+src = "haproxy:configuration.txt"
+format = "haproxy"
+url = "/configuration/"
+title = "Configuration Manual"
+section = "docs"
+
+[[page]]
+src = "haproxy:management.txt"
+format = "haproxy"
+url = "/management/"
+title = "Management Guide"
+section = "docs"
+
+[[page]]
+src = "haproxy:lua-api/index.rst"
+url = "/lua/"
+title = "Lua API"
+section = "docs"
+
+[[asset]]
+src = "haproxy:lua-api/_static"
+url = "/_static"
+
+[lint]
+disable = ["heading-dup"]

@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: cargo build --release
       - run: target/release/dkt site dkt.toml -o public
-      - run: cp -r demos public/demos
+      - run: bash scripts/haproxy_demo.sh
       - run: |
           for theme in docs paper plain colours; do
             target/release/dkt site examples/themes/$theme.toml -o public/demos/themes/$theme
