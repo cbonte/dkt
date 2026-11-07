@@ -9,8 +9,9 @@ use std::path::Path;
 
 use anyhow::{Context, Result, bail};
 
-/// The keys whose text is a path of a tree: the document of a table, and the list of documents of a group.
-const PATH_KEYS: [&str; 2] = ["src", "pages"];
+/// The keys whose text is a path of a tree: the document of a table, its pattern, and the list of
+/// documents of a group.
+const PATH_KEYS: [&str; 3] = ["src", "glob", "pages"];
 
 /// A name of a tree is 2 characters or more of lower case letters, digits, `-` and `_`, and begins with a letter.
 /// A single letter would be read as the drive of a path.
@@ -163,6 +164,14 @@ mod tests {
     use super::*;
 
     const SITE: &str = "[[source]]\nname = \"soups\"\npath = \".src/soups\"\n\n[[page]]\nsrc = \"soups:docs/a.md\"\ntitle = \"soups: a\"\n\n[[section]]\nname = \"s\"\npages = [\"soups:docs/b.md\", \"other.md\"]\n";
+
+    #[test]
+    fn the_pattern_of_a_page_may_name_a_tree() {
+        let text =
+            "[[source]]\nname = \"doc\"\npath = \"v1\"\n\n[[page]]\nglob = \"doc:guide/*.md\"\n";
+        let out = resolve(text, Path::new("dkt.toml"), &[]).unwrap();
+        assert!(out.contains("glob = \"v1/guide/*.md\""), "{out}");
+    }
 
     #[test]
     fn a_name_of_a_tree_stands_for_its_path() {

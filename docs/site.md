@@ -65,7 +65,7 @@ src = "soups:docs/start/leek.md"
 url = "/soups/leek/"
 ```
 
-`NAME:path` is read in the keys `src` and `pages`.
+`NAME:path` is read in the keys `src`, `glob` and `pages`.
 A name has 2 characters or more of `a-z`, `0-9`, `-` and `_`, and begins with a letter.
 A text that is not a path, such as a title, is never changed.
 
