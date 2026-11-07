@@ -2,88 +2,101 @@
 title = "HAProxy documentation"
 description = "The documentation of HAProxy, one version after the other."
 base_url = "https://cbonte.github.io/dkt/demos/haproxy"
+static = "static"
+versions = ["3.5", "3.4", "3.3", "3.2", "3.1", "3.0", "2.9", "2.8", "2.7", "2.6", "2.5", "2.4", "2.3", "2.2", "2.1", "2.0", "1.9", "1.8", "1.7", "1.6"]
+latest = "3.4"
 
-[[version]]
-name = "3.5"
-status = "dev"
+[home]
+template = "index.html"
+src = "home.md"
 
-[[version]]
-name = "3.4"
-title = "3.4 LTS"
-status = "release"
+[colors.light]
+accent = "#1d4ed8"
+accent-bg = "#e8eefc"
+link = "#1d4ed8"
 
-[[version]]
-name = "3.3"
-status = "release"
+[colors.dark]
+accent = "#7aa2ff"
+accent-bg = "#141d36"
+link = "#7aa2ff"
 
-[[version]]
-name = "3.2"
-title = "3.2 LTS"
-status = "release"
+[[source]]
+name = "haproxy"
+path = "../../.cache/haproxy/doc"
 
-[[version]]
-name = "3.1"
-status = "deprecated"
+[[nav]]
+name = "Starter Guide"
+url = "/intro/"
 
-[[version]]
-name = "3.0"
-title = "3.0 LTS"
-status = "release"
+[[nav]]
+name = "Configuration Manual"
+url = "/configuration/"
 
-[[version]]
-name = "2.9"
-status = "deprecated"
+[[nav]]
+name = "Management Guide"
+url = "/management/"
 
-[[version]]
-name = "2.8"
-title = "2.8 LTS"
-status = "release"
+[[nav]]
+name = "Lua API"
+url = "/lua/"
 
-[[version]]
-name = "2.7"
-status = "deprecated"
+[[section]]
+name = "docs"
+title = "Documentation"
+sidebar = true
+pager = true
 
-[[version]]
-name = "2.6"
-title = "2.6 LTS"
-status = "release"
+[[page]]
+src = "haproxy:intro.txt"
+format = "haproxy"
+url = "/intro/"
+title = "Starter Guide"
+section = "docs"
 
-[[version]]
-name = "2.5"
-status = "deprecated"
+[[page]]
+src = "haproxy:configuration.txt"
+format = "haproxy"
+url = "/configuration/"
+title = "Configuration Manual"
+section = "docs"
 
-[[version]]
-name = "2.4"
-status = "deprecated"
+[[page]]
+src = "haproxy:management.txt"
+format = "haproxy"
+url = "/management/"
+title = "Management Guide"
+section = "docs"
 
-[[version]]
-name = "2.3"
-status = "deprecated"
+[[page]]
+src = "haproxy:lua-api/index.rst"
+url = "/lua/"
+title = "Lua API"
+section = "docs"
 
-[[version]]
-name = "2.2"
-status = "deprecated"
+[[asset]]
+src = "haproxy:lua-api/_static"
+url = "/_static"
 
-[[version]]
-name = "2.1"
-status = "deprecated"
+[lint]
+disable = ["heading-dup"]
 
-[[version]]
-name = "2.0"
-status = "deprecated"
-
-[[version]]
-name = "1.9"
-status = "deprecated"
-
-[[version]]
-name = "1.8"
-status = "deprecated"
-
-[[version]]
-name = "1.7"
-status = "deprecated"
-
-[[version]]
-name = "1.6"
-status = "deprecated"
+[data.versions]
+"3.5" = { status = "dev", note = "This is the documentation of the development version, which is not released." }
+"3.4" = { status = "LTS" }
+"3.2" = { status = "LTS" }
+"3.1" = { status = "EOL", note = "This version is no longer maintained." }
+"3.0" = { status = "LTS" }
+"2.9" = { status = "EOL", note = "This version is no longer maintained." }
+"2.8" = { status = "LTS" }
+"2.7" = { status = "EOL", note = "This version is no longer maintained." }
+"2.6" = { status = "LTS" }
+"2.5" = { status = "EOL", note = "This version is no longer maintained." }
+"2.4" = { status = "EOL", note = "This version is no longer maintained." }
+"2.3" = { status = "EOL", note = "This version is no longer maintained." }
+"2.2" = { status = "EOL", note = "This version is no longer maintained." }
+"2.1" = { status = "EOL", note = "This version is no longer maintained." }
+"2.0" = { status = "EOL", note = "This version is no longer maintained." }
+"1.9" = { status = "EOL", note = "This version is no longer maintained." }
+"1.8" = { status = "EOL", note = "This version is no longer maintained." }
+"1.7" = { status = "EOL", note = "This version is no longer maintained." }
+"1.6" = { status = "EOL", note = "This version is no longer maintained." }

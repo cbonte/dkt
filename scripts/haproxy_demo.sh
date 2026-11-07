@@ -23,13 +23,13 @@ fi
 TREE="$(mktemp -d)"
 trap 'rm -rf "$TREE"' EXIT
 
-for version in $(sed -n 's/^name = "\(.*\)"$/\1/p' "$DEMO/dkt.toml"); do
+for version in $(sed -n 's/^versions = \[\(.*\)\]$/\1/p' "$DEMO/dkt.toml" | tr -d '",'); do
   tag="$(git -C "$REPO" tag --list --sort=-v:refname | grep -E "^v${version//./\\.}\.[0-9]+$" | head -n 1 || true)"
   ref="${tag:-master}"
   echo "HAProxy $version from $ref"
   rm -rf "$TREE/doc"
   git -C "$REPO" archive "$ref" doc | tar -x -C "$TREE"
-  "$DKT" site "$DEMO/version.toml" -o "$OUT" --docs-version "$version" --source "haproxy=$TREE/doc"
+  "$DKT" site "$DEMO/dkt.toml" -o "$OUT" --docs-version "$version" --source "haproxy=$TREE/doc"
 done
 
 "$DKT" site "$DEMO/dkt.toml" -o "$OUT" --only versions

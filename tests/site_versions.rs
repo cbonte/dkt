@@ -128,8 +128,13 @@ fn build_version(dir: &TempDir, at: &str, name: &str) -> Output {
     )
 }
 
-fn declare(dir: &TempDir, versions: &str) {
-    dir.file("main/dkt.toml", &format!("{SOURCE}\n{versions}"));
+/// The properties of the default branch: `site` holds the lines added to `[site]`, `tables` follow.
+fn declare(dir: &TempDir, site: &str, tables: &str) {
+    // Without a home page, the root is the page that dkt writes.
+    let text = SOURCE
+        .replacen("[site]\n", &format!("[site]\n{site}\n"), 1)
+        .replacen("[home]\ntemplate = \"index.html\"\n", "", 1);
+    dir.file("main/dkt.toml", &format!("{text}\n{tables}"));
 }
 
 fn refresh(dir: &TempDir) -> Output {
@@ -139,21 +144,21 @@ fn refresh(dir: &TempDir) -> Output {
     )
 }
 
-const THREE: &str = r#"
-[[version]]
-name = "2.0"
-title = "2.0-dev"
-status = "dev"
+const THREE_SITE: &str = "versions = [\"2.0\", \"1.1\", \"1.0\"]\nlatest = \"1.1\"\n";
 
-[[version]]
-name = "1.1"
-
-[[version]]
-name = "1.0"
-status = "deprecated"
+const THREE_DATA: &str = r#"
+[data.versions]
+"2.0" = { title = "2.0-dev", status = "dev", note = "This is the documentation of 2.0-dev, a development version that is not released." }
+"1.0" = { status = "deprecated", note = "This is the documentation of 1.0, a deprecated version." }
 "#;
 
 /// 3 versions built and declared, with the root refreshed.
+/// The properties of the default branch, which a version of the sources builds from.
+fn adopt(dir: &TempDir, at: &str) {
+    let own = std::fs::read_to_string(dir.path("main/dkt.toml")).expect("properties");
+    dir.file(&format!("{at}/dkt.toml"), &own);
+}
+
 fn three(dir: &TempDir) {
     sources(dir, "v1.0", &["a", "old"]);
     sources(dir, "v1.1", &["a", "b"]);
@@ -161,7 +166,7 @@ fn three(dir: &TempDir) {
     for (at, name) in [("v1.0", "1.0"), ("v1.1", "1.1"), ("v2.0", "2.0")] {
         ok(build_version(dir, at, name));
     }
-    declare(dir, THREE);
+    declare(dir, THREE_SITE, THREE_DATA);
     ok(refresh(dir));
 }
 
@@ -264,21 +269,24 @@ fn the_root_lists_the_declared_versions_and_leads_to_the_latest_release() {
   "versions": [
     {
       "name": "2.0",
-      "title": "2.0-dev",
-      "status": "dev",
-      "url": "/docs/2.0/"
+      "url": "/docs/2.0/",
+      "data": {
+        "note": "This is the documentation of 2.0-dev, a development version that is not released.",
+        "status": "dev",
+        "title": "2.0-dev"
+      }
     },
     {
       "name": "1.1",
-      "title": "1.1",
-      "status": "release",
       "url": "/docs/1.1/"
     },
     {
       "name": "1.0",
-      "title": "1.0",
-      "status": "deprecated",
-      "url": "/docs/1.0/"
+      "url": "/docs/1.0/",
+      "data": {
+        "note": "This is the documentation of 1.0, a deprecated version.",
+        "status": "deprecated"
+      }
     }
   ]
 }
@@ -286,9 +294,9 @@ fn the_root_lists_the_declared_versions_and_leads_to_the_latest_release() {
     );
     let index = dir.read("out/index.html");
     assert!(index.contains("<meta http-equiv=\"refresh\" content=\"0; url=/docs/1.1/\">"));
-    assert!(index.contains("<li><a href=\"/docs/2.0/\">2.0-dev (development)</a></li>"));
+    assert!(index.contains("<li><a href=\"/docs/2.0/\">2.0-dev</a></li>"));
     assert!(index.contains("<li><a href=\"/docs/1.1/\">1.1 (latest)</a></li>"));
-    assert!(index.contains("<li><a href=\"/docs/1.0/\">1.0 (deprecated)</a></li>"));
+    assert!(index.contains("<li><a href=\"/docs/1.0/\">1.0</a></li>"));
     assert!(!dir.exists("out/.dkt-site"));
 
     // The alias holds 1 redirect page per page of the latest release.
@@ -314,7 +322,11 @@ fn the_refresh_refuses_a_missing_or_an_undeclared_version_and_writes_nothing() {
     three(&dir);
     let before = tree(&dir.path("out"));
 
-    declare(&dir, &format!("{THREE}\n[[version]]\nname = \"0.9\"\n"));
+    declare(
+        &dir,
+        "versions = [\"2.0\", \"1.1\", \"1.0\", \"0.9\"]\nlatest = \"1.1\"\n",
+        THREE_DATA,
+    );
     let out = refresh(&dir);
     assert!(!out.status.success());
     assert!(
@@ -324,7 +336,7 @@ fn the_refresh_refuses_a_missing_or_an_undeclared_version_and_writes_nothing() {
     );
     assert_eq!(tree(&dir.path("out")), before);
 
-    declare(&dir, "[[version]]\nname = \"1.1\"\n");
+    declare(&dir, "versions = [\"1.1\"]\n", "");
     let out = refresh(&dir);
     assert!(!out.status.success());
     assert!(
@@ -334,11 +346,11 @@ fn the_refresh_refuses_a_missing_or_an_undeclared_version_and_writes_nothing() {
     );
     assert_eq!(tree(&dir.path("out")), before);
 
-    declare(&dir, "");
+    declare(&dir, "", "");
     let out = refresh(&dir);
     assert!(!out.status.success());
     assert!(
-        stderr(&out).contains("declare no [[version]]"),
+        stderr(&out).contains("declare no versions"),
         "{}",
         stderr(&out)
     );
@@ -387,7 +399,8 @@ fn a_site_without_versions_cannot_be_built_over_a_root_of_versions() {
 fn each_page_carries_a_selector_that_leads_to_the_same_page_when_the_version_has_it() {
     let dir = TempDir::new("selector");
     three(&dir);
-    // 1.1 is built again now that the list is published and its siblings exist.
+    // 1.1 is built again from the properties that list its siblings.
+    adopt(&dir, "v1.1");
     ok(build_version(&dir, "v1.1", "1.1"));
     let page = dir.read("out/1.1/guide/b/index.html");
     assert!(
@@ -395,7 +408,7 @@ fn each_page_carries_a_selector_that_leads_to_the_same_page_when_the_version_has
         "{page}"
     );
     assert!(page.contains(
-        "<li><a href=\"/docs/2.0/guide/b/\" data-version=\"2.0\">2.0-dev (development)</a></li>"
+        "<li><a href=\"/docs/2.0/guide/b/\" data-version=\"2.0\">2.0-dev (dev)</a></li>"
     ));
     assert!(page.contains("<li><a href=\"/docs/1.1/guide/b/\" data-version=\"1.1\" aria-current=\"true\">1.1 (latest)</a></li>"));
     // 1.0 has no page b, so its link leads to its home.
@@ -405,12 +418,14 @@ fn each_page_carries_a_selector_that_leads_to_the_same_page_when_the_version_has
     assert!(page.contains("<div class=\"dkt-version-note\" role=\"note\" hidden></div>"));
 
     // A deprecated version carries its warning with a link to the same page in the latest release.
+    adopt(&dir, "v1.0");
     ok(build_version(&dir, "v1.0", "1.0"));
     let old = dir.read("out/1.0/guide/a/index.html");
     assert!(
         old.contains("<div class=\"dkt-version-note\" role=\"note\">This is the documentation of 1.0, a deprecated version. <a href=\"/docs/1.1/guide/a/\" data-version=\"1.1\">Read it in 1.1</a>.</div>"),
         "{old}"
     );
+    adopt(&dir, "v2.0");
     ok(build_version(&dir, "v2.0", "2.0"));
     let dev = dir.read("out/2.0/guide/new/index.html");
     assert!(dev.contains("a development version that is not released. <a href=\"/docs/1.1/\" data-version=\"1.1\">"), "{dev}");
@@ -451,6 +466,11 @@ fn every_built_in_theme_shows_the_selector_and_the_warning() {
                 "{theme} {page}"
             );
             assert_eq!(html.matches("versions.css").count(), 1, "{theme} {page}");
+            // The brand leads to the root of the versions, not to the home of this version.
+            assert!(
+                html.contains("<a class=\"brand\" href=\"/docs/\">"),
+                "{theme} {page}"
+            );
         }
     }
 }
@@ -465,7 +485,7 @@ fn a_theme_of_its_own_gets_the_meta_and_the_files_and_reads_the_versions() {
     );
     dir.file(
         "v/mine/templates/page.html",
-        "<html><head><title>{{ page.title }}</title></head><body>{% if site.version %}<p class=\"v\">{{ site.version.name }} {{ site.version.status }} {{ site.version.root }}{% for v in versions %} {{ v.url }}{% endfor %}</p>{% endif %}{{ page.content }}</body></html>",
+        "<html><head><title>{{ page.title }}</title></head><body>{% if site.version %}<p class=\"v\">{{ site.version.name }} {{ site.version.data.status }} {{ site.version.root }}{% for v in versions %} {{ v.url }}{% endfor %}</p>{% endif %}{{ page.content }}</body></html>",
     );
     dir.file(
         "v/mine/templates/section.html",
@@ -481,7 +501,7 @@ fn a_theme_of_its_own_gets_the_meta_and_the_files_and_reads_the_versions() {
     assert_eq!(dir.read("out/3/versions.css"), "/* mine */\n");
     let page = dir.read("out/3/guide/a/index.html");
     assert!(
-        page.contains("<p class=\"v\">3 release /docs /docs/3/guide/a/</p>"),
+        page.contains("<p class=\"v\">3  /docs /docs/3/guide/a/</p>"),
         "{page}"
     );
     assert!(page.contains("<meta name=\"dkt-versions\""));
@@ -615,25 +635,35 @@ fn a_version_built_by_another_dkt_is_built_again_with_a_warning() {
 }
 
 #[test]
-fn a_version_that_the_list_does_not_name_yet_is_built_with_a_warning() {
+fn a_version_that_the_list_does_not_name_is_refused_and_one_without_a_list_stands_alone() {
     let dir = TempDir::new("unlisted");
     three(&dir);
     sources(&dir, "v3", &["a"]);
-    let out = ok(build_version(&dir, "v3", "3.0"));
-    assert!(
-        stderr(&out).contains("does not list the version 3.0"),
-        "{}",
-        stderr(&out)
-    );
+    // Properties that declare no versions list the version alone, and versions.json is not read.
+    ok(build_version(&dir, "v3", "3.0"));
     let page = dir.read("out/3.0/guide/a/index.html");
     assert!(
         page.contains("data-version=\"3.0\" aria-current=\"true\">3.0</a>"),
         "{page}"
     );
+    assert!(!page.contains("data-version=\"1.1\""), "{page}");
+    // Properties that declare other versions refuse it.
+    adopt(&dir, "v3");
+    let out = build_version(&dir, "v3", "3.0");
+    assert!(!out.status.success());
+    assert!(
+        stderr(&out).contains("'3.0' is not in the versions"),
+        "{}",
+        stderr(&out)
+    );
     // It is undeclared until the default branch declares it.
     let out = refresh(&dir);
     assert!(!out.status.success());
-    declare(&dir, &format!("[[version]]\nname = \"3.0\"\n{THREE}"));
+    declare(
+        &dir,
+        "versions = [\"3.0\", \"2.0\", \"1.1\", \"1.0\"]\n",
+        THREE_DATA,
+    );
     ok(refresh(&dir));
     assert!(
         dir.read("out/versions.json")
@@ -725,10 +755,70 @@ fn the_example_of_the_versions_builds_and_its_root_leads_to_the_release() {
         ],
         &dir,
     ));
-    assert!(dir.read("out/index.html").contains("url=/sample/1.0/"));
+    // The properties have a home page, so the root is that page and lists the versions.
+    let root = dir.read("out/index.html");
+    assert!(!root.contains("http-equiv=\"refresh\""), "{root}");
+    assert!(root.contains("href=\"/sample/1.0/\""), "{root}");
+    assert!(root.contains("href=\"/sample/2.0/\""), "{root}");
+    assert!(root.contains("2.0-dev"), "{root}");
+    assert!(!dir.exists("out/.dkt-site"));
     assert!(dir.exists("out/latest/guide/configure/index.html"));
     assert!(
         dir.read("out/2.0/version.json")
             .contains("\"guide/upgrade/\":[\"upgrade\",\"legacy-options\"]")
     );
+}
+
+#[test]
+fn a_version_built_from_the_properties_of_the_site_knows_the_data_of_the_versions() {
+    let dir = TempDir::new("one-file");
+    sources(&dir, "v2.0", &["a"]);
+    declare(&dir, THREE_SITE, THREE_DATA);
+    let own = std::fs::read_to_string(dir.path("main/dkt.toml")).expect("properties");
+    dir.file("v2.0/dkt.toml", &own);
+    ok(build_version(&dir, "v2.0", "2.0"));
+    let page = dir.read("out/2.0/guide/a/index.html");
+    assert!(
+        page.contains("This is the documentation of 2.0-dev, a development version"),
+        "{page}"
+    );
+    assert!(page.contains("<b>2.0-dev</b>"), "{page}");
+    assert!(
+        page.contains("data-version=\"1.0\">1.0 (deprecated)</a>"),
+        "{page}"
+    );
+    assert!(!dir.exists("out/versions.json"));
+}
+
+#[test]
+fn the_root_is_the_home_page_of_the_site_with_the_versions_for_its_template() {
+    let dir = TempDir::new("home-root");
+    three(&dir);
+    // The properties now have a home page, with a template of the site.
+    let text = SOURCE.replacen("[site]\n", &format!("[site]\n{THREE_SITE}\n"), 1);
+    let navs =
+        "[[nav]]\nname = \"Home\"\nurl = \"/\"\n\n[[nav]]\nname = \"Guide\"\nurl = \"/guide/\"\n";
+    dir.file("main/dkt.toml", &format!("{text}\n{THREE_DATA}\n{navs}"));
+    dir.file(
+        "main/templates/index.html",
+        "<nav>{% for n in site.nav %}<a href=\"{{ n.url }}\">{{ n.name }}</a>{% endfor %}</nav><ul>{% for v in versions %}<li><a href=\"{{ v.url }}\">{{ v.data.title or v.name }}{% if v.latest %} latest{% endif %}</a></li>{% endfor %}</ul>",
+    );
+    ok(refresh(&dir));
+    let root = dir.read("out/index.html");
+    assert!(
+        root.contains("<li><a href=\"/docs/2.0/\">2.0-dev</a></li>"),
+        "{root}"
+    );
+    assert!(
+        root.contains("<li><a href=\"/docs/1.1/\">1.1 latest</a></li>"),
+        "{root}"
+    );
+    // The entries of the menu that lead to pages of the versions are left out of the root.
+    assert!(root.contains("<a href=\"/docs/\">Home</a>"), "{root}");
+    assert!(!root.contains("Guide</a>"), "{root}");
+    assert!(dir.exists("out/versions.json"));
+    assert!(dir.exists("out/latest/guide/a/index.html"));
+    assert!(!dir.exists("out/.dkt-site"));
+    // A second refresh finds the home page in place.
+    ok(refresh(&dir));
 }

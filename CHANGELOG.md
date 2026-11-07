@@ -39,6 +39,8 @@
 
 ## Changed
 
+- site: write the root of the versions as a home page that lists them.
+- site: list the versions in site.versions, and their details in data.versions.
 - themes: let the text of the docs theme take the width of the page, like its code.
 - themes: square every corner of a block or menu entry with a bar on its left.
 - site: leave the headings of tabs out of the menu of a page and of the search.

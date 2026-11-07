@@ -16,9 +16,9 @@ The directory `examples/versions` of the repository holds a sample of 2 versions
 
 ```
 public/
-  index.html       leads to the latest release and lists every version
+  index.html       leads to the latest version and lists every version
   versions.json    the declared list, read by the selector in the browser
-  latest/          redirect pages to the same page in the latest release
+  latest/          redirect pages to the same page in the latest version
   1.1/             a version, with its own pages, index and files
   1.0/
   2.0/
@@ -33,34 +33,38 @@ Its links, its search and its widgets stay inside that address.
 The versions are declared in the properties file of the default branch, newest first.
 
 ```
-[[version]]
-name = "2.0"
-title = "2.0-dev"
-status = "dev"
-
-[[version]]
-name = "1.1"
-
-[[version]]
-name = "1.0"
-status = "deprecated"
+[site]
+versions = ["2.0", "1.1", "1.0"]
+latest = "1.1"
 ```
 
-| Key      | Meaning                                                  |
-| -------- | -------------------------------------------------------- |
-| `name`   | the directory of the version and the segment of its address |
-| `title`  | the label of the version in the selector, the name when omitted |
-| `status` | `release` when omitted, `dev` or `deprecated`            |
+| Key        | Meaning                                                                              |
+| ---------- | ------------------------------------------------------------------------------------ |
+| `versions` | the names of the versions, each the directory of the version and its address segment |
+| `latest`   | the name of the latest version, the first one listed when omitted                    |
 
-The latest version is the first `release` in the order of the declaration.
 dkt does not compare version names, so `2026.10` or `v3` need no rule.
 
-| Status            | Selector                  | Warning above the content                              |
-| ----------------- | ------------------------- | ------------------------------------------------------ |
-| the latest release | marked `(latest)`         | none                                                   |
-| an older release  | its title                 | a newer version exists, with a link to the latest      |
-| `dev`             | marked `(development)`    | a development version that is not released             |
-| `deprecated`      | marked `(deprecated)`     | a deprecated version, with a link to the latest        |
+## What the site says of a version
+
+dkt knows a name, an address and which version is the latest.
+A title, a status or a warning is data of the site, written in `[data.versions]` under the name of the version.
+
+```
+[data.versions]
+"2.0" = { title = "2.0-dev", status = "dev", note = "A development version that is not released." }
+"1.0" = { status = "deprecated", note = "A deprecated version." }
+```
+
+| Key      | Shown by the built-in themes                                     |
+| -------- | ---------------------------------------------------------------- |
+| `title`  | the label of the version in the selector, the name when omitted  |
+| `status` | a word after the label, in parentheses                           |
+| `note`   | the warning above the content, with a link to the latest version |
+
+The latest version is marked `(latest)` in place of its status.  
+Any other key is kept, and a template reads it as `v.data.KEY` in the list `versions` and as `site.version.data.KEY`.  
+`versions.json` holds the same `data` for each version, so the selector reads it in the browser.
 
 A name is made of letters, digits, `.`, `_` and `-`, and does not start with `.`.
 The names `latest`, `index.html` and `versions.json` belong to the root and are refused.
@@ -71,22 +75,27 @@ The names `latest`, `index.html` and `versions.json` belong to the root and are 
 Its base address is the base address of the site followed by `/NAME`, and `--base-url` sets the base of the root.
 The build leaves the other versions and the files of the root as they are.
 
-The build reads `versions.json` of the output directory, when it exists, for the selector and for the status of its version.
-The list of the maintenance branch of an old version is never read, so it cannot publish a stale list.
-A version that `versions.json` does not name yet is built as a release, with a warning, until the root is refreshed.
+The build reads the versions of the properties it is given, with their data, for the selector and for the warning of its version.
+A site that builds every version from one properties file thus gives each page its title, its status and its note.
+
+The build never reads `versions.json`.
+A properties file that declares no versions lists the version being built alone.
+A properties file that declares versions without the one being built stops the build.
+The script of the versions completes the selector in the browser from `versions.json`.
 
 A version is built whole, so `--only` does not go with `--docs-version`.
 A version cannot be built into the directory of a site without versions, and a site without versions cannot be built over a root of versions.
 
 ## Refreshing the root
 
-`--only versions` reads the `[[version]]` tables and writes the root, and nothing else.
+`--only versions` reads the versions of the properties and writes the root, and nothing else.
+With a `[home]`, it also builds the home page and the files of the theme and of the site, and no page.
 
-| File            | Content                                                                      |
-| --------------- | ---------------------------------------------------------------------------- |
-| `versions.json` | each version with its `name`, `title`, `status` and `url`, the `latest` release and a `format` number |
-| `index.html`    | a refresh to the latest release, and the list of the versions as plain links |
-| `latest/`       | 1 redirect page per page of the latest release, which keeps the anchor       |
+| File            | Content                                                                                                                                              |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `versions.json` | each version with its `name`, `url` and `data`, the `latest` version and a `format` number                                                           |
+| `index.html`    | the home page of the site when its properties have a `[home]`, otherwise a refresh to the latest version and the list of the versions as plain links |
+| `latest/`       | 1 redirect page per page of the latest version, which keeps the anchor                                                                               |
 
 The refresh stops before it writes anything in 2 cases.
 
@@ -97,8 +106,6 @@ The root files are derived again on each refresh, in the order of the declaratio
 2 refreshes give the same bytes, whatever order the versions were built in.
 Each file is written next to its place, then renamed over the old one.
 
-When no version is a release, the root leads to the first version declared and `latest/` is removed.
-
 A newer format of `versions.json` adds fields and never renames one, so the selector of an old version still reads it.
 
 ## The selector
@@ -107,24 +114,24 @@ The built-in themes show the selector in the header, after the menu, and the war
 The selector is a disclosure whose links lead to the same page in each version.
 A version whose directory does not hold that page gets a link to its home.
 
-| Property         | How                                                              |
-| ---------------- | ---------------------------------------------------------------- |
-| keyboard         | the summary takes the focus, Enter and Space open it, Tab walks the links, Escape closes it |
-| current version  | the label of the summary and `aria-current` on its link          |
-| state            | written as text in the label, never as a colour alone            |
-| without JavaScript | the links work, for the versions known when the page was built |
+| Property           | How                                                                                         |
+| ------------------ | ------------------------------------------------------------------------------------------- |
+| keyboard           | the summary takes the focus, Enter and Space open it, Tab walks the links, Escape closes it |
+| current version    | the label of the summary and `aria-current` on its link                                     |
+| state              | written as text in the label, never as a colour alone                                       |
+| without JavaScript | the links work, for the versions known when the page was built                              |
 
 The script of the versions reads `versions.json` when the page opens.
-It adds the versions built after the page, and shows the warning when the version is no longer the latest or became deprecated.
-A page built as the latest release thus learns of a newer one without being built again.
+It adds the versions built after the page, and shows the `note` that the site wrote for the version.
+A page thus learns of a note, a title or a status written after it was built.
 
 A choice in the selector leads to the same page and the same anchor in the target version.
 The script reads the pages of the target and their anchors from `version.json` in its directory.
 
-| The target has              | The reader lands on               |
-| --------------------------- | --------------------------------- |
-| the page and the anchor     | the same page at the same anchor  |
-| the page and not the anchor | the same page, with a note        |
+| The target has              | The reader lands on                 |
+| --------------------------- | ----------------------------------- |
+| the page and the anchor     | the same page at the same anchor    |
+| the page and not the anchor | the same page, with a note          |
 | not the page                | the home of the target, with a note |
 
 The note names the heading that the target lacks, and closes with its button or with Escape.
@@ -134,12 +141,14 @@ It travels to the next page in the storage of the browser tab, so the address st
 
 A version gives its templates 2 more values.
 
-| Name           | Value                                                                                   |
-| -------------- | --------------------------------------------------------------------------------------- |
-| `site.version` | `name`, `title`, `status`, `latest`, `root` the address of the root, and `note` the warning: `dev`, `deprecated`, `newer` or empty |
-| `versions`     | 1 entry per version, each with `name`, `title`, `status`, `url`, `current` and `latest` |
+| Name           | Value                                                                        |
+| -------------- | ---------------------------------------------------------------------------- |
+| `site.version` | `name`, `data`, `latest` and `root` the address of the root                  |
+| `versions`     | 1 entry per version, each with `name`, `data`, `url`, `current` and `latest` |
 
-`site.version` is undefined in a site without versions, so a template tests it before it reads a field.
+`site.version` is undefined in a site without versions and on the home page of the root, so a template tests it before it reads a field.
+The home page of the root gets `versions` with no `current`, and does not redirect: the site decides what it shows.  
+The root holds no page, so its menu keeps the entries that lead to the root or out of the site, and leaves out the ones that lead to pages.
 `versions` is empty there.
 A site without versions is built as it was, byte for byte.
 
@@ -166,13 +175,13 @@ git diff --cached --quiet || git commit -m "docs: build 1.1"
 The marker `.dkt-site` of a version directory is its manifest.
 It names the dkt that built the version, the version, and every file the build wrote.
 
-| Case                                              | What the next build of the version does        |
-| ------------------------------------------------- | ---------------------------------------------- |
-| a file the manifest lists and the build no longer writes | removes it                                |
-| a file the manifest does not list, such as `CNAME` | keeps it as it is                             |
-| a file the manifest does not list and the build writes | replaces it, with a warning                |
-| a version built by another dkt                    | builds it, with a warning that names both versions |
-| an empty marker of an earlier dkt                 | takes every file as written by dkt             |
+| Case                                                     | What the next build of the version does            |
+| -------------------------------------------------------- | -------------------------------------------------- |
+| a file the manifest lists and the build no longer writes | removes it                                         |
+| a file the manifest does not list, such as `CNAME`       | keeps it as it is                                  |
+| a file the manifest does not list and the build writes   | replaces it, with a warning                        |
+| a version built by another dkt                           | builds it, with a warning that names both versions |
+| an empty marker of an earlier dkt                        | takes every file as written by dkt                 |
 
 A version is written into the hidden sibling `.NAME.dkt-new`, then put in place of `NAME`.
 A build that fails leaves the version directory as it was.

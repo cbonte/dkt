@@ -14,7 +14,7 @@ use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
 use super::MARKER;
-use super::config::{Config, Status};
+use super::config::Config;
 use crate::escape;
 
 /// The list of the versions, at the root.
@@ -53,16 +53,17 @@ pub fn check_name(name: &str) -> Result<()> {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Listed {
     pub name: String,
-    pub title: String,
-    pub status: Status,
     pub url: String,
+    /// What the properties of the site hold for the version in `data.versions`, as they wrote it.
+    #[serde(default, skip_serializing_if = "serde_json::Value::is_null")]
+    pub data: serde_json::Value,
 }
 
 /// The content of `versions.json`.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct List {
     pub format: u32,
-    /// The name of the latest release, absent when no version is released.
+    /// The name of the latest version.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub latest: Option<String>,
     pub versions: Vec<Listed>,
@@ -120,22 +121,18 @@ impl Manifest {
 #[derive(Debug, Serialize)]
 pub struct VersionView {
     pub name: String,
-    pub title: String,
-    pub status: Status,
-    /// Whether the version is the latest release.
+    pub data: serde_json::Value,
+    /// Whether the version is the latest.
     pub latest: bool,
     /// The address of the set of versions, without a trailing slash.
     pub root: String,
-    /// The warning the page carries: `dev`, `deprecated`, `newer`, or empty for none.
-    pub note: &'static str,
 }
 
 /// An entry of the per page `versions` of a template.
 #[derive(Debug, Serialize)]
 pub struct VersionLink {
     pub name: String,
-    pub title: String,
-    pub status: Status,
+    pub data: serde_json::Value,
     /// The same page in that version when its directory holds it, the home of that version otherwise.
     pub url: String,
     pub current: bool,
@@ -158,18 +155,74 @@ fn origin_of(url: &str) -> &str {
     }
 }
 
-/// The label of a version in a list, with its state written as text.
-pub fn label(title: &str, status: Status, latest: bool) -> String {
-    let state = if latest {
-        " (latest)"
-    } else {
-        match status {
-            Status::Dev => " (development)",
-            Status::Deprecated => " (deprecated)",
-            Status::Release => "",
+/// The versions that the properties declare, with the data the site wrote for each one.
+fn declared(cfg: &Config, root_path: &str) -> Result<Vec<Listed>> {
+    let data = serde_json::to_value(&cfg.data).unwrap_or_default();
+    let mut seen = BTreeSet::new();
+    let mut versions = Vec::new();
+    for name in &cfg.site.versions {
+        check_name(name)?;
+        if !seen.insert(name.as_str()) {
+            bail!("the version '{name}' is declared twice");
         }
+        versions.push(Listed {
+            name: name.clone(),
+            url: format!("{root_path}/{name}/"),
+            data: data
+                .get("versions")
+                .and_then(|v| v.get(name))
+                .cloned()
+                .unwrap_or_default(),
+        });
+    }
+    Ok(versions)
+}
+
+/// The latest version: the one the properties name, the first one listed otherwise.
+fn latest_of<'a>(cfg: &Config, versions: &'a [Listed]) -> Result<Option<&'a Listed>> {
+    match &cfg.site.latest {
+        Some(name) => versions
+            .iter()
+            .find(|v| &v.name == name)
+            .map(Some)
+            .with_context(|| format!("the latest version '{name}' is not in the versions")),
+        None => Ok(versions.first()),
+    }
+}
+
+/// The versions that the home page of the root lists: none for a site that declares none.
+pub fn root_links(cfg: &Config, root_url: &str) -> Vec<VersionLink> {
+    let Ok(versions) = declared(cfg, &path_of(root_url)) else {
+        return Vec::new();
     };
-    format!("{title}{state}")
+    let latest = latest_of(cfg, &versions)
+        .ok()
+        .flatten()
+        .map(|v| v.name.clone());
+    versions
+        .into_iter()
+        .map(|v| VersionLink {
+            latest: latest.as_deref() == Some(&v.name),
+            name: v.name,
+            data: v.data,
+            url: v.url,
+            current: false,
+        })
+        .collect()
+}
+
+/// The label of a version in a list: its title in the data of the site, or its name.
+pub fn label(v: &Listed, latest: bool) -> String {
+    let title = v
+        .data
+        .get("title")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or(&v.name);
+    if latest {
+        format!("{title} (latest)")
+    } else {
+        title.to_string()
+    }
 }
 
 fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<Option<T>> {
@@ -267,8 +320,9 @@ pub struct Build {
 }
 
 impl Build {
-    /// Checks the name and the output tree, and reads the published list of the versions.
-    pub fn prepare(root: &Path, name: &str, root_url: &str) -> Result<Build> {
+    /// Checks the name and the output tree, and takes the list of the versions from the properties.
+    /// Properties that declare none list the version being built alone.
+    pub fn prepare(cfg: &Config, root: &Path, name: &str, root_url: &str) -> Result<Build> {
         check_name(name)?;
         if root.join(MARKER).exists() {
             bail!(
@@ -287,32 +341,16 @@ impl Build {
             }
         }
         let root_path = path_of(root_url);
-        let published: Option<List> = read_json(&root.join(LIST))?;
-        let latest = published.as_ref().and_then(|l| l.latest.clone());
-        let mut versions: Vec<Listed> = published
-            .map(|l| l.versions)
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|v| check_name(&v.name).is_ok())
-            .map(|v| Listed {
-                url: format!("{root_path}/{}/", v.name),
-                ..v
-            })
-            .collect();
-        if !versions.iter().any(|v| v.name == name) {
-            eprintln!(
-                "dkt site: warning: {} does not list the version {name}: declare it, then run dkt site --only versions",
-                root.join(LIST).display()
-            );
-            versions.insert(
-                0,
-                Listed {
-                    name: name.to_string(),
-                    title: name.to_string(),
-                    status: Status::Release,
-                    url: format!("{root_path}/{name}/"),
-                },
-            );
+        let mut versions = declared(cfg, &root_path)?;
+        let latest = latest_of(cfg, &versions)?.map(|v| v.name.clone());
+        if versions.is_empty() {
+            versions.push(Listed {
+                name: name.to_string(),
+                url: format!("{root_path}/{name}/"),
+                data: serde_json::Value::Null,
+            });
+        } else if !versions.iter().any(|v| v.name == name) {
+            bail!("the version '{name}' is not in the versions of the properties");
         }
         let (staging, old) = siblings(root, name);
         Ok(Build {
@@ -359,20 +397,11 @@ impl Build {
     /// What templates read as `site.version`.
     pub fn view(&self) -> VersionView {
         let current = self.current();
-        let latest = self.latest.as_deref() == Some(&self.name);
-        let note = match current.status {
-            Status::Dev => "dev",
-            Status::Deprecated => "deprecated",
-            Status::Release if self.latest.is_some() && !latest => "newer",
-            Status::Release => "",
-        };
         VersionView {
             name: self.name.clone(),
-            title: current.title.clone(),
-            status: current.status,
-            latest,
+            data: current.data.clone(),
+            latest: self.latest.as_deref() == Some(&self.name),
             root: self.root_path.clone(),
-            note,
         }
     }
 
@@ -391,8 +420,7 @@ impl Build {
                         .is_file();
                 VersionLink {
                     name: v.name.clone(),
-                    title: v.title.clone(),
-                    status: v.status,
+                    data: v.data.clone(),
                     url: if holds {
                         format!("{}{rel}", v.url)
                     } else {
@@ -542,14 +570,14 @@ fn root_page(title: &str, target: &Listed, list: &List) -> String {
         items.push_str(&format!(
             "<li><a href=\"{}\">{}</a></li>\n",
             escape::html(&v.url),
-            escape::html(&label(&v.title, v.status, latest))
+            escape::html(&label(v, latest))
         ));
     }
     let url = escape::html(&target.url);
     format!(
         "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{title}</title>\n<meta http-equiv=\"refresh\" content=\"0; url={url}\">\n<style>body {{ max-width: 40em; margin: 3em auto; padding: 0 16px; font: 16px/1.6 system-ui, sans-serif; }}</style>\n</head>\n<body>\n<h1>{title}</h1>\n<p>The documentation opens at version <a href=\"{url}\">{version}</a>.</p>\n<h2>Versions</h2>\n<ul>\n{items}</ul>\n</body>\n</html>\n",
         title = escape::html(title),
-        version = escape::html(&target.title),
+        version = escape::html(&label(target, false)),
     )
 }
 
@@ -559,8 +587,8 @@ fn root_page(title: &str, target: &Listed, list: &List) -> String {
 /// It stops before it writes anything when a declared version has no directory, or when a
 /// directory holds a version that is not declared.
 pub fn refresh(cfg: &Config, root: &Path, root_url: &str) -> Result<usize> {
-    if cfg.version.is_empty() {
-        bail!("the properties declare no [[version]], so there is no root to refresh");
+    if cfg.site.versions.is_empty() {
+        bail!("the properties declare no versions, so there is no root to refresh");
     }
     if root.join(MARKER).exists() {
         bail!(
@@ -569,28 +597,17 @@ pub fn refresh(cfg: &Config, root: &Path, root_url: &str) -> Result<usize> {
         );
     }
     let root_path = path_of(root_url);
-    let mut seen = BTreeSet::new();
-    let mut versions = Vec::new();
-    for v in &cfg.version {
-        check_name(&v.name)?;
-        if !seen.insert(v.name.as_str()) {
-            bail!("the version '{}' is declared twice", v.name);
-        }
+    let versions = declared(cfg, &root_path)?;
+    let seen: BTreeSet<&str> = versions.iter().map(|v| v.name.as_str()).collect();
+    for v in &versions {
         let dir = root.join(&v.name);
         if !dir.join(MARKER).is_file() || !dir.join(PAGES).is_file() {
             bail!(
-                "the version '{}' is declared, and {} holds no version: build it with --docs-version {} first",
+                "the version '{0}' is declared, and {1} holds no version: build it with --docs-version {0} first",
                 v.name,
-                dir.display(),
-                v.name
+                dir.display()
             );
         }
-        versions.push(Listed {
-            name: v.name.clone(),
-            title: v.title.clone().unwrap_or_else(|| v.name.clone()),
-            status: v.status,
-            url: format!("{root_path}/{}/", v.name),
-        });
     }
     let mut found: Vec<String> = Vec::new();
     for entry in fs::read_dir(root).with_context(|| format!("cannot read {}", root.display()))? {
@@ -613,10 +630,7 @@ pub fn refresh(cfg: &Config, root: &Path, root_url: &str) -> Result<usize> {
             found.join(", ")
         );
     }
-    let latest = versions
-        .iter()
-        .find(|v| v.status == Status::Release)
-        .cloned();
+    let latest = latest_of(cfg, &versions)?.cloned();
     let list = List {
         format: FORMAT,
         latest: latest.as_ref().map(|v| v.name.clone()),
@@ -639,7 +653,7 @@ pub fn refresh(cfg: &Config, root: &Path, root_url: &str) -> Result<usize> {
         Some((v, pages)) => {
             remove_dir_if_any(&new)?;
             let origin = origin_of(root_url);
-            let title = format!("{} {}", cfg.site.title, v.title);
+            let title = format!("{} {}", cfg.site.title, label(&v, false));
             for rel in pages.pages.keys() {
                 let dir = new.join(rel.trim_matches('/'));
                 fs::create_dir_all(&dir)?;
@@ -653,11 +667,14 @@ pub fn refresh(cfg: &Config, root: &Path, root_url: &str) -> Result<usize> {
         }
         None => remove_dir_if_any(&alias_dir)?,
     }
-    let target = latest.as_ref().unwrap_or(&list.versions[0]);
-    write_atomic(
-        &root.join(ROOT_PAGE),
-        &root_page(&cfg.site.title, target, &list),
-    )?;
+    // A site with a home page lists the versions there, through its template.
+    if cfg.home.is_none() {
+        let target = latest.as_ref().unwrap_or(&list.versions[0]);
+        write_atomic(
+            &root.join(ROOT_PAGE),
+            &root_page(&cfg.site.title, target, &list),
+        )?;
+    }
     Ok(list.versions.len())
 }
 
@@ -709,11 +726,20 @@ mod tests {
     }
 
     #[test]
-    fn a_label_tells_the_state_in_words() {
-        assert_eq!(label("1.1", Status::Release, true), "1.1 (latest)");
-        assert_eq!(label("1.0", Status::Release, false), "1.0");
-        assert_eq!(label("2.0", Status::Dev, false), "2.0 (development)");
-        assert_eq!(label("0.9", Status::Deprecated, false), "0.9 (deprecated)");
+    fn a_label_is_the_title_of_the_site_or_the_name() {
+        let plain = Listed {
+            name: "1.0".into(),
+            url: String::new(),
+            data: serde_json::Value::Null,
+        };
+        let titled = Listed {
+            name: "2.0".into(),
+            url: String::new(),
+            data: serde_json::json!({ "title": "2.0 LTS" }),
+        };
+        assert_eq!(label(&plain, true), "1.0 (latest)");
+        assert_eq!(label(&plain, false), "1.0");
+        assert_eq!(label(&titled, false), "2.0 LTS");
     }
 
     #[test]

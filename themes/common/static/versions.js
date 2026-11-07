@@ -39,33 +39,31 @@
     return { url: url, lost: "anchor" };
   };
 
-  // The warning of the version `name` in `list`: `dev`, `deprecated`, `newer`, or null.
+  // The data that the site wrote for a version.
+  core.data = function (v) {
+    return (v && v.data) || {};
+  };
+
+  // The title of a version: the one in its data, or its name.
+  core.title = function (v) {
+    return core.data(v).title || v.name;
+  };
+
+  // The note of the version `name` in `list`: the one in its data, an empty text, or undefined for an unknown version.
   core.warning = function (list, name) {
     var found = null;
     (list.versions || []).forEach(function (v) {
       if (v.name === name) found = v;
     });
     if (!found) return undefined;
-    if (found.status === "dev") return "dev";
-    if (found.status === "deprecated") return "deprecated";
-    if (list.latest && list.latest !== name) return "newer";
-    return null;
+    return core.data(found).note || "";
   };
 
   // The label of a version, with its state written as text.
   core.label = function (v, latest) {
-    if (v.name === latest) return v.title + " (latest)";
-    if (v.status === "dev") return v.title + " (development)";
-    if (v.status === "deprecated") return v.title + " (deprecated)";
-    return v.title;
-  };
-
-  // The sentence of a warning, before the link to the latest release.
-  core.sentence = function (kind, title) {
-    if (kind === "dev") return "This is the documentation of " + title + ", a development version that is not released.";
-    if (kind === "deprecated") return "This is the documentation of " + title + ", a deprecated version.";
-    if (kind === "newer") return "This is the documentation of " + title + ", and a newer version exists.";
-    return "";
+    if (v.name === latest) return core.title(v) + " (latest)";
+    var status = core.data(v).status;
+    return status ? core.title(v) + " (" + status + ")" : core.title(v);
   };
 
   if (typeof module === "object" && module.exports) {
@@ -139,10 +137,10 @@
 
   // The warning follows the list as it is now, so a page built as the latest learns of a newer one.
   function warn(list, known) {
-    var kind = core.warning(list, name);
-    if (kind === undefined) return;
+    var text = core.warning(list, name);
+    if (text === undefined) return;
     var note = document.querySelector(".dkt-version-note");
-    if (!kind) {
+    if (!text) {
       if (note) note.hidden = true;
       return;
     }
@@ -151,18 +149,16 @@
       note.setAttribute("role", "note");
       place(note);
     }
-    var current = null;
     var latest = null;
     list.versions.forEach(function (v) {
-      if (v.name === name) current = v;
-      if (v.name === list.latest) latest = v;
+      if (v.name === list.latest && v.name !== name) latest = v;
     });
     while (note.firstChild) note.removeChild(note.firstChild);
-    note.appendChild(document.createTextNode(core.sentence(kind, current.title)));
+    note.appendChild(document.createTextNode(text));
     if (latest) {
       note.appendChild(document.createTextNode(" "));
       var a = linkTo(latest, known);
-      a.textContent = "Read it in " + latest.title;
+      a.textContent = "Read it in " + core.title(latest);
       note.appendChild(a);
       note.appendChild(document.createTextNode("."));
     }

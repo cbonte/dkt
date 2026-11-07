@@ -45,33 +45,6 @@ pub struct Config {
     /// The header, the footer and the variants of the slides of a page.
     #[serde(default)]
     pub slides: crate::slides::Slides,
-    /// The versions of the documentation, newest first, read by the refresh of the root.
-    #[serde(default)]
-    pub version: Vec<Version>,
-}
-
-/// A version of the documentation, as the site declares it.
-#[derive(Debug, Deserialize)]
-pub struct Version {
-    /// The directory of the version under the root, and the segment of its address.
-    pub name: String,
-    /// The label of the version in the selector, the name when omitted.
-    pub title: Option<String>,
-    #[serde(default)]
-    pub status: Status,
-}
-
-/// What a version is to its readers.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, serde::Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Status {
-    /// A released version. The first one declared is the latest.
-    #[default]
-    Release,
-    /// A version that is not released yet.
-    Dev,
-    /// A version that readers should leave.
-    Deprecated,
 }
 
 /// The colours of a site, by the name of the variable of the theme.
@@ -111,6 +84,11 @@ pub struct Site {
     /// `llms-full.txt` and the Markdown of each page. Off unless the site turns it on.
     #[serde(default)]
     pub llms: bool,
+    /// The names of the versions of the documentation, newest first, read by the refresh of the root.
+    #[serde(default)]
+    pub versions: Vec<String>,
+    /// The name of the latest version, the first one listed when omitted.
+    pub latest: Option<String>,
 }
 
 fn default_search() -> bool {

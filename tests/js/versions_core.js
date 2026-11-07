@@ -46,31 +46,26 @@ assert.deepStrictEqual(core.choose("guide/a/", "", "/docs", "1.0", undefined), {
   lost: "page",
 });
 
-// the warning follows the list as it is now
+// the note is the one that the site wrote for the version
 const list = {
   format: 1,
   latest: "1.1",
   versions: [
-    { name: "2.0", title: "2.0-dev", status: "dev", url: "/docs/2.0/" },
-    { name: "1.1", title: "1.1", status: "release", url: "/docs/1.1/" },
-    { name: "1.0", title: "1.0", status: "release", url: "/docs/1.0/" },
-    { name: "0.9", title: "0.9", status: "deprecated", url: "/docs/0.9/" },
+    { name: "2.0", url: "/docs/2.0/", data: { title: "2.0-dev", status: "dev", note: "A development version." } },
+    { name: "1.1", url: "/docs/1.1/" },
+    { name: "1.0", url: "/docs/1.0/", data: { note: "A newer version exists." } },
+    { name: "0.9", url: "/docs/0.9/", data: { status: "deprecated" } },
   ],
 };
-assert.strictEqual(core.warning(list, "2.0"), "dev");
-assert.strictEqual(core.warning(list, "1.1"), null);
-assert.strictEqual(core.warning(list, "1.0"), "newer");
-assert.strictEqual(core.warning(list, "0.9"), "deprecated");
+assert.strictEqual(core.warning(list, "2.0"), "A development version.");
+assert.strictEqual(core.warning(list, "1.1"), "");
+assert.strictEqual(core.warning(list, "1.0"), "A newer version exists.");
+assert.strictEqual(core.warning(list, "0.9"), "");
 assert.strictEqual(core.warning(list, "3.0"), undefined);
-assert.strictEqual(core.warning({ versions: list.versions.slice(1, 3) }, "1.0"), null);
 
-// the state of a version is written as text
-assert.strictEqual(core.label(list.versions[0], "1.1"), "2.0-dev (development)");
+// the label is the title of the site, or the name, with the latest or the status written as text
+assert.strictEqual(core.label(list.versions[0], "1.1"), "2.0-dev (dev)");
 assert.strictEqual(core.label(list.versions[1], "1.1"), "1.1 (latest)");
 assert.strictEqual(core.label(list.versions[2], "1.1"), "1.0");
 assert.strictEqual(core.label(list.versions[3], "1.1"), "0.9 (deprecated)");
-assert.strictEqual(
-  core.sentence("newer", "1.0"),
-  "This is the documentation of 1.0, and a newer version exists."
-);
 console.log("ok");

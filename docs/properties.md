@@ -24,7 +24,7 @@ It is a TOML file.
 
 | Table         | What it says                                                                                                                              |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `[site]`      | `title`, `description`, `base_url`, `templates`, `static`, `theme`, `search`, `previews`, `llms`                                          |
+| `[site]`      | `title`, `description`, `base_url`, `templates`, `static`, `theme`, `search`, `previews`, `llms`, `versions`, `latest`                    |
 | `[[nav]]`     | a menu entry: `name`, `url`, and `section` to keep it current in a section                                                                |
 | `[home]`      | the page at the root: its `template`, and a `src` document that the template shows                                                        |
 | `[[section]]` | a group of pages with an index of its own: `name`, `url`, `title`, `description`, `template`, `sidebar`                                   |
@@ -36,7 +36,6 @@ It is a TOML file.
 | `[slides]`    | `header`, `footer` and `class` of every slide, `[slides.cover]` and `[slides.variant.NAME]`, see [slides](slides.md)                      |
 | `[lint]`      | `disable` and `enable`, lists of rules for the check that runs first                                                                      |
 | `[data]`      | anything, read by the templates as `data`                                                                                                 |
-| `[[version]]` | a version of the documentation: `name`, `title` and `status`, read by `--only versions`                                                   |
 
 For a `glob`, `section` puts the pages in a section and in its address, and `order` lists the file stems that come first.  
 The pages of a `src` come in the order they are written.  

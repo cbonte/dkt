@@ -129,7 +129,8 @@ dialog.search .keys { flex: none; margin: 0; padding: 8px 18px; border-top: 1px 
 }
 @media (max-width: 700px) {
   .menu-js .top .bar { flex-wrap: nowrap; gap: 8px; }
-  .menu-js .brand { margin-right: auto; }
+  .menu-js .brand { min-width: 0; margin-right: auto; overflow: hidden; }
+  .menu-js .brand b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .menu-js .menu-toggle { display: inline-flex; }
   .menu-js .top nav { display: none; position: absolute; left: 0; right: 0; top: 100%; flex: none; flex-direction: column; gap: 2px; padding: 8px 16px 12px; background: var(--bg); border-bottom: 1px solid var(--line); box-shadow: 0 12px 24px -12px rgb(0 0 0 / .25); }
   .menu-js.menu-open .top nav { display: flex; }

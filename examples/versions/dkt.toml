@@ -7,11 +7,8 @@
 [site]
 title = "Sample"
 base_url = "https://example.com/sample"
+versions = ["2.0", "1.0"]
+latest = "1.0"
 
-[[version]]
-name = "2.0"
-title = "2.0-dev"
-status = "dev"
-
-[[version]]
-name = "1.0"
+[data.versions]
+"2.0" = { title = "2.0-dev", status = "dev", note = "A development version that is not released." }

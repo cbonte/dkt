@@ -14,7 +14,7 @@
 {% endif %}</head>
 <body>
 <header class="top">
-<a class="brand" href="{{ site.base_path }}/">{% include "partials/brand.html" %}</a>
+<a class="brand" href="{% if site.version %}{{ site.version.root }}{% else %}{{ site.base_path }}{% endif %}/">{% include "partials/brand.html" %}</a>
 <button type="button" class="aside menu-toggle" aria-expanded="false" aria-controls="site-nav">Menu</button>
 <nav id="site-nav" aria-label="Main">{% for n in nav %}<a href="{{ n.url }}"{% if n.current %} aria-current="page"{% endif %}>{{ n.name }}</a>{% endfor %}</nav>{% if site.version %}{% include "partials/versions.html" %}{% endif %}
 {% if data.repo %}<a class="aside" href="{{ data.repo }}">Source</a>{% endif %}

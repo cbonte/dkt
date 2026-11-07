@@ -939,24 +939,42 @@ pub fn build(opts: &Options) -> Result<Report> {
             );
         }
         let count = versions::refresh(&cfg, &opts.out, &base_url)?;
-        return Ok(Report {
-            pages: 0,
-            dir: opts.out.clone(),
-            versions: Some(count),
-        });
+        if cfg.home.is_none() {
+            return Ok(Report {
+                pages: 0,
+                dir: opts.out.clone(),
+                versions: Some(count),
+            });
+        }
     }
+    // The root of a set of versions is the home page of the site, which lists the versions.
+    let root_list = if scope.versions {
+        versions::root_links(&cfg, &base_url)
+    } else {
+        Vec::new()
+    };
+    let scope = if scope.versions {
+        Scope::parse(&["home".to_string(), "static".to_string()])?
+    } else {
+        scope
+    };
+    let root_mode = !root_list.is_empty();
     // A version is built whole into its directory under the output directory, with its own base.
     let mut version = match &opts.docs_version {
         Some(name) if scope.partial() => {
             bail!("--only does not go with --docs-version '{name}': a version is built whole")
         }
-        Some(name) => Some(versions::Build::prepare(&opts.out, name, &base_url)?),
+        Some(name) => Some(versions::Build::prepare(&cfg, &opts.out, name, &base_url)?),
         None => None,
     };
     let base_url = version.as_ref().map_or(base_url, |v| v.base_url());
     let base = base_path(&base_url);
 
-    let mut entries = entries(&cfg, &root, &base)?;
+    let mut entries = if root_mode {
+        Vec::new()
+    } else {
+        entries(&cfg, &root, &base)?
+    };
     for name in &scope.sections {
         if !cfg.section.iter().any(|s| &s.name == name) {
             bail!("the site has no section '{name}'");
@@ -1157,17 +1175,21 @@ pub fn build(opts: &Options) -> Result<Report> {
         }
     }
 
+    // The root of the versions holds no page of its own: an entry shows there when it leads to the
+    // root or out of the site, and the other entries lead to pages inside the versions.
+    let shown = |n: &config::Nav| !root_mode || n.url == "/" || n.url.contains("://");
     let site = SiteView {
         title: &cfg.site.title,
         description: &cfg.site.description,
         base_url: &base_url,
         base_path: &base,
         colors_css: colors_css(&cfg.colors)?,
-        search: cfg.site.search,
-        previews: cfg.site.previews && cfg.site.search,
+        search: cfg.site.search && !root_mode,
+        previews: cfg.site.previews && cfg.site.search && !root_mode,
         nav: cfg
             .nav
             .iter()
+            .filter(|n| shown(n))
             .map(|n| NavView {
                 name: n.name.clone(),
                 url: prefix(n.url.clone()),
@@ -1189,6 +1211,7 @@ pub fn build(opts: &Options) -> Result<Report> {
     let nav_for = |url: &str, section: Option<&str>| -> Vec<NavMark> {
         cfg.nav
             .iter()
+            .filter(|n| shown(n))
             .map(|n| {
                 let target = prefix(n.url.clone());
                 let current = url == target
@@ -1228,6 +1251,8 @@ pub fn build(opts: &Options) -> Result<Report> {
     };
     if let Some(v) = version.as_mut() {
         v.start()?;
+    } else if root_mode {
+        fs::create_dir_all(&opts.out)?;
     } else if opts.out.join(versions::LIST).is_file() && !opts.out.join(MARKER).exists() {
         bail!(
             "{} holds the versions of a documentation: build a version with --docs-version NAME, or refresh the root with --only versions",
@@ -1255,7 +1280,7 @@ pub fn build(opts: &Options) -> Result<Report> {
     let versions_of = |url: &str| -> Value {
         match &version {
             Some(v) => Value::from_serialize(v.links(&inside(url))),
-            None => Value::from_serialize(Vec::<String>::new()),
+            None => Value::from_serialize(&root_list),
         }
     };
     // The page with the meta, the style and the script of the versions, in a version only.
@@ -1441,7 +1466,8 @@ pub fn build(opts: &Options) -> Result<Report> {
         if let Some(dir) = &cfg.site.static_dir {
             copy_dir(&root.join(dir), &out)?;
         }
-        for asset in &cfg.asset {
+        // The assets belong to the pages, which the root does not hold.
+        for asset in cfg.asset.iter().filter(|_| !root_mode) {
             let to = asset.url.trim_matches('/');
             copy_dir_excluding(&root.join(&asset.src), &out.join(to), &asset.exclude)?;
         }
@@ -1449,7 +1475,7 @@ pub fn build(opts: &Options) -> Result<Report> {
     // The addresses of the pages of the site in the order of the properties, which a partial build
     // gives its index and its file of widgets.
     let order: Vec<String> = served_entries.iter().map(|(_, url)| url.clone()).collect();
-    if cfg.site.search {
+    if cfg.site.search && !root_mode {
         // A page of a section is told from the same page of another section by the title of the
         // section, as in `Configuration Manual - HAProxy 3.4`.
         let titles: Vec<String> = links_of_pages
