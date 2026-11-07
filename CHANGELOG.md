@@ -52,6 +52,7 @@
 
 ## Fixed
 
+- site: keep the recent pages of the search apart for each site of one host.
 - rst: keep the caption and the legend of a figure.
 - html: return a back edge of a diagram by the side across the flow.
 - rst: leave out the content of an only directive for another builder.

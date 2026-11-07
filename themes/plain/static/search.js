@@ -11,6 +11,7 @@
 (function () {
   "use strict";
   var LIMIT = 20;
+  // The pages opened from the palette, kept apart for each site of an origin.
   var RECENT = "search-recent";
 
   function fold(text) {
@@ -154,7 +155,7 @@
   }
   function recent() {
     try {
-      var saved = JSON.parse(localStorage.getItem(RECENT) || "[]");
+      var saved = JSON.parse(localStorage.getItem(RECENT + ":" + base) || "[]");
       return Array.isArray(saved) ? saved : [];
     } catch (e) {
       return [];
@@ -166,7 +167,7 @@
     });
     kept.unshift({ t: row.t, p: row.p, u: row.u, l: row.l, b: row.b, d: row.d });
     try {
-      localStorage.setItem(RECENT, JSON.stringify(kept.slice(0, 6)));
+      localStorage.setItem(RECENT + ":" + base, JSON.stringify(kept.slice(0, 6)));
     } catch (e) {}
   }
   function marked(parent, hit) {

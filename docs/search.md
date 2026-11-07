@@ -19,6 +19,7 @@ A `page` annotation with the flag `no-search` leaves the page out.
 The palette of the themes opens with the button of the header, with the slash key or with Ctrl+K.  
 An address that ends with `?q=words` opens it on those words.  
 Opened with nothing typed, it lists the pages opened from it lately, or else the pages of the site.  
+The browser keeps those pages for each site, by its base address, so 2 sites of one host do not share them.  
 The section a result leads to is highlighted for a moment when the page opens.
 
 The palette matches what is typed against the titles.
