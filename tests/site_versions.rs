@@ -735,11 +735,13 @@ fn the_example_of_the_versions_builds_and_its_root_leads_to_the_release() {
         ok(dkt(
             &[
                 "site",
-                &format!("{examples}/{name}/dkt.toml"),
+                &format!("{examples}/dkt.toml"),
                 "-o",
                 out,
                 "--docs-version",
                 name,
+                "--source",
+                &format!("doc={name}"),
             ],
             &dir,
         ));

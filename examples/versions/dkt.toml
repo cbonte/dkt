@@ -1,14 +1,37 @@
-# The root of the versions of a sample documentation, as the default branch declares them.
-# Build each version, then refresh the root:
-#   dkt site examples/versions/1.0/dkt.toml -o public --docs-version 1.0
-#   dkt site examples/versions/2.0/dkt.toml -o public --docs-version 2.0
+# The sample documentation, all its versions, from one properties file.
+# The tree of each version is a source. Build each version, then refresh the root:
+#   dkt site examples/versions/dkt.toml -o public --docs-version 1.0 --source doc=1.0
+#   dkt site examples/versions/dkt.toml -o public --docs-version 2.0 --source doc=2.0
 #   dkt site examples/versions/dkt.toml -o public --only versions
 
 [site]
 title = "Sample"
+description = "The documentation of the sample."
 base_url = "https://example.com/sample"
 versions = ["2.0", "1.0"]
 latest = "1.0"
 
 [data.versions]
 "2.0" = { title = "2.0-dev", status = "dev", note = "A development version that is not released." }
+
+[[source]]
+name = "doc"
+path = "2.0"
+
+[home]
+template = "index.html"
+
+[[nav]]
+name = "Guide"
+url = "/guide/"
+section = "guide"
+
+[[section]]
+name = "guide"
+title = "Guide"
+sidebar = true
+
+[[page]]
+glob = "doc:guide/*.md"
+section = "guide"
+order = ["install", "configure", "upgrade"]

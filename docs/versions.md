@@ -3,13 +3,13 @@
 Serves several versions of a documentation under 1 address, with a selector of versions in every page.
 
 ```
-dkt site v1.1/dkt.toml -o public --docs-version 1.1   # build the version 1.1 into public/1.1
-dkt site dkt.toml -o public --only versions            # refresh the root from the declared list
+dkt site dkt.toml -o public --docs-version 1.1 --source doc=../1.1   # build the version 1.1 into public/1.1
+dkt site dkt.toml -o public --only versions                          # refresh the root from the declared list
 ```
 
-Each version is built alone, from its own sources and its own properties file, and is kept as it was built.
-A release builds its version, then refreshes the root.
-An old version is never built again by a newer release.
+All the versions are built from one properties file.
+The sources of a version are a tree that `--source` points at, such as a checkout of its branch.
+A version is kept as it was built, so a new build of 1 version leaves the others alone.
 The directory `examples/versions` of the repository holds a sample of 2 versions to build this way.
 
 ## The tree
@@ -30,7 +30,7 @@ Its links, its search and its widgets stay inside that address.
 
 ## Declaring the versions
 
-The versions are declared in the properties file of the default branch, newest first.
+The versions are declared in the properties file, newest first.
 
 ```
 [site]
@@ -75,11 +75,10 @@ The names `latest`, `index.html` and `versions.json` belong to the root and are 
 Its base address is the base address of the site followed by `/NAME`, and `--base-url` sets the base of the root.
 The build leaves the other versions and the files of the root as they are.
 
-The build reads the versions of the properties it is given, with their data, for the selector and for the warning of its version.
-A site that builds every version from one properties file thus gives each page its title, its status and its note.
+The build reads the versions of the properties, with their data, for the selector and for the warning of its version.
+Each page thus has its title, its status and its note.
 
 The build never reads `versions.json`.
-A properties file that declares no versions lists the version being built alone.
 A properties file that declares versions without the one being built stops the build.
 The script of the versions completes the selector in the browser from `versions.json`.
 
@@ -166,8 +165,8 @@ The built tree is kept between runs, such as on a branch served by GitHub Pages.
 A run builds the version that changed, refreshes the root, and commits what changed.
 
 ```
-dkt site src/dkt.toml -o tree --docs-version 1.1
-dkt site main/dkt.toml -o tree --only versions
+dkt site dkt.toml -o tree --docs-version 1.1 --source doc=../checkout-1.1
+dkt site dkt.toml -o tree --only versions
 git add tree/1.1 tree/versions.json tree/index.html tree/latest
 git diff --cached --quiet || git commit -m "docs: build 1.1"
 ```
@@ -189,7 +188,7 @@ A sibling left by a run that was killed is removed by the next build of that ver
 
 The same sources, the same dkt and the same options give the same bytes.
 A run whose build changed nothing leaves nothing to commit.
-A maintenance branch should pin the dkt that builds its documentation, since a newer dkt changes the look of a version.
+The CI should pin the dkt that builds a version, since a newer dkt changes the look of a version.
 
 ## Search
 
@@ -199,18 +198,23 @@ The selector leads to the same page in another version.
 ## An example with HAProxy
 
 Each version of the documentation of HAProxy has its own directory of sources, filled from its release tag.
+One properties file names the documents in a source and lists the versions.
 
 ```
+[[source]]
+name = "haproxy"
+path = "doc"
+
 [[page]]
-src = "configuration.txt"
+src = "haproxy:configuration.txt"
 format = "haproxy"
 url = "/configuration/"
 title = "Configuration Manual"
 ```
 
 ```
-dkt site src/3.4/dkt.toml -o public --docs-version 3.4
-dkt site src/3.2/dkt.toml -o public --docs-version 3.2
+dkt site dkt.toml -o public --docs-version 3.4 --source haproxy=src/3.4/doc
+dkt site dkt.toml -o public --docs-version 3.2 --source haproxy=src/3.2/doc
 dkt site dkt.toml -o public --only versions
 ```
 
