@@ -340,7 +340,7 @@ See [the widgets](../04-widgets/01-widgets.md#tabs) and [the themes](../03-site/
 
 A comment that starts with `site:` is a note for the site.  
 It sets a title, a figure, a widget or a scene.  
-[The annotations](../01-commands/html.md#annotations) and [the widgets](../04-widgets/01-widgets.md) list them.
+[The annotations](../01-commands/05-html.md#annotations) and [the widgets](../04-widgets/01-widgets.md) list them.
 
 ## Left out
 

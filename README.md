@@ -4,17 +4,17 @@ Doc Optimized Components kit (dk:t) is a set of tools for documents, in one bina
 
 ## Commands
 
-| Command                                           | Purpose                                                     |
-| ------------------------------------------------- | ----------------------------------------------------------- |
-| [cat](docs/site/01-commands/cat.md)               | render a document as styled text                            |
-| [confluence](docs/site/01-commands/confluence.md) | check, plan and push the pages of a site to Confluence      |
-| [convert](docs/site/01-commands/convert.md)       | convert a document to Markdown, a manual page or Confluence |
-| [fmt](docs/site/01-commands/fmt.md)               | rewrap prose and normalise block syntax                     |
-| [html](docs/site/01-commands/html.md)             | render a document as HTML, in a template                    |
-| [lint](docs/site/01-commands/lint.md)             | check links, anchors and heading structure                  |
-| [serve](docs/site/01-commands/serve.md)           | serve a site and build it again when a source changes       |
-| [site](docs/site/01-commands/site.md)             | build a static site from documents and a properties file    |
-| [toc](docs/site/01-commands/toc.md)               | insert or refresh a table of contents                       |
+| Command                                              | Purpose                                                     |
+| ---------------------------------------------------- | ----------------------------------------------------------- |
+| [cat](docs/site/01-commands/01-cat.md)               | render a document as styled text                            |
+| [confluence](docs/site/01-commands/02-confluence.md) | check, plan and push the pages of a site to Confluence      |
+| [convert](docs/site/01-commands/03-convert.md)       | convert a document to Markdown, a manual page or Confluence |
+| [fmt](docs/site/01-commands/04-fmt.md)               | rewrap prose and normalise block syntax                     |
+| [html](docs/site/01-commands/05-html.md)             | render a document as HTML, in a template                    |
+| [lint](docs/site/01-commands/06-lint.md)             | check links, anchors and heading structure                  |
+| [serve](docs/site/01-commands/07-serve.md)           | serve a site and build it again when a source changes       |
+| [site](docs/site/01-commands/08-site.md)             | build a static site from documents and a properties file    |
+| [toc](docs/site/01-commands/09-toc.md)               | insert or refresh a table of contents                       |
 
 The commands share one parser and one model. A command that takes a document reads a file, an address or the
 standard input, and writes to the standard output unless an option says otherwise.
@@ -45,7 +45,7 @@ A site made by `dkt site` is more than text:
 | Mermaid diagrams, drawn as SVG                                                                                             | a `mermaid` block, as on GitHub                          |
 | Graphviz graphs, drawn as SVG                                                                                              | a `dot` block                                            |
 | the colours of a terminal                                                                                                  | an `ansi` block                                          |
-| a search palette, cards for the links and pagers                                                                           | the [properties file](docs/site/01-commands/site.md)     |
+| a search palette, cards for the links and pagers                                                                           | the [properties file](docs/site/01-commands/08-site.md)  |
 | several versions of a documentation, with a selector in every page                                                         | [versions](docs/site/05-publish/01-versions.md)          |
 | examples of each                                                                                                           | [the site of dkt](https://cbonte.github.io/dkt/formats/) |
 

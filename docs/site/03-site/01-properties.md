@@ -4,13 +4,13 @@ The properties file says what a site is, and which documents it serves.
 
 ## What the documents give
 
-| The site needs      | It comes from                                                                  |
-| ------------------- | ------------------------------------------------------------------------------ |
-| title of a page     | the first level one heading                                                    |
-| its description     | the paragraph that directly follows it                                         |
-| anchors             | the ones GitHub gives, so a link written for GitHub holds                      |
-| links between pages | the relative links of the documents, such as `guides/a.md#start`               |
-| anything else       | a [site annotation](../01-commands/html.md#annotations) or the properties file |
+| The site needs      | It comes from                                                                     |
+| ------------------- | --------------------------------------------------------------------------------- |
+| title of a page     | the first level one heading                                                       |
+| its description     | the paragraph that directly follows it                                            |
+| anchors             | the ones GitHub gives, so a link written for GitHub holds                         |
+| links between pages | the relative links of the documents, such as `guides/a.md#start`                  |
+| anything else       | a [site annotation](../01-commands/05-html.md#annotations) or the properties file |
 
 A relative link to a served document becomes a link to its page, with its anchor.  
 A link to a file of an asset directory points to where the site serves it.  
@@ -70,7 +70,7 @@ A section with a `dir` takes its pages from a folder, and a section holds a list
 The pages of a `[[page]]` come in the order written, after the pages of the `dir` of their section.  
 The key `index` names the document that is the page of the section.  
 The template of the section shows it as `page`, and it is not listed among the pages.  
-A document may be written as `NAME:path`, for a tree of [sources](../01-commands/site.md#trees-of-sources).  
+A document may be written as `NAME:path`, for a tree of [sources](../01-commands/08-site.md#trees-of-sources).  
 The docs theme shows the groups in its menu and on the page of the section, and a template reads them as `site.sections.NAME.groups`, each with a `title` and its `pages`.
 
 An entry of the menu is marked as the current one on its own page and on every page whose address starts with its address.  

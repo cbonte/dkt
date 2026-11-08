@@ -23,7 +23,7 @@ An address starts with `http://` or `https://`.
 A file with any other extension, a `.txt` file included, needs `--format`, and `dkt convert` stops without it.
 
 The text is written as the conversion gives it: each paragraph on one line, as the source of the format puts it.  
-`--width` runs the result through [`dkt fmt`](fmt.md), which wraps the prose and normalises the blocks.  
+`--width` runs the result through [`dkt fmt`](04-fmt.md), which wraps the prose and normalises the blocks.  
 A Markdown document comes out unchanged, or formatted with `--width`.
 
 Every other command that reads a format, `dkt cat`, `dkt html` and `dkt site`, reads the same Markdown.  

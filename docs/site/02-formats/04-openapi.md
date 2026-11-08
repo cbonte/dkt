@@ -29,7 +29,7 @@ Each example has 3 tabs:
 
 An OpenAPI description can be at an address.  
 The names above give the format there too.  
-See [from an address](../01-commands/convert.md#from-an-address) for the commands and the limits.
+See [from an address](../01-commands/03-convert.md#from-an-address) for the commands and the limits.
 
 ## The head of the page
 

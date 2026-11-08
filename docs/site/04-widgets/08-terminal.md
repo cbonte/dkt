@@ -77,4 +77,4 @@ Other options of the command:
 | `--section HEADING`      | draw one section                                  |
 | `-p`                     | send the output to a pager                        |
 
-See [dkt cat](../01-commands/cat.md) for all of them.
+See [dkt cat](../01-commands/01-cat.md) for all of them.

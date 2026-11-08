@@ -179,4 +179,4 @@ The title of a page is unique in a space.
 Each page has a `hash` in the manifest.  
 It changes when the body or an attachment changes.
 
-The conversion of a page is described in [convert](convert.md#confluence).
+The conversion of a page is described in [convert](03-convert.md#confluence).
