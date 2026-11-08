@@ -52,7 +52,9 @@ The documents come in the order of their numbers, then of their names.
 A subfolder with no group title in its `index.md` or `README.md` is named by its own name.  
 A folder deeper than the groups, and a name that starts with a dot, are left out.  
 The section has a side menu and a pager, and an entry in the menu of the site, unless the properties say otherwise.  
-The entries of the folders come before the `[[nav]]` entries.
+The entries of the folders come before the `[[nav]]` entries.  
+A `[[page]]` with a `group` lists a document that lies outside the folder in the group of that title, after the pages the group holds.  
+A title that no folder gives makes a group of its own.
 
 ```toml
 [[section]]
@@ -84,18 +86,18 @@ The label of a page in the menu is its `nav-title`, or its title.
 
 It is a TOML file.
 
-| Table         | What it says                                                                                                                              |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `[site]`      | `dir`, `title`, `description`, `base_url`, `templates`, `static`, `theme`, `search`, `previews`, `llms`, `versions`, `latest`             |
-| `[[nav]]`     | a menu entry: `name`, `url`, and `section` to keep it current in a section                                                                |
-| `[home]`      | the page at the root: a `src` document that the template shows, and its `template`                                                        |
-| `[[section]]` | a group of pages with an index of its own: `name`, `url`, `title`, `description`, `template`, `sidebar`, `index`, `dir`                   |
-| `[[page]]`    | documents to serve: a `src`, a file or an address, with its `url` and `title`, or a `glob` such as `docs/guides/*.md`, and their `format` |
-| `[[asset]]`   | a directory of files the pages point at: `src`, the `url` it is served at, and `exclude`, the patterns it leaves out                      |
-| `[[mirror]]`  | an address that the documents write for a file of another tree: `url`, and the `src` directory of the tree                                |
-| `[colors]`    | `light` and `dark`, tables of colours that replace those of the theme                                                                     |
-| `[lint]`      | `disable` and `enable`, lists of rules for the check that runs first                                                                      |
-| `[data]`      | anything, read by the templates as `data`                                                                                                 |
+| Table         | What it says                                                                                                                                       |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `[site]`      | `dir`, `title`, `description`, `base_url`, `templates`, `static`, `theme`, `search`, `previews`, `llms`, `versions`, `latest`                      |
+| `[[nav]]`     | a menu entry: `name`, `url`, and `section` to keep it current in a section                                                                         |
+| `[home]`      | the page at the root: a `src` document that the template shows, and its `template`                                                                 |
+| `[[section]]` | a group of pages with an index of its own: `name`, `url`, `title`, `description`, `template`, `sidebar`, `index`, `dir`                            |
+| `[[page]]`    | documents to serve: a `src`, a file or an address, with its `url`, `title` and `group`, or a `glob` such as `docs/guides/*.md`, and their `format` |
+| `[[asset]]`   | a directory of files the pages point at: `src`, the `url` it is served at, and `exclude`, the patterns it leaves out                               |
+| `[[mirror]]`  | an address that the documents write for a file of another tree: `url`, and the `src` directory of the tree                                         |
+| `[colors]`    | `light` and `dark`, tables of colours that replace those of the theme                                                                              |
+| `[lint]`      | `disable` and `enable`, lists of rules for the check that runs first                                                                               |
+| `[data]`      | anything, read by the templates as `data`                                                                                                          |
 
 For a `glob`, `section` puts the pages in a section and in its address, and `order` lists the file stems that come first.  
 The pages of a `src` come in the order they are written.  

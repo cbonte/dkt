@@ -162,6 +162,9 @@ pub struct PageEntry {
     pub url: Option<String>,
     /// The section the documents belong to, which also prefixes their address.
     pub section: Option<String>,
+    /// The title of the group of the section that lists the document, after the pages that the group
+    /// already holds. It goes with a `src`.
+    pub group: Option<String>,
     /// File stems in the order they come, before the others.
     #[serde(default)]
     pub order: Vec<String>,

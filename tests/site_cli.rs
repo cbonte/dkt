@@ -1476,6 +1476,28 @@ fn a_folder_is_a_section_with_a_group_for_each_subfolder() {
 }
 
 #[test]
+fn a_document_outside_the_folder_names_the_group_that_lists_it() {
+    let dir = TempDir::new("page-group");
+    dir.file(
+        "dkt.toml",
+        "[site]\ntitle = \"T\"\nbase_url = \"https://example.com/t\"\n\n[[section]]\nname = \"docs\"\ndir = \"site\"\n\n[[page]]\nsrc = \"OUTSIDE.md\"\nsection = \"docs\"\ngroup = \"Start\"\n\n[[page]]\nsrc = \"SECURITY.md\"\nsection = \"docs\"\ngroup = \"Project\"\nurl = \"/docs/security/\"\n",
+    );
+    dir.file("site/01-start/a.md", "# A\n\nlede\n");
+    dir.file("OUTSIDE.md", "# Outside\n\nlede\n");
+    dir.file("SECURITY.md", "# Security\n\nlede\n");
+    let out = build(&dir, &[]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let page = dir.read("public/docs/a/index.html");
+    let a = page.find("/t/docs/a/").expect("a");
+    let outside = page.find("/t/docs/outside/").expect("outside");
+    let security = page.find("/t/docs/security/").expect("security");
+    assert!(a < outside && outside < security, "{page}");
+    let start = page.find("Start").expect("the folder group");
+    let project = page.find("Project").expect("the named group");
+    assert!(start < outside && outside < project, "{page}");
+}
+
+#[test]
 fn a_folder_is_a_site_with_its_home_and_a_section_for_each_subfolder() {
     let dir = TempDir::new("site-dir");
     dir.file(

@@ -428,7 +428,11 @@ fn names(pattern: &str, src: &str) -> bool {
 }
 
 /// The groups of the menu of a section: the pages each one names, in the order it names them.
-fn menu_groups(section: &config::Section, pages: &[(&str, &PageLink)]) -> Result<Vec<GroupView>> {
+fn menu_groups(
+    section: &config::Section,
+    declared: &[config::PageEntry],
+    pages: &[(&str, &PageLink)],
+) -> Result<Vec<GroupView>> {
     let mut groups = Vec::new();
     for group in &section.group {
         let mut members: Vec<PageLink> = Vec::new();
@@ -454,6 +458,25 @@ fn menu_groups(section: &config::Section, pages: &[(&str, &PageLink)]) -> Result
             title: group.title.clone(),
             pages: members,
         });
+    }
+    // The documents that name their group come after the pages that the group holds.
+    for page in declared
+        .iter()
+        .filter(|p| p.section.as_deref() == Some(&section.name))
+    {
+        let (Some(title), Some(src)) = (&page.group, &page.src) else {
+            continue;
+        };
+        let Some((_, link)) = pages.iter().find(|(s, _)| names(src, s)) else {
+            continue;
+        };
+        match groups.iter_mut().find(|g| &g.title == title) {
+            Some(group) => group.pages.push((*link).clone()),
+            None => groups.push(GroupView {
+                title: title.clone(),
+                pages: vec![(*link).clone()],
+            }),
+        }
     }
     Ok(groups)
 }
@@ -1289,7 +1312,7 @@ pub fn build(opts: &Options) -> Result<Report> {
         .collect();
     for s in &cfg.section {
         if let Some(view) = sections.get_mut(&s.name) {
-            view.groups = menu_groups(s, &by_src)?;
+            view.groups = menu_groups(s, &cfg.page, &by_src)?;
         }
     }
 
