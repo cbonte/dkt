@@ -10,6 +10,7 @@
 - serve: serve a site and build it again when a source changes.
 - site: present a page as slides, with notes and one slide per printed page.
 - site: keep the data of the templates in the .toml files of a data folder.
+- site: split the properties of a site in files, one per component, with include.
 - site: read the pattern of a group of pages from a tree of sources.
 - site: play animated scenes over an SVG figure, from a scenes block.
 - site: play sounds in scenes, from a theme, a cue or an audio file.

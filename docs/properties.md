@@ -104,6 +104,24 @@ A group names its documents by `src`, or by a pattern with a `*` for the files o
 The label of a page in the menu is its `nav-title`, or its title.  
 A name that matches no page of the section stops the build.
 
+## Properties in several files
+
+The key `include` of the properties file lists names, such as `parts/bread`.
+
+| For each name | Gives                                         |
+| ------------- | --------------------------------------------- |
+| `NAME.toml`   | tables that join those of the properties file |
+
+```toml
+include = ["parts/bread", "parts/soups"]
+```
+
+The order of the list is the order of the tables.  
+The tables of a file take the same keys as the properties file, and their paths are read from its folder.  
+A list of tables, such as `[[asset]]`, grows with each file.  
+Any other key that 2 files give stops the build and names the file.  
+An included file does not include another.
+
 ## The data folder
 
 The `.toml` files of a folder `data`, beside the properties file, add their keys to `[data]`.

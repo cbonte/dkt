@@ -1369,6 +1369,38 @@ fn the_files_of_the_data_folder_are_the_data_of_the_templates() {
 }
 
 #[test]
+fn an_included_file_gives_a_component_its_tables() {
+    let dir = TempDir::new("include");
+    dir.file(
+        "dkt.toml",
+        "include = [\"parts/one\", \"parts/two\"]\n\n[site]\ntitle = \"T\"\nbase_url = \"https://example.com/t\"\n",
+    );
+    dir.file(
+        "parts/one.toml",
+        "[[nav]]\nname = \"One\"\nurl = \"/one/\"\nsection = \"one\"\n\n[[section]]\nname = \"one\"\ndescription = \"First.\"\n\n[[page]]\nsrc = \"a.md\"\nsection = \"one\"\n",
+    );
+    dir.file(
+        "parts/two.toml",
+        "[[nav]]\nname = \"Two\"\nurl = \"/two/\"\nsection = \"two\"\n\n[[section]]\nname = \"two\"\n\n[[page]]\nsrc = \"b.md\"\nsection = \"two\"\n",
+    );
+    dir.file("a.md", "# A\n\nlede\n");
+    dir.file("b.md", "# B\n\nlede\n");
+    let out = build(&dir, &[]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(dir.exists("public/one/a/index.html"));
+    assert!(dir.exists("public/two/b/index.html"));
+    let index = dir.read("public/one/index.html");
+    assert!(index.contains("First."), "{index}");
+    let page = dir.read("public/one/a/index.html");
+    let one = page.find("href=\"/t/one/\"").expect("one in the bar");
+    let two = page.find("href=\"/t/two/\"").expect("two in the bar");
+    assert!(one < two, "the order of the list holds: {page}");
+    dir.file("parts/two.toml", "[[section]]\nname = \"one\"\n");
+    let out = build(&dir, &[]);
+    assert!(!out.status.success());
+}
+
+#[test]
 fn the_docs_theme_puts_the_pages_of_the_section_in_the_menu_of_the_header() {
     let dir = TempDir::new("docs-menu");
     dir.file(

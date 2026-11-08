@@ -149,6 +149,7 @@ pub fn trees(config: &Path, overrides: &[String]) -> Vec<std::path::PathBuf> {
     let Ok(text) = std::fs::read_to_string(config) else {
         return Vec::new();
     };
+    let text = super::include::expand(text.clone(), config).unwrap_or(text);
     let root = config
         .parent()
         .filter(|p| !p.as_os_str().is_empty())

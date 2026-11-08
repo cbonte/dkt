@@ -10,6 +10,7 @@ mod data;
 pub mod exclude;
 mod fresh;
 pub(crate) mod fromfile;
+mod include;
 mod links;
 mod llms;
 pub(crate) mod scene;
@@ -869,6 +870,7 @@ pub struct Layout {
 pub fn layout(config: &Path) -> Result<Layout> {
     let text =
         fs::read_to_string(config).with_context(|| format!("cannot read {}", config.display()))?;
+    let text = include::expand(text, config)?;
     let text = data::expand(text, config)?;
     let text = sources::resolve(&text, config, &[])?;
     refuse_the_repository(&text, config)?;
@@ -919,6 +921,7 @@ pub fn layout(config: &Path) -> Result<Layout> {
 pub fn build(opts: &Options) -> Result<Report> {
     let text = fs::read_to_string(&opts.config)
         .with_context(|| format!("cannot read {}", opts.config.display()))?;
+    let text = include::expand(text, &opts.config)?;
     let text = data::expand(text, &opts.config)?;
     let text = sources::resolve(&text, &opts.config, &opts.sources)?;
     refuse_the_repository(&text, &opts.config)?;
