@@ -270,7 +270,8 @@ fn a_file_that_no_format_claims_is_written_as_it_is_with_a_warning() {
 #[test]
 fn the_terminal_example_of_the_site_is_what_cat_writes() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let page = std::fs::read_to_string(root.join("examples/terminal.md")).expect("read the page");
+    let page = std::fs::read_to_string(root.join("docs/site/04-widgets/08-terminal.md"))
+        .expect("read the page");
     let out = std::process::Command::new(env!("CARGO_BIN_EXE_dkt"))
         .args([
             "cat",
@@ -292,7 +293,7 @@ fn the_terminal_example_of_the_site_is_what_cat_writes() {
     let written = String::from_utf8(out.stdout).expect("utf-8");
     assert!(
         page.contains(written.trim_end()),
-        "examples/terminal.md no longer shows what dkt cat writes:\n{written}"
+        "docs/site/04-widgets/08-terminal.md no longer shows what dkt cat writes:\n{written}"
     );
 }
 

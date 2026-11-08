@@ -903,7 +903,7 @@ Text after the comment.
 | ----------------------------------------------- | ------- |
 | a long table, such as the matrix of the keywords | `table` |
 
-See [what a conversion picks](widgets.md#what-a-conversion-picks).
+See [what a conversion picks](../04-widgets/01-widgets.md#what-a-conversion-picks).
 
 <!-- site: widget tabs id=haproxy-table-widgets -->
 

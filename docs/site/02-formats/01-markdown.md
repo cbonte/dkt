@@ -327,12 +327,12 @@ graph deploy {
 ### Source
 
 ````markdown
-See [the widgets](widgets.md#tabs) and [the themes](../examples/themes.md).
+See [the widgets](../04-widgets/01-widgets.md#tabs) and [the themes](../03-site/07-themes-example.md).
 ````
 
 ### Result
 
-See [the widgets](widgets.md#tabs) and [the themes](../examples/themes.md).
+See [the widgets](../04-widgets/01-widgets.md#tabs) and [the themes](../03-site/07-themes-example.md).
 
 <!-- site: end -->
 
@@ -340,7 +340,7 @@ See [the widgets](widgets.md#tabs) and [the themes](../examples/themes.md).
 
 A comment that starts with `site:` is a note for the site.  
 It sets a title, a figure, a widget or a scene.  
-[The annotations](html.md#annotations) and [the widgets](widgets.md) list them.
+[The annotations](../01-commands/html.md#annotations) and [the widgets](../04-widgets/01-widgets.md) list them.
 
 ## Left out
 

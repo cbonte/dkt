@@ -1,7 +1,7 @@
 # Scene examples
 
 4 complete scenes, each with its drawing and its story.  
-The files sit in the `scenes` folder next to this page, and [the reference](../docs/scenes.md) lists every key and command.  
+The files sit in the `scenes` folder next to this page, and [the reference](02-scenes.md) lists every key and command.  
 Play a scene, pause it, step through it with Next, or click a part of the drawing.  
 The Sound button gives the first 2 scenes a soft and an arcade sound, and the road makes its own sounds.
 

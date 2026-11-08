@@ -69,7 +69,7 @@ A short move that repeats in a loop gives its event a cue at most once in a whil
 ## Scenes
 
 A scene chooses a theme with `soundtheme` in its block or in 1 scene, and calls the functions of the sound in its story.  
-See [Animated scenes](scenes.md) for the functions, the `[sounds]` table and the narration.
+See [Animated scenes](02-scenes.md) for the functions, the `[sounds]` table and the narration.
 
 ## Slides
 
@@ -83,7 +83,7 @@ A page with slides chooses a theme, a music and the voice of each slide in its a
 
 The presentation gets a Sound button and a volume in its bar, the volume showing while the sound is on.  
 It plays the cue of the event `slide` at each change, the voice of the slide that shows and the music in a loop.  
-See [Slides](slides.md).
+See [Slides](04-slides.md).
 
 ## Any page
 
@@ -134,11 +134,11 @@ An audio file is never written into the page.
 The page names it, and the browser fetches it when it plays, a moment before its turn.  
 The build refuses a name that is not audio and a file that is not there.
 
-| Written as             | Is                                                                      |
-| ---------------------- | ----------------------------------------------------------------------- |
+| Written as             | Is                                                                       |
+| ---------------------- | ------------------------------------------------------------------------ |
 | `"voice.mp3"`          | a file next to the page, which the site serves from an `[[asset]]` entry |
-| `"https://host/a.mp3"` | an address, played as it is                                             |
-| `"/media/a.mp3"`       | an address of the site, played as it is                                 |
+| `"https://host/a.mp3"` | an address, played as it is                                              |
+| `"/media/a.mp3"`       | an address of the site, played as it is                                  |
 
 The `[[asset]]` entry names the directory that holds the files and the address that serves them.
 

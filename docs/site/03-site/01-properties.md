@@ -1,16 +1,16 @@
 # Properties
 
-The properties file says which documents a site serves, where, and how its menus are made.
+The properties file says what a site is, and which documents it serves.
 
 ## What the documents give
 
-| The site needs      | It comes from                                                    |
-| ------------------- | ---------------------------------------------------------------- |
-| title of a page     | the first level one heading                                      |
-| its description     | the paragraph that directly follows it                           |
-| anchors             | the ones GitHub gives, so a link written for GitHub holds        |
-| links between pages | the relative links of the documents, such as `guides/a.md#start` |
-| anything else       | a [site annotation](html.md#annotations) or the properties file  |
+| The site needs      | It comes from                                                                  |
+| ------------------- | ------------------------------------------------------------------------------ |
+| title of a page     | the first level one heading                                                    |
+| its description     | the paragraph that directly follows it                                         |
+| anchors             | the ones GitHub gives, so a link written for GitHub holds                      |
+| links between pages | the relative links of the documents, such as `guides/a.md#start`               |
+| anything else       | a [site annotation](../01-commands/html.md#annotations) or the properties file |
 
 A relative link to a served document becomes a link to its page, with its anchor.  
 A link to a file of an asset directory points to where the site serves it.  
@@ -18,22 +18,80 @@ A link to any other file that exists is refused by the check as `link-unserved`,
 `[lint] disable = ["link-unserved"]` leaves such a link as written.  
 A target that does not exist is left as written, and the check reports it.
 
+## A folder as a site
+
+The key `dir` of `[site]` names the folder of the site.
+
+| In the folder                      | Gives                                                         |
+| ---------------------------------- | ------------------------------------------------------------- |
+| `index.md`                         | the home page, with the title and the description of the site |
+| a subfolder                        | a section, named and titled by its own `index.md`             |
+| a number and a hyphen, as in `01-` | the order of the name, and left out of the address            |
+
+```toml
+[site]
+dir = "docs/site"
+```
+
+## A folder as a section
+
+The key `dir` of a `[[section]]` names a folder of documents.
+
+| In the folder                           | Gives                                                             |
+| --------------------------------------- | ----------------------------------------------------------------- |
+| a `.md` document                        | a page of the section                                             |
+| a subfolder                             | a group of the menu, named by its `index.md` or `README.md` title |
+| `index.md` or `README.md` of the folder | the index page of the section, with its title and its description |
+| a number and a hyphen, as in `01-`      | the order of the name, and left out of the address                |
+
+The documents come in the order of their numbers, then of their names.  
+A subfolder with no group title in its `index.md` or `README.md` is named by its own name.  
+A folder deeper than the groups, and a name that starts with a dot, are left out.  
+The section has a side menu and a pager, and an entry in the menu of the site, unless the properties say otherwise.  
+The entries of the folders come before the `[[nav]]` entries.
+
+```toml
+[[section]]
+name = "docs"
+dir = "docs/site"
+```
+
+## The menu
+
+The tables `[[nav]]`, `[[section]]` and `[[page]]` of the properties file say which pages the site serves, in which sections and in which order.
+
+| Table         | Gives                                                              |
+| ------------- | ------------------------------------------------------------------ |
+| `[[section]]` | a section, with its pages, and an `index` document as its own page |
+| `[[page]]`    | a page, or the pages of a `glob`, in the section it names          |
+| `[[nav]]`     | an entry of the menu of the site, current in the section it names  |
+
+A section with a `dir` takes its pages from a folder, and a section holds a list or groups, not both.  
+The pages of a `[[page]]` come in the order written, after the pages of the `dir` of their section.  
+The key `index` names the document that is the page of the section.  
+The template of the section shows it as `page`, and it is not listed among the pages.  
+A document may be written as `NAME:path`, for a tree of [sources](../01-commands/site.md#trees-of-sources).  
+The docs theme shows the groups in its menu and on the page of the section, and a template reads them as `site.sections.NAME.groups`, each with a `title` and its `pages`.
+
+An entry of the menu is marked as the current one on its own page and on every page whose address starts with its address.  
+The label of a page in the menu is its `nav-title`, or its title.
+
 ## The properties file
 
 It is a TOML file.
 
 | Table         | What it says                                                                                                                              |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `[site]`      | `title`, `description`, `base_url`, `templates`, `static`, `theme`, `search`, `previews`, `llms`, `versions`, `latest`                    |
+| `[site]`      | `dir`, `title`, `description`, `base_url`, `templates`, `static`, `theme`, `search`, `previews`, `llms`, `versions`, `latest`             |
 | `[[nav]]`     | a menu entry: `name`, `url`, and `section` to keep it current in a section                                                                |
 | `[home]`      | the page at the root: its `template`, and a `src` document that the template shows                                                        |
-| `[[section]]` | a group of pages with an index of its own: `name`, `url`, `title`, `description`, `template`, `sidebar`                                   |
+| `[[section]]` | a group of pages with an index of its own: `name`, `url`, `title`, `description`, `template`, `sidebar`, `index`, `dir`                   |
 | `[[page]]`    | documents to serve: a `src`, a file or an address, with its `url` and `title`, or a `glob` such as `docs/guides/*.md`, and their `format` |
 | `[[asset]]`   | a directory of files the pages point at: `src`, the `url` it is served at, and `exclude`, the patterns it leaves out                      |
 | `[[mirror]]`  | an address that the documents write for a file of another tree: `url`, and the `src` directory of the tree                                |
 | `[figures]`   | where a figure given by name is found: `src` and `dark`, with `{name}` replaced                                                           |
 | `[colors]`    | `light` and `dark`, tables of colours that replace those of the theme                                                                     |
-| `[slides]`    | `header`, `footer` and `class` of every slide, `[slides.cover]` and `[slides.variant.NAME]`, see [slides](slides.md)                      |
+| `[slides]`    | `header`, `footer` and `class` of every slide, `[slides.cover]` and `[slides.variant.NAME]`, see [slides](../04-widgets/04-slides.md)     |
 | `[lint]`      | `disable` and `enable`, lists of rules for the check that runs first                                                                      |
 | `[data]`      | anything, read by the templates as `data`                                                                                                 |
 
@@ -78,34 +136,6 @@ dark = "/img/{name}-dark.png"
 ```
 
 The path of `base_url` prefixes every address of the site, so a site published under a project name works, and `--base-url` replaces it to look at a build elsewhere.
-
-## The menu of a section
-
-A section that asks for a `sidebar` lists its pages in one run.  
-`[[section.group]]` splits the list into titled groups, and a template reads them as `site.sections.NAME.groups`, each with a `title` and its `pages`.
-
-The key `index` of a `[[section]]` names the document that is the page of the section.  
-The template of the section shows it as `page`, and it is not listed among the pages.
-
-```
-[[section]]
-name = "guides"
-sidebar = true
-
-[[section.group]]
-title = "Get started"
-pages = ["docs/start/overview.md", "docs/start/install.md"]
-
-[[section.group]]
-title = "Guides"
-pages = ["docs/guides/*.md"]
-```
-
-The docs theme shows the groups in its menu and on the page of the section.
-
-A group names its documents by `src`, or by a pattern with a `*` for the files of 1 directory, which the group orders by weight and title.  
-The label of a page in the menu is its `nav-title`, or its title.  
-A name that matches no page of the section stops the build.
 
 ## Properties in several files
 

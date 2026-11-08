@@ -1,7 +1,8 @@
 # site
 
 Builds a static site from Markdown documents that stay as GitHub shows them, and a properties file.  
-The [Site](properties.md) section describes the properties file, the themes, the colours, the search, the freshness of the pages and the files for agents.
+The [Site](../03-site/01-properties.md) section describes the properties file, the themes, the colours, the search, the freshness of the pages and the files for agents.  
+The pages, the sections and the menu come from the tables of the properties file, or from a folder with [`dir`](../03-site/01-properties.md#a-folder-as-a-section).
 
 ```
 dkt site                                  # reads dkt.toml, writes public/
@@ -24,13 +25,13 @@ The variable `DKT_JOBS` sets the number, and `DKT_JOBS=1` builds on one thread w
 `--only` builds a part of the site and leaves the rest of the output directory as it is.  
 It can be given several times.
 
-| Value          | What is built                                                                |
-| -------------- | ---------------------------------------------------------------------------- |
-| `home`         | the home page                                                                |
-| `section:NAME` | the pages of a section and the index of the section                          |
-| `page:SRC`     | one page, by the `src` of its properties                                     |
-| `static`       | the files of the theme, of the site and of the assets                        |
-| `versions`     | the root of the [versions of a documentation](versions.md), and nothing else |
+| Value          | What is built                                                                                 |
+| -------------- | --------------------------------------------------------------------------------------------- |
+| `home`         | the home page                                                                                 |
+| `section:NAME` | the pages of a section and the index of the section                                           |
+| `page:SRC`     | one page, by the `src` of its properties                                                      |
+| `static`       | the files of the theme, of the site and of the assets                                         |
+| `versions`     | the root of the [versions of a documentation](../05-publish/01-versions.md), and nothing else |
 
 The documents out of the scope are not read, so a build can run where only the documents that changed are present.  
 The check runs over the documents that are built, and a link to a page that is not built goes to the address the properties give it.  
@@ -71,11 +72,11 @@ A text that is not a path, such as a title, is never changed.
 
 Where a tree lies is set in the declaration, and a person can set it elsewhere without touching the file:
 
-| Where                      | Used by                                               |
-| -------------------------- | ----------------------------------------------------- |
-| `path` of the `[[source]]` | everyone, the tree that the site is published from    |
+| Where                      | Used by                                                                |
+| -------------------------- | ---------------------------------------------------------------------- |
+| `path` of the `[[source]]` | everyone, the tree that the site is published from                     |
 | `dkt.local.toml`           | one machine: the same `[[source]]` tables, kept out of version control |
-| `--source NAME=PATH`       | one run of `dkt site` or `dkt serve`, over the other 2 |
+| `--source NAME=PATH`       | one run of `dkt site` or `dkt serve`, over the other 2                 |
 
 A path is read from the folder of the properties file.
 `dkt.local.toml` can only move a tree that the properties file declares.

@@ -23,7 +23,7 @@ In the `docs` theme, every heading below the title is a link to itself, with a b
 A wide table scrolls in its own box, and a long entry of a menu ends with an ellipsis and shows its text as its title.
 
 Every site, with any theme, styles the alerts and the footnotes of a document with `content.css`.  
-It carries [widgets](widgets.md) and a copy button on the code blocks, with the files `widgets.css` and `widgets.js`. dkt adds them to the pages of a theme that does not load them.
+It carries [widgets](../04-widgets/01-widgets.md) and a copy button on the code blocks, with the files `widgets.css` and `widgets.js`. dkt adds them to the pages of a theme that does not load them.
 
 `docs` and `paper` carry a switch between the light and the dark theme.  
 On a narrow screen, every built-in theme opens the links of its header from a button.  
@@ -75,4 +75,4 @@ Each entry of `pages` has `title`, `nav_title`, `description`, `url`, `weight` a
 The content is HTML already, so it is not escaped.  
 Everything else is, except the slash.
 
-A version of a documentation also gives `site.version` and `versions`, which [Versions of a documentation](versions.md#templates) describes.
+A version of a documentation also gives `site.version` and `versions`, which [Versions of a documentation](../05-publish/01-versions.md#templates) describes.

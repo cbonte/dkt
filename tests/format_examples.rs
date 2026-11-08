@@ -124,7 +124,7 @@ fn check(page: &str, convert: fn(&str) -> String) {
 /// text.
 #[test]
 fn the_examples_of_markdown_are_their_own_result() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/markdown.md");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/site/02-formats/01-markdown.md");
     let text = std::fs::read_to_string(&path).expect("read the page");
     let mut count = 0;
     for chunk in text.split("<!-- site: widget tabs id=").skip(1) {
@@ -143,20 +143,28 @@ fn the_examples_of_markdown_are_their_own_result() {
 
 #[test]
 fn the_example_of_rst_is_what_the_conversion_gives() {
-    check("docs/rst.md", |s| dkt::rst::convert(s).markdown);
+    check("docs/site/02-formats/02-rst.md", |s| {
+        dkt::rst::convert(s).markdown
+    });
 }
 
 #[test]
 fn the_example_of_asciidoc_is_what_the_conversion_gives() {
-    check("docs/asciidoc.md", |s| dkt::asciidoc::convert(s).markdown);
+    check("docs/site/02-formats/03-asciidoc.md", |s| {
+        dkt::asciidoc::convert(s).markdown
+    });
 }
 
 #[test]
 fn the_example_of_haproxy_is_what_the_conversion_gives() {
-    check("docs/haproxy.md", |s| dkt::haproxy::convert(s).markdown);
+    check("docs/site/02-formats/05-haproxy.md", |s| {
+        dkt::haproxy::convert(s).markdown
+    });
 }
 
 #[test]
 fn the_example_of_openapi_is_what_the_conversion_gives() {
-    check("docs/openapi.md", |s| dkt::openapi::convert(s).markdown);
+    check("docs/site/02-formats/04-openapi.md", |s| {
+        dkt::openapi::convert(s).markdown
+    });
 }

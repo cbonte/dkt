@@ -216,13 +216,13 @@ A site serves the linked file as a page.
 [[where]]
 == Here
 
-See https://example.org[a link], https://example.org, link:rst.md[a file] and mailto:ada@example.org[mail].
+See https://example.org[a link], https://example.org, link:02-rst.md[a file] and mailto:ada@example.org[mail].
 
 Back to <<where>> or <<where,the title>>.
 
 A note.footnote:[The first note.] Another.footnote:[The second note.]
 
-Inline image:../examples/img/before.svg[Before] here.
+Inline image:../../../examples/img/before.svg[Before] here.
 ```
 
 ### Markdown
@@ -230,13 +230,13 @@ Inline image:../examples/img/before.svg[Before] here.
 ```markdown
 ## Here
 
-See [a link](https://example.org), <https://example.org>, [a file](rst.md) and [mail](mailto:ada@example.org).
+See [a link](https://example.org), <https://example.org>, [a file](02-rst.md) and [mail](mailto:ada@example.org).
 
 Back to [Here](#here) or [the title](#here).
 
 A note.[^1] Another.[^2]
 
-Inline ![Before](../examples/img/before.svg) here.
+Inline ![Before](../../../examples/img/before.svg) here.
 
 [^1]: The first note.
 [^2]: The second note.
@@ -246,13 +246,13 @@ Inline ![Before](../examples/img/before.svg) here.
 
 #### Here
 
-See [a link](https://example.org), <https://example.org>, [a file](rst.md) and [mail](mailto:ada@example.org).
+See [a link](https://example.org), <https://example.org>, [a file](02-rst.md) and [mail](mailto:ada@example.org).
 
 Back to [Here](#here) or [the title](#here).
 
 A note.[^1] Another.[^2]
 
-Inline ![Before](../examples/img/before.svg) here.
+Inline ![Before](../../../examples/img/before.svg) here.
 
 [^1]: The first note.
 [^2]: The second note.
@@ -311,7 +311,7 @@ Its content.
 a + b
 ++++
 
-image::../examples/img/after.svg[After]
+image::../../../examples/img/after.svg[After]
 ```
 
 ### Markdown
@@ -343,7 +343,7 @@ plain text
 a + b
 ```
 
-![After](../examples/img/after.svg)
+![After](../../../examples/img/after.svg)
 ````
 
 ### Result
@@ -374,7 +374,7 @@ plain text
 a + b
 ```
 
-![After](../examples/img/after.svg)
+![After](../../../examples/img/after.svg)
 
 <!-- site: end -->
 
@@ -563,7 +563,7 @@ x,y
 | a long table               | `table` |
 
 Each term of the `[tabs]` block is a tab.  
-See [what a conversion picks](widgets.md#what-a-conversion-picks).
+See [what a conversion picks](../04-widgets/01-widgets.md#what-a-conversion-picks).
 
 <!-- site: widget tabs id=asciidoc-tabs-widgets -->
 

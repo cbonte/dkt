@@ -440,9 +440,9 @@ a^2 + b^2 = c^2
 ### Source
 
 ```rst
-.. image:: ../examples/img/before.svg
+.. image:: ../../../examples/img/before.svg
 
-.. figure:: ../examples/img/after.svg
+.. figure:: ../../../examples/img/after.svg
    :alt: After
 
    The caption.
@@ -451,18 +451,18 @@ a^2 + b^2 = c^2
 ### Markdown
 
 ```markdown
-![before](../examples/img/before.svg)
+![before](../../../examples/img/before.svg)
 
-![After](../examples/img/after.svg)
+![After](../../../examples/img/after.svg)
 
 The caption.
 ```
 
 ### Result
 
-![before](../examples/img/before.svg)
+![before](../../../examples/img/before.svg)
 
-![After](../examples/img/after.svg)
+![After](../../../examples/img/after.svg)
 
 The caption.
 
@@ -481,7 +481,7 @@ A tab is one of these:
 - `.. code-tab:: lang Title`, with a code block
 
 `:sync-group:` on a `tab-set` is the `group` of the widget.  
-See [what a conversion picks](widgets.md#what-a-conversion-picks).
+See [what a conversion picks](../04-widgets/01-widgets.md#what-a-conversion-picks).
 
 <!-- site: widget tabs id=rst-tabs-widgets -->
 

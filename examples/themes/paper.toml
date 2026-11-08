@@ -7,15 +7,6 @@ theme = "paper"
 [home]
 template = "index.html"
 
-[[nav]]
-name = "Home"
-url = "/"
-
-[[nav]]
-name = "Guide"
-url = "/guide/"
-section = "guide"
-
 [[section]]
 name = "guide"
 title = "Guide"
@@ -26,3 +17,12 @@ sidebar = true
 glob = "pages/*.md"
 section = "guide"
 order = ["welcome", "tour"]
+
+[[nav]]
+name = "Home"
+url = "/"
+
+[[nav]]
+name = "Guide"
+url = "/guide/"
+section = "guide"

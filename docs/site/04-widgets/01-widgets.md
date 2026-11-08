@@ -4,7 +4,7 @@ A widget is a component of a page, such as tabs, a carousel or a quiz, that a do
 
 The comments are invisible on GitHub and in the terminal, which show the Markdown as it is.  
 The site makes a component of the blocks between them.  
-[The examples](../examples/widgets.md) show each widget.
+[The examples](05-widgets-example.md) show each widget.
 
 ## Syntax
 
@@ -427,10 +427,10 @@ The message names the step and the id.
 
 ~~~
 <!-- site: widget builder id=command -->
-| Field | Label   | Values              |
-| ----- | ------- | ------------------- |
+| Field | Label   | Values               |
+| ----- | ------- | -------------------- |
 | bread | Bread   | sourdough, rye, rice |
-| root  | Project | .                   |
+| oven  | Oven    | 220                  |
 
 ```
 bake --bread {bread} --oven {oven}
@@ -554,10 +554,10 @@ Give an `id` to the widgets that the page counts, since a widget with none chang
 
 Some features of a page need no widget, because the generator does them as it renders:
 
-| Feature                                        | Where                                                                            |
-| ---------------------------------------------- | -------------------------------------------------------------------------------- |
-| the copy button of the code blocks             | every code block, with `widgets.js`                                              |
-| a Mermaid block as an SVG figure               | [dkt html](html.md#diagrams)                                                     |
-| an `ansi` block with the colours of a terminal | [dkt html](html.md#diagrams)                                                     |
-| a card for the page that a link leads to       | [Search](search.md#previews)                                                     |
-| links to the previous and the next page        | [Properties](properties.md#the-properties-file), the option `pager` of a section |
+| Feature                                        | Where                                                                                          |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| the copy button of the code blocks             | every code block, with `widgets.js`                                                            |
+| a Mermaid block as an SVG figure               | [dkt html](../01-commands/html.md#diagrams)                                                    |
+| an `ansi` block with the colours of a terminal | [dkt html](../01-commands/html.md#diagrams)                                                    |
+| a card for the page that a link leads to       | [Search](../03-site/04-search.md#previews)                                                     |
+| links to the previous and the next page        | [Properties](../03-site/01-properties.md#the-properties-file), the option `pager` of a section |

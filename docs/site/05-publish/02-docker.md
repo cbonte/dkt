@@ -13,11 +13,11 @@ The working folder is `/work`.
 
 ## Tags
 
-| Tag      | Holds                              |
-| -------- | ---------------------------------- |
-| `X.Y.Z`  | the release of that version        |
-| `X.Y`    | the last release of that line      |
-| `latest` | the last release                   |
+| Tag      | Holds                         |
+| -------- | ----------------------------- |
+| `X.Y.Z`  | the release of that version   |
+| `X.Y`    | the last release of that line |
+| `latest` | the last release              |
 
 An image is built for `linux/amd64` and `linux/arm64`.
 
@@ -74,10 +74,10 @@ docs:
 
 ## What is not in it
 
-| Missing  | What it changes                                  |
-| -------- | ------------------------------------------------ |
-| a pager  | `dkt cat` writes to the output, with no pager    |
-| `git`    | a job that needs it installs it with `apk add`   |
+| Missing | What it changes                                |
+| ------- | ---------------------------------------------- |
+| a pager | `dkt cat` writes to the output, with no pager  |
+| `git`   | a job that needs it installs it with `apk add` |
 
 ## Build
 

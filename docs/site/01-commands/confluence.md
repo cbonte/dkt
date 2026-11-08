@@ -45,7 +45,7 @@ A key is the path of the document, or `section:NAME` for a section.
 
 ```
 [confluence.titles]
-"examples/formats.md" = "Formats together"
+"docs/site/02-formats/06-several.md" = "Formats together"
 "section:formats" = "Formats"
 ```
 

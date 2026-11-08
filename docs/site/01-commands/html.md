@@ -22,13 +22,13 @@ An alert becomes a `blockquote` with the class `markdown-alert-note`, `markdown-
 
 ## Formats
 
-| Format     | Extension | The document is                                     |
-| ---------- | --------- | --------------------------------------------------- |
-| `markdown` | `.md`     | Markdown, the default for the standard input        |
-| `rst`      | `.rst`    | [reStructuredText](rst.md), as Sphinx documents are |
-| `asciidoc` | `.adoc`   | [AsciiDoc](asciidoc.md), as Asciidoctor documents are |
-| `openapi`  | `openapi.yaml` | an [OpenAPI description](openapi.md), in YAML or JSON |
-| `haproxy`  | none      | a [documentation text of HAProxy](haproxy.md)       |
+| Format     | Extension      | The document is                                                        |
+| ---------- | -------------- | ---------------------------------------------------------------------- |
+| `markdown` | `.md`          | Markdown, the default for the standard input                           |
+| `rst`      | `.rst`         | [reStructuredText](../02-formats/02-rst.md), as Sphinx documents are   |
+| `asciidoc` | `.adoc`        | [AsciiDoc](../02-formats/03-asciidoc.md), as Asciidoctor documents are |
+| `openapi`  | `openapi.yaml` | an [OpenAPI description](../02-formats/04-openapi.md), in YAML or JSON |
+| `haproxy`  | none           | a [documentation text of HAProxy](../02-formats/05-haproxy.md)         |
 
 `--format` names the format.  
 A file whose extension is not `.md`, `.rst` or `.adoc` needs it, a `.txt` file included, and so does the format `haproxy`.  
@@ -95,19 +95,19 @@ A block that is not drawn stays a code block.
 A fenced block whose language is `dot`, `graphviz` or `gv` holds a Graphviz graph.  
 It is drawn like a flowchart, with the same layout.
 
-| In the DOT                     | In the figure                          |
-| ------------------------------ | -------------------------------------- |
-| `digraph`                      | edges with an arrow head               |
-| `graph`                        | edges with no head                     |
-| `rankdir`                      | the direction                          |
-| a `cluster` subgraph           | a box titled by its `label`            |
-| `label` of a node              | its text                               |
-| `shape` of a node              | its shape                              |
-| `label` of an edge             | a pill on the edge                     |
-| `style=dashed` and `dotted`    | a dotted edge                          |
-| `style=bold`                   | a thick edge                           |
-| `style=invis`                  | no edge                                |
-| `dir` and `arrowhead`          | the heads of the edge                  |
+| In the DOT                  | In the figure               |
+| --------------------------- | --------------------------- |
+| `digraph`                   | edges with an arrow head    |
+| `graph`                     | edges with no head          |
+| `rankdir`                   | the direction               |
+| a `cluster` subgraph        | a box titled by its `label` |
+| `label` of a node           | its text                    |
+| `shape` of a node           | its shape                   |
+| `label` of an edge          | a pill on the edge          |
+| `style=dashed` and `dotted` | a dotted edge               |
+| `style=bold`                | a thick edge                |
+| `style=invis`               | no edge                     |
+| `dir` and `arrowhead`       | the heads of the edge       |
 
 A shape that is not known is a box.  
 `node [...]` and `edge [...]` set defaults.  
@@ -149,14 +149,14 @@ The colours of a figure come from custom properties of the page.
 Each one has a fallback that reads on a light and on a dark ground, so a figure opened alone keeps its colours.  
 A theme sets them to match its own:
 
-| Part                                      | Custom property           | Fallback |
-| ----------------------------------------- | ------------------------- | -------- |
-| step: any other node, participant         | `--dkt-diagram-step`      | blue     |
-| end: stadium, circle, start and end state | `--dkt-diagram-terminal`  | green    |
-| decision: diamond, hexagon, note          | `--dkt-diagram-decision`  | amber    |
-| store: cylinder, block of a sequence      | `--dkt-diagram-store`     | violet   |
-| subgraph, `rect` block                    | `--muted`                 | slate    |
-| main path, edge label, activation bar     | `--accent`                | orange   |
+| Part                                      | Custom property          | Fallback |
+| ----------------------------------------- | ------------------------ | -------- |
+| step: any other node, participant         | `--dkt-diagram-step`     | blue     |
+| end: stadium, circle, start and end state | `--dkt-diagram-terminal` | green    |
+| decision: diamond, hexagon, note          | `--dkt-diagram-decision` | amber    |
+| store: cylinder, block of a sequence      | `--dkt-diagram-store`    | violet   |
+| subgraph, `rect` block                    | `--muted`                | slate    |
+| main path, edge label, activation bar     | `--accent`               | orange   |
 
 A node is tinted by its shape, never by its text.  
 The shapes and the labels carry the meaning, and the colours only repeat it.  
@@ -171,12 +171,12 @@ The sequences that are not about the look of the text, such as the ones that mov
 
 A formula is drawn as MathML, which a browser draws with no script.
 
-| In the Markdown            | In the page                        |
-| -------------------------- | ---------------------------------- |
-| `$a^2 + b^2$`              | a formula in the line              |
-| `` $`a^2 + b^2`$ ``        | the same, GitHub form              |
-| `$$` on 2 lines            | a formula on its own line          |
-| a `math` code block        | a formula on its own line          |
+| In the Markdown     | In the page               |
+| ------------------- | ------------------------- |
+| `$a^2 + b^2$`       | a formula in the line     |
+| `` $`a^2 + b^2`$ `` | the same, GitHub form     |
+| `$$` on 2 lines     | a formula on its own line |
+| a `math` code block | a formula on its own line |
 
 A dollar sign that does not open a formula stays text.  
 A formula that cannot be read stays as its text in code.  
@@ -188,13 +188,13 @@ A document can carry notes for the site in HTML comments, which GitHub does not 
 A comment is an annotation when it starts with `site:` and a kind.  
 The kind sets what it applies to.
 
-| Kind               | Applies to                       | Keys and flags                                                                |
-| ------------------ | -------------------------------- | ----------------------------------------------------------------------------- |
-| `page`             | the page, wherever it is written | `title`, `description`, `nav-title`, `weight`, flags `hide`, `no-search` and `slides` |
-| `figure`           | the place where it is written    | `src` or `name`, `dark`, `alt`, `caption`                                     |
-| `replace` to `end` | the blocks between them          | the keys of `figure`, and the blocks give way to its figure                   |
-| `alias`            | the section it is written in     | `words`, the words that find the section in a search                          |
-| `widget` to `end`  | the blocks between them          | the name of a [widget](widgets.md), `id`, and `answer` for a quiz |
+| Kind               | Applies to                       | Keys and flags                                                                         |
+| ------------------ | -------------------------------- | -------------------------------------------------------------------------------------- |
+| `page`             | the page, wherever it is written | `title`, `description`, `nav-title`, `weight`, flags `hide`, `no-search` and `slides`  |
+| `figure`           | the place where it is written    | `src` or `name`, `dark`, `alt`, `caption`                                              |
+| `replace` to `end` | the blocks between them          | the keys of `figure`, and the blocks give way to its figure                            |
+| `alias`            | the section it is written in     | `words`, the words that find the section in a search                                   |
+| `widget` to `end`  | the blocks between them          | the name of a [widget](../04-widgets/01-widgets.md), `id`, and `answer` for a quiz     |
 | `light`            | the step of a scene it is in     | the ids of the parts that the step lights, `-id` to turn one off, `-*` to turn all off |
 
 ```

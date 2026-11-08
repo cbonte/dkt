@@ -50,7 +50,7 @@ draw
     Put a component on a page.
 ```
 
-The page of [the rst format](../docs/rst.md) has a full example.
+The page of [the rst format](02-rst.md) has a full example.
 
 ### AsciiDoc
 
@@ -66,7 +66,7 @@ NOTE: Read the next part.
 * two
 ```
 
-The page of [the asciidoc format](../docs/asciidoc.md) has a full example.
+The page of [the asciidoc format](03-asciidoc.md) has a full example.
 
 ### OpenAPI
 
@@ -81,7 +81,7 @@ info:
 paths: {}
 ```
 
-The page of [the openapi format](../docs/openapi.md) has a full example.
+The page of [the openapi format](04-openapi.md) has a full example.
 
 ### HAProxy
 
@@ -96,7 +96,7 @@ balance <algorithm> [ <arguments> ]
     <algorithm> is the algorithm used to select a server.
 ```
 
-The page of [the haproxy format](../docs/haproxy.md) has a full example. The [HAProxy
+The page of [the haproxy format](05-haproxy.md) has a full example. The [HAProxy
 demo](https://cbonte.github.io/dkt/demos/haproxy/) builds 20 versions of it.
 
 <!-- site: end -->
@@ -110,4 +110,4 @@ dkt convert guide/api.rst
 dkt html --format haproxy configuration.txt
 ```
 
-See [the rst format](../docs/rst.md) and [the haproxy format](../docs/haproxy.md).
+See [the rst format](02-rst.md) and [the haproxy format](05-haproxy.md).

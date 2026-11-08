@@ -1,14 +1,9 @@
 [site]
-title = "HAProxy documentation"
-description = "The documentation of HAProxy, one version after the other."
+dir = "site"
 base_url = "https://cbonte.github.io/dkt/demos/haproxy"
 static = "static"
 versions = ["3.5", "3.4", "3.3", "3.2", "3.1", "3.0", "2.9", "2.8", "2.7", "2.6", "2.5", "2.4", "2.3", "2.2", "2.1", "2.0", "1.9", "1.8", "1.7", "1.6"]
 latest = "3.4"
-
-[home]
-template = "index.html"
-src = "home.md"
 
 [colors.light]
 accent = "#1d4ed8"
@@ -23,22 +18,6 @@ link = "#7aa2ff"
 [[source]]
 name = "haproxy"
 path = "../../.cache/haproxy/doc"
-
-[[nav]]
-name = "Starter Guide"
-url = "/intro/"
-
-[[nav]]
-name = "Configuration Manual"
-url = "/configuration/"
-
-[[nav]]
-name = "Management Guide"
-url = "/management/"
-
-[[nav]]
-name = "Lua API"
-url = "/lua/"
 
 [[section]]
 name = "docs"

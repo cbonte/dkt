@@ -7,6 +7,7 @@
 pub mod config;
 mod contrast;
 mod data;
+mod dir;
 pub mod exclude;
 mod fresh;
 pub(crate) mod fromfile;
@@ -891,6 +892,7 @@ pub fn layout(config: &Path) -> Result<Layout> {
     let text = include::expand(text, config)?;
     let text = data::expand(text, config)?;
     let text = sources::resolve(&text, config, &[])?;
+    let text = dir::expand(text, config)?;
     refuse_the_repository(&text, config)?;
     let cfg: Config = toml::from_str(&text)
         .with_context(|| format!("cannot read the properties in {}", config.display()))?;
@@ -942,6 +944,7 @@ pub fn build(opts: &Options) -> Result<Report> {
     let text = include::expand(text, &opts.config)?;
     let text = data::expand(text, &opts.config)?;
     let text = sources::resolve(&text, &opts.config, &opts.sources)?;
+    let text = dir::expand(text, &opts.config)?;
     refuse_the_repository(&text, &opts.config)?;
     let cfg: Config = toml::from_str(&text)
         .with_context(|| format!("cannot read the properties in {}", opts.config.display()))?;

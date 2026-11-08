@@ -49,20 +49,20 @@ The story and the block must name the same scenes.
 
 ### A scene
 
-| Key                        | Meaning                                                                      |
-| -------------------------- | ---------------------------------------------------------------------------- |
-| `key`                      | the name of the scene in the story                                           |
-| `name`, `title`, `eyebrow` | the button, the title and the line above it                                  |
-| `about`                    | 1 or 2 sentences that say what the scene shows, written above the figure     |
-| `steps`                    | the text of each step, written in the page for readers without script        |
-| `now`                      | the text of the Now box for each step, as many as `steps`                    |
-| `done`                     | the Now text when the scene ends                                             |
-| `rows`                     | the rows of the Now box, as texts or as `{ label = "Prompt", text = "..." }` |
-| `notes`, `repeat`          | the lines shown when the scene ends                                          |
-| `lit`                      | the keys of the sources that stay lit while it plays                         |
-| `plan`, `legend`           | the classes given to the stack and their key                                 |
-| `sound`                    | when true, the scene turns the sound on the first time it starts             |
-| `keep`                     | when true, the drawing stays as the story left it                            |
+| Key                        | Meaning                                                                           |
+| -------------------------- | --------------------------------------------------------------------------------- |
+| `key`                      | the name of the scene in the story                                                |
+| `name`, `title`, `eyebrow` | the button, the title and the line above it                                       |
+| `about`                    | 1 or 2 sentences that say what the scene shows, written above the figure          |
+| `steps`                    | the text of each step, written in the page for readers without script             |
+| `now`                      | the text of the Now box for each step, as many as `steps`                         |
+| `done`                     | the Now text when the scene ends                                                  |
+| `rows`                     | the rows of the Now box, as texts or as `{ label = "Prompt", text = "..." }`      |
+| `notes`, `repeat`          | the lines shown when the scene ends                                               |
+| `lit`                      | the keys of the sources that stay lit while it plays                              |
+| `plan`, `legend`           | the classes given to the stack and their key                                      |
+| `sound`                    | when true, the scene turns the sound on the first time it starts                  |
+| `keep`                     | when true, the drawing stays as the story left it                                 |
 | `deeper`                   | the links to scenes elsewhere, as `{ text = "Ovens", href = "ovens.md#preheat" }` |
 
 A text in `steps` and `notes` may hold `code` spans between backticks.
@@ -261,13 +261,13 @@ A name that nothing defines stops the build.
 `dkt lint` reads each `scenes` block of a page.  
 It reports the mistakes that stop the build, with the build's own message, and what the build lets through:
 
-| Report                                         | Meaning                                                       |
-| ---------------------------------------------- | ------------------------------------------------------------- |
-| the story or the block does not read           | the same message as the build, found before it                |
-| a figure above 100 KiB                         | a page with several figures becomes slow to load              |
-| a scene whose narrations differ from its steps | a step would have no voice, or a voice no step                |
-| a scene with no narration beside one that has  | the voice would stop between 2 scenes                         |
-| a `deeper` link to a file that does not exist  | the link would lead nowhere                                   |
+| Report                                         | Meaning                                          |
+| ---------------------------------------------- | ------------------------------------------------ |
+| the story or the block does not read           | the same message as the build, found before it   |
+| a figure above 100 KiB                         | a page with several figures becomes slow to load |
+| a scene whose narrations differ from its steps | a step would have no voice, or a voice no step   |
+| a scene with no narration beside one that has  | the voice would stop between 2 scenes            |
+| a `deeper` link to a file that does not exist  | the link would lead nowhere                      |
 
 ## The controls
 
@@ -362,7 +362,7 @@ It stops as well on a text that no `data-part` or `data-name` of the figure hold
 ## Sound
 
 A story that makes a sound, a block with a `[sounds]` table and a block with a `soundtheme` show a Sound button, a volume and the channel buttons in the player.  
-The sound is off until the reader presses the button, and the page [Sound](sound.md) tells the rest: the cues, the themes and the controls.
+The sound is off until the reader presses the button, and the page [Sound](03-sound.md) tells the rest: the cues, the themes and the controls.
 
 | Where              | Key            | Meaning                                                                      |
 | ------------------ | -------------- | ---------------------------------------------------------------------------- |

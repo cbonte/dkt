@@ -2,17 +2,17 @@
 
 ## 0.3.0 Site groups, vector diagrams, data files, versions and replayed sessions
 
-| Area | Work | Priority | State |
-| ---- | ---- | -------- | ----- |
-| `site` | Split the menu of a section into titled groups, link to a document of another tree with `[[mirror]]`, leave files out of an asset directory with patterns, and refuse a link to a file that the site does not serve. | 1 | Done |
-| `site` | Load the widgets and their style in the pages of any theme, and keep the widgets file of a partial build. | 1 | Done |
-| widgets | Allow steps and checklist inside tabs, read a table with `table src` and a session with `replay src` from a file. | 1 | Done |
-| `html` | Draw Mermaid diagrams as vector figures that fit the column, tinted by role with custom properties a theme may set. | 1 | Done |
-| `cat` | Draw Mermaid diagrams with fewer crossings, joined edges and colours by role. | 1 | Done |
-| `replay` | Play a full screen session as a series of SVG snapshots, 1 per step. | 1 | Done |
-| widgets | Light the parts of a figure step by step, the steps of a page playing a scene on it. | 1 | Done |
-| `site` | Serve several versions of the documentation, with a selector of versions. | 1 | Done |
-| `site` | Build a table from a JSON or a YAML file with `table src`. | 1 | Done |
+| Area     | Work                                                                                                                                                                                                                 | Priority | State |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ----- |
+| `site`   | Split the menu of a section into titled groups, link to a document of another tree with `[[mirror]]`, leave files out of an asset directory with patterns, and refuse a link to a file that the site does not serve. | 1        | Done  |
+| `site`   | Load the widgets and their style in the pages of any theme, and keep the widgets file of a partial build.                                                                                                            | 1        | Done  |
+| widgets  | Allow steps and checklist inside tabs, read a table with `table src` and a session with `replay src` from a file.                                                                                                    | 1        | Done  |
+| `html`   | Draw Mermaid diagrams as vector figures that fit the column, tinted by role with custom properties a theme may set.                                                                                                  | 1        | Done  |
+| `cat`    | Draw Mermaid diagrams with fewer crossings, joined edges and colours by role.                                                                                                                                        | 1        | Done  |
+| `replay` | Play a full screen session as a series of SVG snapshots, 1 per step.                                                                                                                                                 | 1        | Done  |
+| widgets  | Light the parts of a figure step by step, the steps of a page playing a scene on it.                                                                                                                                 | 1        | Done  |
+| `site`   | Serve several versions of the documentation, with a selector of versions.                                                                                                                                            | 1        | Done  |
+| `site`   | Build a table from a JSON or a YAML file with `table src`.                                                                                                                                                           | 1        | Done  |
 
 ## 0.4.0 More diagrams and formats, Confluence, preview, agents and checks
 
@@ -42,19 +42,20 @@
 | `serve`      | Serve a site, build it again when a source changes and reload the open pages.                                     | 1        | Done  |
 | `site`       | Show the days a page was changed and read, and report the pages that are overdue for a review.                    | 1        | Done  |
 | `site`       | Report text colours of a site whose contrast is too low for a reader.                                             | 2        | Done  |
+| `site`       | Take the pages of a section from a folder, as a tree of pages ordered by the numbers in front of the names.       | 1        | Done  |
 | `site`       | Present a page as slides, cut at its headings and its thematic breaks, with notes and one slide per printed page. | 2        | Done  |
 | `site`       | Write `llms.txt`, `llms-full.txt` and the Markdown of each page for agents.                                       | 1        | Done  |
 
 ## 0.5.0 Playground and print
 
-| Area | Work | Priority | State |
-| ---- | ---- | -------- | ----- |
-| `playground` | Run dkt as WebAssembly in a page, so that a reader edits a document and sees its rendering. | 2 | Planned |
-| `convert` | Write a document as Typst source, for print and PDF. | 2 | Planned |
+| Area         | Work                                                                                        | Priority | State   |
+| ------------ | ------------------------------------------------------------------------------------------- | -------- | ------- |
+| `playground` | Run dkt as WebAssembly in a page, so that a reader edits a document and sees its rendering. | 2        | Planned |
+| `convert`    | Write a document as Typst source, for print and PDF.                                        | 2        | Planned |
 
 ## 0.6.0 Films and PDF through Chrome
 
-| Area | Work | Priority | State |
-| ---- | ---- | -------- | ----- |
-| `film` | Play a scene of a page in Chrome on a virtual clock, and write its frames and its narration as a video or a GIF with `dkt film`. | 2 | Planned |
-| `pdf` | Write a page or a deck as a PDF through Chrome, with a scene as 1 image for each step, from `dkt pdf`. | 2 | Planned |
+| Area   | Work                                                                                                                             | Priority | State   |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------- | -------- | ------- |
+| `film` | Play a scene of a page in Chrome on a virtual clock, and write its frames and its narration as a video or a GIF with `dkt film`. | 2        | Planned |
+| `pdf`  | Write a page or a deck as a PDF through Chrome, with a scene as 1 image for each step, from `dkt pdf`.                           | 2        | Planned |

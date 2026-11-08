@@ -124,7 +124,7 @@ The slide has `data-variant` with the name, for the style of a site.
 The presentation gets a Sound button and a volume in its bar, and a button for the effects, the music and the voice once the sound is on.  
 The music starts with the presentation and stops when it ends.  
 A voice stops when another slide shows, and the music is lower while it speaks.  
-A file is looked for next to the page and served from an `[[asset]]` directory as [Sound](sound.md) tells, or it is an address.  
+A file is looked for next to the page and served from an `[[asset]]` directory as [Sound](03-sound.md) tells, or it is an address.  
 A slide annotation holds a `variant`, a `narration` or both.
 
 ## Frame what a voice says
@@ -139,15 +139,15 @@ A `say` annotation adds a narration to the slide, after the one of the slide, an
 ## Three points
 ```
 
-| Key         | Meaning                                                                                     |
-| ----------- | ------------------------------------------------------------------------------------------- |
-| `narration` | an audio file, as for a slide                                                               |
-| `caption`   | the text shown under the slide while the narration plays, here and on a `slide` annotation  |
-| `focus`     | words of the slide, separated by `\|`, that the parts to frame hold, one part each          |
-| `mark`      | words of the slide, separated by `\|`, that the narration lights inside their text         |
+| Key         | Meaning                                                                                    |
+| ----------- | ------------------------------------------------------------------------------------------ |
+| `narration` | an audio file, as for a slide                                                              |
+| `caption`   | the text shown under the slide while the narration plays, here and on a `slide` annotation |
+| `focus`     | words of the slide, separated by `\                                                        |
+| `mark`      | words of the slide, separated by `\                                                        |
 
 The narrations play one after the other: the one of the slide, then each `say` in the order of the page.  
-A pause of a moment separates two narrations.  
+A pause of a moment separates 2 narrations.  
 While a `say` plays, the parts that hold its words are framed and the other framed parts fade.  
 A marked word is lit where it stands, and a mark that sits in code or in one line of a paragraph needs no frame.  
 When the last one ends, the slide shows as usual.  

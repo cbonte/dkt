@@ -27,7 +27,7 @@ The text is written as the conversion gives it: each paragraph on one line, as t
 A Markdown document comes out unchanged, or formatted with `--width`.
 
 Every other command that reads a format, `dkt cat`, `dkt html` and `dkt site`, reads the same Markdown.  
-The conversion of each format is described with it: [rst](rst.md), [asciidoc](asciidoc.md), [openapi](openapi.md) and [haproxy](haproxy.md).
+The conversion of each format is described with it: [rst](../02-formats/02-rst.md), [asciidoc](../02-formats/03-asciidoc.md), [openapi](../02-formats/04-openapi.md) and [haproxy](../02-formats/05-haproxy.md).
 
 ## From an address
 

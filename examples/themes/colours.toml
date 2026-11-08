@@ -7,15 +7,6 @@ theme = "docs"
 [home]
 template = "index.html"
 
-[[nav]]
-name = "Home"
-url = "/"
-
-[[nav]]
-name = "Guide"
-url = "/guide/"
-section = "guide"
-
 [[section]]
 name = "guide"
 title = "Guide"
@@ -36,3 +27,12 @@ link = "#15803d"
 accent = "#6ee7a0"
 accent-bg = "#10281a"
 link = "#6ee7a0"
+
+[[nav]]
+name = "Home"
+url = "/"
+
+[[nav]]
+name = "Guide"
+url = "/guide/"
+section = "guide"

@@ -1,6 +1,6 @@
 # Widget examples
 
-Every widget of [the reference](../docs/widgets.md) in action. Each section shows the source of a
+Every widget of [the reference](01-widgets.md) in action. Each section shows the source of a
 widget, then its result. The reference gives the options, what is remembered and what happens
 without the script.
 
@@ -217,7 +217,7 @@ in the address, so a link can point to a filtered table.
 With `src`, the table comes from a file.
 This one reads a JSON file, a list of objects whose keys give the headings.
 
-<!-- site: widget table id=from-json src=../tests/fixtures/widgets/widgets.json -->
+<!-- site: widget table id=from-json src=../../../tests/fixtures/widgets/widgets.json -->
 
 The site builds this table from `widgets.json`.
 
@@ -225,7 +225,7 @@ The site builds this table from `widgets.json`.
 
 A YAML file can hold a list of rows, the first one giving the headings, and `columns` keeps some of them.
 
-<!-- site: widget table id=from-yaml src=../tests/fixtures/widgets/formats.yaml columns="Format,Commands" -->
+<!-- site: widget table id=from-yaml src=../../../tests/fixtures/widgets/formats.yaml columns="Format,Commands" -->
 
 The site builds this table from `formats.yaml`.
 
@@ -246,9 +246,9 @@ each side.
 
 <!-- site: widget compare id=restyle -->
 
-![Before](img/before.svg)
+![Before](../../../examples/img/before.svg)
 
-![After](img/after.svg)
+![After](../../../examples/img/after.svg)
 
 <!-- site: end -->
 
@@ -322,7 +322,7 @@ both, and a click on a pin goes to its item.
 
 <!-- site: widget annotated id=anatomy pins="50,9 16,50 62,37 62,82" -->
 
-![A page, with its header, its menu, its text and its code](img/after.svg)
+![A page, with its header, its menu, its text and its code](../../../examples/img/after.svg)
 
 1. The header, with the menu of the site.
 2. The menu of the section.
@@ -339,7 +339,7 @@ The headings cut the widget in scenes, which share the figure.
 
 <!-- site: widget scene id=service -->
 
-![A service: a client, a gateway, a queue, a worker and a store](img/service.svg)
+![A service: a client, a gateway, a queue, a worker and a store](../../../examples/img/service.svg)
 
 ### A request
 
@@ -359,7 +359,7 @@ The headings cut the widget in scenes, which share the figure.
 
 ```
 <!-- site: widget scene id=service -->
-![A service: a client, a gateway, a queue, a worker and a store](img/service.svg)
+![A service: a client, a gateway, a queue, a worker and a store](../../../examples/img/service.svg)
 
 ### A request
 
@@ -418,7 +418,7 @@ A recording of a program that takes the whole screen plays as a series of pictur
 This one is a process monitor, recorded by hand for the tests.
 It opens a dialog, removes a row and gets a wider window.
 
-<!-- site: widget replay id=monitor src=../tests/fixtures/widgets/monitor.cast -->
+<!-- site: widget replay id=monitor src=../../../tests/fixtures/widgets/monitor.cast -->
 
 ```
 $ monitor
@@ -434,7 +434,7 @@ $ monitor
 With `live`, the page holds the events of the recording and a script writes them to a terminal screen.
 The text of the screen can be selected and copied.
 
-<!-- site: widget replay id=monitor-live live src=../tests/fixtures/widgets/monitor.cast -->
+<!-- site: widget replay id=monitor-live live src=../../../tests/fixtures/widgets/monitor.cast -->
 
 ```
 $ monitor

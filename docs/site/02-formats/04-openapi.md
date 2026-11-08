@@ -29,7 +29,7 @@ Each example has 3 tabs:
 
 An OpenAPI description can be at an address.  
 The names above give the format there too.  
-See [from an address](convert.md#from-an-address) for the commands and the limits.
+See [from an address](../01-commands/convert.md#from-an-address) for the commands and the limits.
 
 ## The head of the page
 
@@ -706,7 +706,7 @@ Version 1, Swagger 2.0.
 | a long table                                            | `table` |
 
 A tab is named by its content type or by its response code.  
-See [what a conversion picks](widgets.md#what-a-conversion-picks).
+See [what a conversion picks](../04-widgets/01-widgets.md#what-a-conversion-picks).
 
 <!-- site: widget tabs id=openapi-tabs-widgets -->
 

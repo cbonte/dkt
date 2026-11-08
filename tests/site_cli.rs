@@ -1340,6 +1340,28 @@ fn the_other_themes_have_a_button_for_the_menu_of_their_header() {
 }
 
 #[test]
+fn the_pages_of_a_section_come_in_the_order_written_and_at_the_address_they_name() {
+    let dir = TempDir::new("section-order");
+    dir.file(
+        "dkt.toml",
+        "[site]\ntitle = \"T\"\nbase_url = \"https://example.com/t\"\n\n[[nav]]\nname = \"Guides\"\nurl = \"/guides/\"\nsection = \"guides\"\n\n[[section]]\nname = \"guides\"\nsidebar = true\n\n[[page]]\nsrc = \"b.md\"\nsection = \"guides\"\n\n[[page]]\nsrc = \"a.md\"\nsection = \"guides\"\nurl = \"/start/a/\"\n",
+    );
+    dir.file("a.md", "# A\n\nlede\n");
+    dir.file("b.md", "# B\n\nlede of b\n");
+    let out = build(&dir, &[]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(dir.exists("public/guides/b/index.html"));
+    assert!(dir.exists("public/start/a/index.html"));
+    let index = dir.read("public/guides/index.html");
+    let b = index.find("/t/guides/b/").expect("b is listed");
+    let a = index.find("/t/start/a/").expect("a is listed");
+    assert!(b < a, "the order of the menu holds: {index}");
+    let page = dir.read("public/guides/b/index.html");
+    assert!(page.contains("href=\"/t/guides/\""), "{page}");
+    assert!(page.contains("class=\"side\""), "{page}");
+}
+
+#[test]
 fn the_files_of_the_data_folder_are_the_data_of_the_templates() {
     let dir = TempDir::new("data-folder");
     dir.file(
@@ -1422,11 +1444,71 @@ fn a_document_is_the_index_page_of_its_section() {
 }
 
 #[test]
+fn a_folder_is_a_section_with_a_group_for_each_subfolder() {
+    let dir = TempDir::new("section-dir");
+    dir.file(
+        "dkt.toml",
+        "[site]\ntitle = \"T\"\nbase_url = \"https://example.com/t\"\n\n[[section]]\nname = \"docs\"\ndir = \"site\"\n",
+    );
+    dir.file("site/README.md", "# Docs\n\nThe start.\n");
+    dir.file("site/01-start/index.md", "# Get started\n");
+    dir.file("site/01-start/02-install.md", "# Install\n\nlede\n");
+    dir.file("site/01-start/01-overview.md", "# Overview\n\nlede\n");
+    dir.file("site/02-guides/a.md", "# A guide\n\nlede\n");
+    dir.file("other/API.md", "# API\n");
+    let out = build(&dir, &[]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(dir.exists("public/docs/overview/index.html"));
+    assert!(dir.exists("public/docs/install/index.html"));
+    assert!(dir.exists("public/docs/a/index.html"));
+    assert!(!dir.exists("public/docs/api/index.html"));
+    let index = dir.read("public/docs/index.html");
+    assert!(index.contains("The start."), "{index}");
+    let page = dir.read("public/docs/overview/index.html");
+    let start = page.find("Get started").expect("the title of the group");
+    let guides = page.find("Guides").expect("the name of the other group");
+    assert!(start < guides, "the groups are in order: {page}");
+    let overview = page.find("/t/docs/overview/").expect("overview");
+    let install = page.find("/t/docs/install/").expect("install");
+    assert!(overview < install, "the pages are in order: {page}");
+    assert!(
+        page.contains("href=\"/t/docs/\""),
+        "the bar has the section: {page}"
+    );
+}
+
+#[test]
+fn a_folder_is_a_site_with_its_home_and_a_section_for_each_subfolder() {
+    let dir = TempDir::new("site-dir");
+    dir.file(
+        "dkt.toml",
+        "[site]\ndir = \"site\"\nbase_url = \"https://example.com/t\"\n",
+    );
+    dir.file("site/index.md", "# Sample\n\nThe lede.\n");
+    dir.file("site/02-guides/index.md", "# Guides\n\nHow to.\n");
+    dir.file("site/02-guides/a.md", "# A\n\nlede\n");
+    dir.file("site/01-start/index.md", "# Start\n\nFirst steps.\n");
+    dir.file("site/01-start/b.md", "# B\n\nlede\n");
+    let out = build(&dir, &[]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let home = dir.read("public/index.html");
+    assert!(home.contains("Sample"), "{home}");
+    assert!(home.contains("The lede."), "{home}");
+    let index = dir.read("public/guides/index.html");
+    assert!(index.contains("How to."), "{index}");
+    assert!(dir.exists("public/guides/a/index.html"));
+    let page = dir.read("public/start/b/index.html");
+    let start = page.find("href=\"/t/start/\"").expect("start in the bar");
+    let guides = page.find("href=\"/t/guides/\"").expect("guides in the bar");
+    assert!(start < guides, "the folders are in order: {page}");
+}
+
+#[test]
 fn the_docs_theme_puts_the_pages_of_the_section_in_the_menu_of_the_header() {
     let dir = TempDir::new("docs-menu");
     dir.file(
         "dkt.toml",
-        "[site]\ntitle = \"T\"\nbase_url = \"https://example.com/t\"\ntheme = \"docs\"\n\n[[section]]\nname = \"guides\"\ntitle = \"Guides\"\nsidebar = true\n\n[[page]]\nsrc = \"a.md\"\nsection = \"guides\"\n\n[[page]]\nsrc = \"b.md\"\nsection = \"guides\"\n",
+        "[site]\ntitle = \"T\"\nbase_url = \"https://example.com/t\"\ntheme = \"docs\"\n\n[[nav]]\nname = \"Guides\"\nurl = \"/guides/\"\nsection = \"guides\"\n\n[[section]]\nname = \"guides\"\ntitle = \"Guides\"\nsidebar = true\n\n[[page]]\nglob = \"*.md\"\nsection = \"guides\"\n",
     );
     dir.file("a.md", "# A\n\nlede\n");
     dir.file("b.md", "# B\n\nlede\n");

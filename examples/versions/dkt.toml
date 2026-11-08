@@ -21,11 +21,6 @@ path = "2.0"
 [home]
 template = "index.html"
 
-[[nav]]
-name = "Guide"
-url = "/guide/"
-section = "guide"
-
 [[section]]
 name = "guide"
 title = "Guide"
@@ -35,3 +30,8 @@ sidebar = true
 glob = "doc:guide/*.md"
 section = "guide"
 order = ["install", "configure", "upgrade"]
+
+[[nav]]
+name = "Guide"
+url = "/guide/"
+section = "guide"
