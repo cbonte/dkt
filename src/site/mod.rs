@@ -1450,10 +1450,12 @@ pub fn build(opts: &Options) -> Result<Report> {
         if let Some(problem) = page.problems.first() {
             bail!("{}: {problem}", entry.src);
         }
+        let rest = after_lede(&page.content);
         let view = context! {
             title => &link.title,
             description => &link.description,
             headings => Value::from_serialize(headings(&page)),
+            rest => Value::from_safe_string(rest),
             content => Value::from_safe_string(std::mem::take(&mut page.content)),
             path => &entry.src,
             url => &entry.url,

@@ -49,7 +49,8 @@ Every built-in theme has the same templates, so a site can change theme without 
 A site that wants a logo in the header writes its own `partials/brand.html`.  
 A template that extends `base.html` adds a stylesheet in the block `head` and replaces the footer in the block `footer`.
 
-The home template reads the document of `[home]` as `page`, with `page.title`, `page.description`, `page.content` for all of it and `page.rest` for what follows the title and its paragraph.  
+The home template reads the document of the home page as `page`, and every other template reads its own document.  
+`page.content` holds all of it, and `page.rest` holds what follows the title and its paragraph.  
 These values of `[data]` are read:
 
 | Value           | Use                                    |
@@ -62,14 +63,14 @@ These values of `[data]` are read:
 A template is a Jinja file in the `templates` directory.  
 It can extend and include the others.
 
-| Name       | Value                                                                                                                 |
-| ---------- | --------------------------------------------------------------------------------------------------------------------- |
-| `site`     | `title`, `description`, `base_url`, `base_path`, `search`, `nav` and `sections`                                       |
-| `sections` | by name: `title`, `description`, `url`, `sidebar` and `pages`, in order                                               |
-| `nav`      | the menu for the page being drawn, each entry with `name`, `url` and `current`                                        |
-| `page`     | `title`, `description`, `content`, `headings`, `path`, `url`, `section`, `nav_title`, `weight`, `updated`, `reviewed` |
-| `section`  | on an index page, the section it lists                                                                                |
-| `data`     | the `[data]` table                                                                                                    |
+| Name       | Value                                                                                                                         |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `site`     | `title`, `description`, `base_url`, `base_path`, `search`, `nav` and `sections`                                               |
+| `sections` | by name: `title`, `description`, `url`, `sidebar` and `pages`, in order                                                       |
+| `nav`      | the menu for the page being drawn, each entry with `name`, `url` and `current`                                                |
+| `page`     | `title`, `description`, `content`, `rest`, `headings`, `path`, `url`, `section`, `nav_title`, `weight`, `updated`, `reviewed` |
+| `section`  | on an index page, the section it lists                                                                                        |
+| `data`     | the `[data]` table                                                                                                            |
 
 Each entry of `pages` has `title`, `nav_title`, `description`, `url`, `weight` and `section`.  
 The content is HTML already, so it is not escaped.  
