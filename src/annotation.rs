@@ -138,7 +138,9 @@ impl Kind {
                 "weight",
                 "updated",
                 "reviewed",
-                "variant",
+                "header",
+                "footer",
+                "class",
                 "sound",
                 "music",
             ],
@@ -146,7 +148,7 @@ impl Kind {
             Kind::End | Kind::Light => &[],
             Kind::Alias => &["words"],
             Kind::Widget => &["id"],
-            Kind::Slide => &["variant", "narration", "caption"],
+            Kind::Slide => &["header", "footer", "class", "narration", "caption"],
             Kind::Say => &["narration", "focus", "mark", "caption"],
         }
     }
@@ -411,10 +413,11 @@ fn parse_annotation(rest: &str) -> Result<Annotation, String> {
         }
     }
     if kind == Kind::Slide
-        && annotation.get("variant").is_none()
-        && annotation.get("narration").is_none()
+        && ["header", "footer", "class", "narration"]
+            .iter()
+            .all(|key| annotation.get(key).is_none())
     {
-        return Err("'slide' needs a variant or a narration".to_string());
+        return Err("'slide' needs a header, a footer, a class or a narration".to_string());
     }
     if kind == Kind::Say && annotation.get("narration").is_none() {
         return Err("'say' needs a narration".to_string());
@@ -434,9 +437,6 @@ fn parse_annotation(rest: &str) -> Result<Annotation, String> {
         {
             return Err(format!("{key} needs the name of an audio file"));
         }
-    }
-    if annotation.get("variant").is_some_and(|name| !is_name(name)) {
-        return Err("a variant is letters, digits, hyphens and underscores".to_string());
     }
     if let Some(theme) = annotation.get("sound")
         && !crate::scenes::figure::THEMES.contains(&theme)
@@ -491,7 +491,7 @@ mod tests {
         assert_eq!(a.get("narration"), Some("voice.mp3"));
         let b = parsed(" site: page slides music=\"pad.ogg\" sound=soft ");
         assert_eq!(b.get("music"), Some("pad.ogg"));
-        assert!(refused(" site: slide ").contains("variant or a narration"));
+        assert!(refused(" site: slide ").contains("a header, a footer"));
         assert!(refused(" site: page music=\"\" ").contains("music needs"));
         assert!(refused(" site: page sound=loud ").contains("not a theme"));
     }

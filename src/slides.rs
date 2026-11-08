@@ -3,10 +3,9 @@
 use std::collections::BTreeMap;
 
 use pulldown_cmark::{CowStr, Event, Tag, TagEnd};
-use serde::Deserialize;
 
 /// What a slide shows around its content.
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default)]
 pub struct Frame {
     /// The text above the content.
     pub header: Option<String>,
@@ -17,6 +16,20 @@ pub struct Frame {
 }
 
 impl Frame {
+    /// The frame that an annotation writes with its `header`, `footer` and `class`.
+    pub fn of(note: &crate::annotation::Annotation) -> Frame {
+        Frame {
+            header: note.get("header").map(str::to_string),
+            footer: note.get("footer").map(str::to_string),
+            class: note.get("class").map(str::to_string),
+        }
+    }
+
+    /// Whether the frame sets nothing.
+    pub fn is_empty(&self) -> bool {
+        self.header.is_none() && self.footer.is_none() && self.class.is_none()
+    }
+
     /// This frame, with the settings of `other` where it has them.
     fn over(&self, other: &Frame) -> Frame {
         Frame {
@@ -27,25 +40,12 @@ impl Frame {
     }
 }
 
-/// The `[slides]` table of the properties: the frame of every slide, of the first one, and of the
-/// variants that a page or a slide chooses by name.
-#[derive(Clone, Debug, Default, Deserialize)]
-pub struct Slides {
-    #[serde(flatten)]
-    pub base: Frame,
-    #[serde(default)]
-    pub cover: Frame,
-    #[serde(default)]
-    pub variant: BTreeMap<String, Frame>,
-}
-
 /// What the frames of a page are read from.
 pub struct Context<'a> {
-    pub settings: &'a Slides,
+    /// The frame that the `page` annotation gives every slide.
+    pub frame: &'a Frame,
     pub title: &'a str,
     pub updated: &'a str,
-    /// The variant that the `page` annotation chooses for the slides that choose none.
-    pub variant: Option<&'a str>,
     /// The sound theme of the slides.
     pub sound: Option<&'a str>,
     /// The music of the presentation.
@@ -72,7 +72,7 @@ pub struct Say {
 
 struct Slide<'a> {
     events: Vec<Event<'a>>,
-    variant: Option<String>,
+    frame: Frame,
     narration: Option<Voice>,
     says: Vec<Say>,
 }
@@ -224,13 +224,13 @@ fn text(template: &str, context: &Context<'_>, number: usize, total: usize) -> S
 
 /// The body cut into slides where `cuts` say, each place being a thematic break to drop or not.
 /// A block quote that starts with `Notes:` becomes the notes of its slide.
-/// `marks` choose the variant of the slide that holds their place, and `narrations` its narration.
+/// `marks` give the frame of the slide that holds their place, and `narrations` its narration.
 /// `says` add narrations to the slide, each framing the parts that hold its words.
 /// The second value lists the words that no slide holds.
 pub fn cut<'a>(
     body: Vec<Event<'a>>,
     cuts: &[(usize, bool)],
-    marks: &[(usize, String)],
+    marks: &[(usize, Frame)],
     narrations: &[(usize, Voice)],
     says: &[(usize, Say)],
     context: &Context<'_>,
@@ -238,15 +238,15 @@ pub fn cut<'a>(
     let mut problems = Vec::new();
     let mut slides = vec![Slide {
         events: Vec::new(),
-        variant: None,
+        frame: Frame::default(),
         narration: None,
         says: Vec::new(),
     }];
     let mut notes = false;
     let mut strip = false;
     let mut quote = 0usize;
-    // The variant that a mark gave, for the next event that is not a blank.
-    let mut chosen: Option<String> = None;
+    // The frame that a mark gave, for the next event that is not a blank.
+    let mut chosen: Option<Frame> = None;
     let mut spoken: Option<Voice> = None;
     let mut added: Vec<Say> = Vec::new();
     let mut index = 0;
@@ -259,7 +259,7 @@ pub fn cut<'a>(
             {
                 slides.push(Slide {
                     events: Vec::new(),
-                    variant: None,
+                    frame: Frame::default(),
                     narration: None,
                     says: Vec::new(),
                 });
@@ -269,8 +269,8 @@ pub fn cut<'a>(
                 continue;
             }
         }
-        if let Some((_, name)) = marks.iter().rev().find(|(at, _)| *at == index) {
-            chosen = Some(name.clone());
+        if let Some((_, frame)) = marks.iter().rev().find(|(at, _)| *at == index) {
+            chosen = Some(frame.clone());
         }
         if let Some((_, file)) = narrations.iter().rev().find(|(at, _)| *at == index) {
             spoken = Some(file.clone());
@@ -285,7 +285,7 @@ pub fn cut<'a>(
             && let Some(slide) = slides.last_mut()
         {
             if chosen.is_some() {
-                slide.variant = chosen.take();
+                slide.frame = chosen.take().unwrap_or_default();
             }
             if spoken.is_some() {
                 slide.narration = spoken.take();
@@ -350,14 +350,7 @@ pub fn cut<'a>(
     open.push_str(">\n");
     let mut out = vec![Event::Html(CowStr::from(open))];
     for (at, slide) in slides.into_iter().enumerate() {
-        let variant = slide.variant.as_deref().or(context.variant);
-        let mut frame = context.settings.base.clone();
-        if at == 0 {
-            frame = frame.over(&context.settings.cover);
-        }
-        if let Some(chosen) = variant.and_then(|name| context.settings.variant.get(name)) {
-            frame = frame.over(chosen);
-        }
+        let frame = context.frame.over(&slide.frame);
         let mut class = String::from("slide");
         if at == 0 {
             class.push_str(" slide-cover");
@@ -367,9 +360,6 @@ pub fn cut<'a>(
             class.push_str(extra);
         }
         let mut open = format!("<section class=\"{}\"", crate::escape::html(&class));
-        if let Some(name) = variant {
-            open.push_str(&format!(" data-variant=\"{}\"", crate::escape::html(name)));
-        }
         if let Some(voice) = &slide.narration {
             open.push_str(&format!(
                 " data-narration=\"{}\"",

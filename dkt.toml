@@ -8,16 +8,6 @@ llms = true
 [home]
 template = "index.html"
 
-[slides]
-header = "{title}"
-footer = "{number} / {total}"
-
-[slides.cover]
-header = ""
-
-[slides.variant.quiet]
-footer = ""
-
 [figures]
 src = "/brand/{name}.svg"
 

@@ -49,20 +49,13 @@ A held `k`, `p` or `n` acts once.
 
 ## Header and footer
 
-The `[slides]` table of the properties gives every slide a header, a footer and classes.
+The `page` annotation gives every slide a header, a footer and classes.
+The `slide` annotation gives them to one slide.
 
 ```
-[slides]
-header = "{title}"
-footer = "{number} / {total}"
+<!-- site: page slides header="{title}" footer="{number} / {total}" -->
 
-[slides.cover]
-header = ""
-class = "big"
-
-[slides.variant.dark]
-footer = ""
-class = "night"
+<!-- site: slide header="" class="big" -->
 ```
 
 | Key      | Meaning                        |
@@ -79,33 +72,12 @@ class = "night"
 | `{updated}` | the `updated` day of the page    |
 
 The header and the footer show in the presentation and in print, not on the page.  
-An empty text shows nothing.
-
-## Cover and variants
-
-The first slide takes the settings of `[slides.cover]` over those of `[slides]`.  
-It has the class `slide-cover`, which centres its content.
-
-A variant is a set of the same keys under a name.  
-A page chooses one for its slides, and a slide chooses its own.
-
-```
-<!-- site: page slides variant=dark -->
-```
-
-```
-<!-- site: slide variant=plain -->
-```
-
+An empty text shows nothing, so `header=""` takes away the header of the page from a slide.  
 The annotation `slide` applies to the slide that holds it, or that starts right after it.  
-A slide takes the settings in this order, the last one winning.
+A key of the `slide` annotation wins over the same key of the `page` annotation.
 
-1. `[slides]`
-2. `[slides.cover]`, for the first slide
-3. the variant of the page, or of the slide
-
-A variant that `[slides.variant]` does not define stops the build.  
-The slide has `data-variant` with the name, for the style of a site.
+The first slide has the class `slide-cover`, which centres its content.  
+An annotation before the first heading gives it a frame of its own.
 
 ## Sound
 
@@ -125,7 +97,7 @@ The presentation gets a Sound button and a volume in its bar, and a button for t
 The music starts with the presentation and stops when it ends.  
 A voice stops when another slide shows, and the music is lower while it speaks.  
 A file is looked for next to the page and served from an `[[asset]]` directory as [Sound](03-sound.md) tells, or it is an address.  
-A slide annotation holds a `variant`, a `narration` or both.
+A slide annotation holds a `narration`, a frame or both.
 
 ## Frame what a voice says
 

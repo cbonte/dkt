@@ -1334,21 +1334,10 @@ pub fn build(opts: &Options) -> Result<Report> {
             &Hooks {
                 rewrite: Some(&rewrite),
                 figure: Some(&figure),
-                slides: Some(&cfg.slides),
             },
         );
         if let Some(problem) = page.problems.first() {
             bail!("{}: {problem}", entry.src);
-        }
-        if let Some(name) = page
-            .variants
-            .iter()
-            .find(|name| !cfg.slides.variant.contains_key(*name))
-        {
-            bail!(
-                "{}: the slide variant '{name}' is not in [slides.variant]",
-                entry.src
-            );
         }
         let view = context! {
             title => &link.title,
@@ -1450,7 +1439,6 @@ pub fn build(opts: &Options) -> Result<Report> {
                     &Hooks {
                         rewrite: Some(&rewrite),
                         figure: Some(&figure),
-                        slides: Some(&cfg.slides),
                     },
                 ))
             }

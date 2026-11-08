@@ -42,10 +42,6 @@ pub struct Page {
     pub slides: bool,
     /// Whether the slides show the parts that a narration frames only once it reaches them.
     pub reveal: bool,
-    /// The variant of slides that a `page` annotation chooses.
-    pub variant: Option<String>,
-    /// The variants that the slides of the page choose, the page included.
-    pub variants: Vec<String>,
     /// The sound theme of the slides, from a `page` annotation.
     pub sound: Option<String>,
     /// The music of the presentation, from a `page` annotation.
@@ -149,7 +145,6 @@ pub type Figure<'a> = &'a dyn Fn(&Annotation) -> Option<String>;
 pub struct Hooks<'a> {
     pub rewrite: Option<Rewrite<'a>>,
     pub figure: Option<Figure<'a>>,
-    pub slides: Option<&'a crate::slides::Slides>,
 }
 
 /// Plain text of the events of an inline run, with breaks as spaces.
@@ -255,7 +250,6 @@ pub fn render(md: &str, rewrite: Option<Rewrite<'_>>) -> Page {
         &Hooks {
             rewrite,
             figure: None,
-            slides: None,
         },
     )
 }
@@ -281,8 +275,8 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
     let mut tabs_open: Vec<(usize, usize)> = Vec::new();
     // Where a slide may end: a place in the body, and whether a thematic break sits there.
     let mut cuts: Vec<(usize, bool)> = Vec::new();
-    // The slides that choose a variant: a place in the body and its name.
-    let mut marks: Vec<(usize, String)> = Vec::new();
+    // The slides that give a frame: a place in the body and the frame.
+    let mut marks: Vec<(usize, crate::slides::Frame)> = Vec::new();
     let mut narrations: Vec<(usize, crate::slides::Voice)> = Vec::new();
     let mut says: Vec<(usize, crate::slides::Say)> = Vec::new();
     let mut i = 0;
@@ -420,8 +414,9 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
                     // What a step of a scene lights is read by the site before the page.
                     Kind::Light => {}
                     Kind::Slide => {
-                        if let Some(name) = note.get("variant") {
-                            marks.push((body.len(), name.to_string()));
+                        let frame = crate::slides::Frame::of(&note);
+                        if !frame.is_empty() {
+                            marks.push((body.len(), frame));
                         }
                         if let Some(file) = note.get("narration") {
                             narrations.push((
@@ -682,6 +677,7 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
             }
         }
     }
+    let mut page_frame = crate::slides::Frame::default();
     for note in page_notes {
         if let Some(title) = note.get("title") {
             page.title = Some(title.to_string());
@@ -705,8 +701,9 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
         page.no_search |= note.has("no-search");
         page.slides |= note.has("slides");
         page.reveal |= note.has("reveal");
-        if let Some(variant) = note.get("variant") {
-            page.variant = Some(variant.to_string());
+        let frame = crate::slides::Frame::of(&note);
+        if !frame.is_empty() {
+            page_frame = frame;
         }
         if let Some(sound) = note.get("sound") {
             page.sound = Some(sound.to_string());
@@ -717,13 +714,6 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
     }
     drop(events);
     if page.slides {
-        page.variants = page
-            .variant
-            .iter()
-            .chain(marks.iter().map(|(_, name)| name))
-            .cloned()
-            .collect();
-        let settings = hooks.slides.cloned().unwrap_or_default();
         let (cut, problems) = crate::slides::cut(
             body,
             &cuts,
@@ -731,10 +721,9 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
             &narrations,
             &says,
             &crate::slides::Context {
-                settings: &settings,
+                frame: &page_frame,
                 title: page.title.as_deref().unwrap_or_default(),
                 updated: page.updated.as_deref().unwrap_or_default(),
-                variant: page.variant.as_deref(),
                 sound: page.sound.as_deref(),
                 music: page.music.as_deref(),
                 reveal: page.reveal,
@@ -844,7 +833,7 @@ mod tests {
 
     #[test]
     fn the_music_and_the_narrations_of_slides_are_written_on_them() {
-        let md = "<!-- site: page slides music=pad.ogg -->\n\n# Talk\n\n<!-- site: slide narration=a.mp3 -->\n\n## One\n\ntext\n\n## Two\n\n<!-- site: slide variant=quiet narration=b.mp3 -->\n\n## Three\n";
+        let md = "<!-- site: page slides music=pad.ogg -->\n\n# Talk\n\n<!-- site: slide narration=a.mp3 -->\n\n## One\n\ntext\n\n## Two\n\n<!-- site: slide footer=quiet narration=b.mp3 -->\n\n## Three\n";
         let html = render(md, None).content;
         assert!(
             html.contains("<div class=\"dkt-slides\" data-music=\"pad.ogg\">"),
@@ -852,7 +841,7 @@ mod tests {
         );
         assert!(html.contains("data-narration=\"a.mp3\""), "{html}");
         assert!(
-            html.contains("data-variant=\"quiet\" data-narration=\"b.mp3\""),
+            html.contains("<section class=\"slide\" data-narration=\"b.mp3\">"),
             "{html}"
         );
         assert_eq!(html.matches("data-narration").count(), 2, "{html}");
@@ -947,43 +936,36 @@ mod tests {
     }
 
     fn framed(md: &str) -> String {
-        let settings: crate::slides::Slides = toml::from_str(
-            "header = \"{title}\"\nfooter = \"{number} / {total}\"\n[cover]\nheader = \"\"\nclass = \"big\"\n[variant.dark]\nfooter = \"\"\nclass = \"night\"\n",
-        )
-        .expect("settings");
-        render_with(
-            md,
-            &Hooks {
-                slides: Some(&settings),
-                ..Hooks::default()
-            },
-        )
-        .content
+        render(md, None).content
     }
 
     #[test]
-    fn the_slides_get_the_header_and_the_footer_of_the_settings() {
-        let html = framed("<!-- site: page slides -->\n\n# Talk\n\n## One\n\nx\n");
-        assert!(html.contains("<section class=\"slide slide-cover big\">\n<div"));
+    fn the_slides_get_the_header_and_the_footer_of_the_page() {
+        let html = framed(
+            "<!-- site: page slides header=\"{title}\" footer=\"{number} / {total}\" -->\n\n# Talk\n\n## One\n\nx\n",
+        );
+        assert!(html.contains("<section class=\"slide slide-cover\">\n<header"));
         assert!(html.contains("<header class=\"slide-head\">Talk</header>"));
         assert!(html.contains("<footer class=\"slide-foot\">1 / 2</footer>"));
         assert!(html.contains("<footer class=\"slide-foot\">2 / 2</footer>"));
     }
 
     #[test]
-    fn a_slide_and_a_page_choose_a_variant() {
-        let md = "<!-- site: page slides variant=dark -->\n\n# Talk\n\n## One\n\nx\n\n<!-- site: slide variant=other -->\n\n## Two\n\ny\n";
-        let page = render_with(
-            md,
-            &Hooks {
-                slides: Some(&crate::slides::Slides::default()),
-                ..Hooks::default()
-            },
-        );
-        assert_eq!(page.variants, ["dark", "other"]);
+    fn a_slide_frames_itself_over_the_page() {
+        let md = "<!-- site: page slides header=\"{title}\" footer=\"{number} / {total}\" -->\n\n<!-- site: slide header=\"\" class=big -->\n\n# Talk\n\n## One\n\nx\n\n<!-- site: slide footer=\"\" class=night -->\n\n## Two\n\ny\n";
         let html = framed(md);
-        assert!(html.contains("class=\"slide night\" data-variant=\"dark\""));
-        assert!(html.contains("data-variant=\"other\""));
-        assert!(!html.contains("slide-foot\">2 / 3"), "{html}");
+        assert!(
+            html.contains("<section class=\"slide slide-cover big\">\n<div"),
+            "{html}"
+        );
+        assert!(
+            html.contains("<footer class=\"slide-foot\">2 / 3</footer>"),
+            "{html}"
+        );
+        assert!(
+            html.contains("<section class=\"slide night\">\n<header"),
+            "{html}"
+        );
+        assert!(!html.contains("slide-foot\">3 / 3"), "{html}");
     }
 }

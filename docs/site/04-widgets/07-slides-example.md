@@ -1,6 +1,6 @@
-<!-- site: page slides sound=soft music=slides/pad.ogg reveal -->
+<!-- site: page slides header="{title}" footer="{number} / {total}" sound=soft music=slides/pad.ogg reveal -->
 
-<!-- site: slide narration=slides/intro.mp3 caption="Press Present to see this page one slide at a time. Turn the sound on for a cue at each slide, a voice, and a soft music." -->
+<!-- site: slide header="" narration=slides/intro.mp3 caption="Press Present to see this page one slide at a time. Turn the sound on for a cue at each slide, a voice, and a soft music." -->
 
 # Slides example
 
@@ -25,9 +25,9 @@ A thematic break ends a slide.
 
 This text is on a slide of its own.
 
-<!-- site: slide variant=quiet narration=slides/variant.mp3 caption="A slide can choose a variant. This one has no footer." -->
+<!-- site: slide footer="" narration=slides/variant.mp3 caption="A slide can choose a variant. This one has no footer." -->
 
-## A variant
+## No footer
 
 This slide has no footer.
 
