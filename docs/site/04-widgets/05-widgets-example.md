@@ -114,23 +114,23 @@ motion.
 
 <!-- site: widget carousel id=pictures show="1 2 3" loop autoplay=4500 zoom -->
 
-<!-- site: figure name=favicon alt="The mark of dkt, first" caption="One" -->
+<!-- site: figure src=../../../brand/favicon.svg alt="The mark of dkt, first" caption="One" -->
 
 ---
 
-<!-- site: figure name=favicon alt="The mark of dkt, second" caption="Two" -->
+<!-- site: figure src=../../../brand/favicon.svg alt="The mark of dkt, second" caption="Two" -->
 
 ---
 
-<!-- site: figure name=favicon alt="The mark of dkt, third" caption="Three" -->
+<!-- site: figure src=../../../brand/favicon.svg alt="The mark of dkt, third" caption="Three" -->
 
 ---
 
-<!-- site: figure name=favicon alt="The mark of dkt, fourth" caption="Four" -->
+<!-- site: figure src=../../../brand/favicon.svg alt="The mark of dkt, fourth" caption="Four" -->
 
 ---
 
-<!-- site: figure name=favicon alt="The mark of dkt, fifth" caption="Five" -->
+<!-- site: figure src=../../../brand/favicon.svg alt="The mark of dkt, fifth" caption="Five" -->
 
 <!-- site: end -->
 
@@ -139,11 +139,11 @@ near them.
 
 ```
 <!-- site: widget carousel id=pictures show="1 2 3" loop autoplay=4500 zoom -->
-<!-- site: figure name=favicon alt="The first picture" caption="One" -->
+<!-- site: figure src=../../../brand/favicon.svg alt="The first picture" caption="One" -->
 
 ---
 
-<!-- site: figure name=favicon alt="The second picture" caption="Two" -->
+<!-- site: figure src=../../../brand/favicon.svg alt="The second picture" caption="Two" -->
 <!-- site: end -->
 ```
 

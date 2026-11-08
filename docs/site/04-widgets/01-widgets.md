@@ -182,11 +182,11 @@ The answer is remembered.
 
 ```
 <!-- site: widget carousel id=screens show="1 2 3" loop autoplay=4500 zoom -->
-<!-- site: figure name=first alt="The first screen" caption="The first screen" -->
+<!-- site: figure src=img/first.png alt="The first screen" caption="The first screen" -->
 
 ---
 
-<!-- site: figure name=second alt="The second screen" caption="The second screen" -->
+<!-- site: figure src=img/second.png alt="The second screen" caption="The second screen" -->
 <!-- site: end -->
 ```
 

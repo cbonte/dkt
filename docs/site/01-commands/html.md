@@ -212,5 +212,5 @@ the screen as text, which GitHub shows
 A `page` annotation wins over what the text gives: the title is the first level one heading until a `page` annotation sets another, and the same goes for the description.  
 A value with spaces goes in double quotes.
 
-`dkt lint` reports an annotation that does not hold: an unknown kind, widget or key, a missing `src` or `name`, an `alias` with no words, a weight that is not a number, an `end` with no `replace`, a `replace` never closed, a `light` outside a scene.  
+`dkt lint` reports an annotation that does not hold: an unknown kind, widget or key, a missing `src`, an `alias` with no words, a weight that is not a number, an `end` with no `replace`, a `replace` never closed, a `light` outside a scene.  
 A comment that does not start with `site:` is left alone.

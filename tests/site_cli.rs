@@ -67,10 +67,6 @@ order = ["b", "a"]
 src = "docs/img"
 url = "/img/"
 
-[figures]
-src = "/img/{name}-light.png"
-dark = "/img/{name}-dark.png"
-
 [data]
 repo = "https://github.com/o/r"
 
@@ -99,13 +95,15 @@ fn site(dir: &TempDir) {
     );
     dir.file(
         "docs/guides/b.md",
-        "# B\n\nlede of b\n\nBack to [a](a.md#start).\n\n<!-- site: figure name=shot caption=Shot -->\n",
+        "# B\n\nlede of b\n\nBack to [a](a.md#start).\n\n<!-- site: figure src=../img/shot-light.png dark=../img/shot-dark.png caption=Shot -->\n",
     );
     dir.file(
         "docs/guides/secret.md",
         "# Secret\n\n<!-- site: page hide -->\n",
     );
     dir.file("docs/img/x.png", "png");
+    dir.file("docs/img/shot-light.png", "png");
+    dir.file("docs/img/shot-dark.png", "png");
     dir.file("src/main.rs", "fn main() {}\n");
 }
 

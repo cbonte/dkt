@@ -61,6 +61,10 @@
 - html: return a back edge of a diagram by the side across the flow.
 - rst: leave out the content of an only directive for another builder.
 
+## Removed
+
+- site: remove the figures table and the name of a figure, which a src replaces.
+
 # 0.3.0 - 2026-11-01
 
 ## Added

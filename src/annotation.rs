@@ -144,7 +144,7 @@ impl Kind {
                 "sound",
                 "music",
             ],
-            Kind::Figure | Kind::Replace => &["name", "src", "dark", "alt", "caption"],
+            Kind::Figure | Kind::Replace => &["src", "dark", "alt", "caption"],
             Kind::End | Kind::Light => &[],
             Kind::Alias => &["words"],
             Kind::Widget => &["id"],
@@ -334,11 +334,8 @@ fn parse_annotation(rest: &str) -> Result<Annotation, String> {
             }
         }
     }
-    if matches!(kind, Kind::Figure | Kind::Replace)
-        && !annotation.args.contains_key("name")
-        && !annotation.args.contains_key("src")
-    {
-        return Err(format!("'{}' needs a name or a src", kind.name()));
+    if matches!(kind, Kind::Figure | Kind::Replace) && !annotation.args.contains_key("src") {
+        return Err(format!("'{}' needs a src", kind.name()));
     }
     if kind == Kind::Widget {
         let Some(widget) = annotation.get("widget").map(str::to_string) else {
@@ -551,7 +548,7 @@ mod tests {
         assert!(refused(" site: nope").contains("unknown kind 'nope'"));
         assert!(refused(" site: page color=red").contains("does not take 'color'"));
         assert!(refused(" site: page shout").contains("does not take 'shout'"));
-        assert!(refused(" site: figure alt=x").contains("needs a name or a src"));
+        assert!(refused(" site: figure alt=x").contains("needs a src"));
         assert!(refused(" site: page weight=heavy").contains("not a number"));
         assert!(refused(" site: page updated=2026-02-30").contains("not a date"));
         assert!(
@@ -596,6 +593,6 @@ mod tests {
             a.figure().expect("a figure"),
             "<figure><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"a-dark.png\"><img src=\"a-light.png\" alt=\"A &amp; B\"></picture><figcaption>Shot</figcaption></figure>\n"
         );
-        assert!(parsed(" site: figure name=x").figure().is_none());
+        assert!(refused(" site: figure name=x").contains("does not take"));
     }
 }

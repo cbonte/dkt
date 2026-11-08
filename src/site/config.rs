@@ -31,9 +31,6 @@ pub struct Config {
     /// Addresses of documents that this site serves from its own tree.
     #[serde(default)]
     pub mirror: Vec<Mirror>,
-    /// Where the images of a `figure` annotation given by name are found.
-    #[serde(default)]
-    pub figures: Figures,
     #[serde(default)]
     pub lint: LintConfig,
     /// Colours that replace those of the theme, for the light and the dark appearance.
@@ -204,14 +201,6 @@ pub struct Asset {
     /// `.gitignore` file.
     #[serde(default)]
     pub exclude: Vec<String>,
-}
-
-#[derive(Debug, Default, Deserialize)]
-pub struct Figures {
-    /// Image of a figure, with `{name}` replaced.
-    pub src: Option<String>,
-    /// Image of its dark variant, when it has one.
-    pub dark: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]

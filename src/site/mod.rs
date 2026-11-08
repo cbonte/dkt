@@ -29,7 +29,6 @@ use clap::ValueEnum;
 use minijinja::{Value, context};
 use serde::Serialize;
 
-use crate::annotation::Annotation;
 use crate::cmd::lint::finding::{DEFAULT_RULES, Rule};
 use crate::cmd::lint::rules;
 use crate::page::{self, Hooks, Page};
@@ -1141,17 +1140,6 @@ pub fn build(opts: &Options) -> Result<Report> {
             url
         }
     };
-    let figure = |note: &Annotation| -> Option<String> {
-        let name = note.get("name")?;
-        let src = cfg.figures.src.as_deref()?.replace("{name}", name);
-        let dark = cfg
-            .figures
-            .dark
-            .as_deref()
-            .map(|d| d.replace("{name}", name));
-        note.with_images(prefix(src), dark.map(prefix)).figure()
-    };
-
     let links_of_pages: Vec<PageLink> = entries
         .iter()
         .zip(&kept_meta)
@@ -1333,7 +1321,6 @@ pub fn build(opts: &Options) -> Result<Report> {
             md,
             &Hooks {
                 rewrite: Some(&rewrite),
-                figure: Some(&figure),
             },
         );
         if let Some(problem) = page.problems.first() {
@@ -1438,7 +1425,6 @@ pub fn build(opts: &Options) -> Result<Report> {
                     md,
                     &Hooks {
                         rewrite: Some(&rewrite),
-                        figure: Some(&figure),
                     },
                 ))
             }

@@ -89,7 +89,6 @@ It is a TOML file.
 | `[[page]]`    | documents to serve: a `src`, a file or an address, with its `url` and `title`, or a `glob` such as `docs/guides/*.md`, and their `format` |
 | `[[asset]]`   | a directory of files the pages point at: `src`, the `url` it is served at, and `exclude`, the patterns it leaves out                      |
 | `[[mirror]]`  | an address that the documents write for a file of another tree: `url`, and the `src` directory of the tree                                |
-| `[figures]`   | where a figure given by name is found: `src` and `dark`, with `{name}` replaced                                                           |
 | `[colors]`    | `light` and `dark`, tables of colours that replace those of the theme                                                                     |
 | `[lint]`      | `disable` and `enable`, lists of rules for the check that runs first                                                                      |
 | `[data]`      | anything, read by the templates as `data`                                                                                                 |
@@ -128,10 +127,6 @@ sidebar = true
 glob = "docs/guides/*.md"
 section = "guides"
 order = ["using", "safety"]
-
-[figures]
-src = "/img/{name}-light.png"
-dark = "/img/{name}-dark.png"
 ```
 
 The path of `base_url` prefixes every address of the site, so a site published under a project name works, and `--base-url` replaces it to look at a build elsewhere.

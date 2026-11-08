@@ -8,9 +8,6 @@ llms = true
 [home]
 template = "index.html"
 
-[figures]
-src = "/brand/{name}.svg"
-
 [data]
 repo = "https://github.com/cbonte/dkt"
 install = "cargo install --path ."

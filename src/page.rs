@@ -137,14 +137,10 @@ pub struct Heading {
 /// Rewrites the target of a link or an image, or leaves it as written when it returns `None`.
 pub type Rewrite<'a> = &'a dyn Fn(&str) -> Option<String>;
 
-/// Writes the figure of an annotation that names its image instead of giving its path.
-pub type Figure<'a> = &'a dyn Fn(&Annotation) -> Option<String>;
-
 /// What a caller can change in the way a page is rendered.
 #[derive(Clone, Copy, Default)]
 pub struct Hooks<'a> {
     pub rewrite: Option<Rewrite<'a>>,
-    pub figure: Option<Figure<'a>>,
 }
 
 /// Plain text of the events of an inline run, with breaks as spaces.
@@ -185,6 +181,13 @@ fn target<'a>(dest: &CowStr<'a>, rewrite: Option<Rewrite<'_>>) -> CowStr<'a> {
         .and_then(|f| f(dest))
         .map(CowStr::from)
         .unwrap_or_else(|| dest.clone())
+}
+
+/// The figure of an annotation, with its images at the addresses that `rewrite` gives them.
+fn figure_of(note: &annotation::Annotation, rewrite: Option<Rewrite<'_>>) -> Option<String> {
+    let moved = |path: &str| target(&CowStr::from(path.to_string()), rewrite).to_string();
+    note.with_images(moved(note.get("src")?), note.get("dark").map(moved))
+        .figure()
 }
 
 /// The tag that opens a widget. The script of the theme builds the component from what it holds.
@@ -245,13 +248,7 @@ fn shown(note: &Annotation) -> [usize; 3] {
 
 /// Renders `md` as a page. `rewrite` sees the target of every link and image.
 pub fn render(md: &str, rewrite: Option<Rewrite<'_>>) -> Page {
-    render_with(
-        md,
-        &Hooks {
-            rewrite,
-            figure: None,
-        },
-    )
+    render_with(md, &Hooks { rewrite })
 }
 
 /// Renders `md` as a page, with the changes the hooks ask for.
@@ -354,10 +351,7 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
                         page_notes.push(note);
                     }
                     Kind::Figure => {
-                        if let Some(figure) = note
-                            .figure()
-                            .or_else(|| hooks.figure.and_then(|f| f(&note)))
-                        {
+                        if let Some(figure) = figure_of(&note, rewrite) {
                             body.push(Event::Html(CowStr::from(lazy_after(figure, carousel))));
                         }
                     }
@@ -366,10 +360,7 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
                             matches!(&events[j], Event::Html(h)
                                 if matches!(annotation::from_html(h), Some(Ok(n)) if n.kind == Kind::End))
                         });
-                        if let Some(figure) = note
-                            .figure()
-                            .or_else(|| hooks.figure.and_then(|f| f(&note)))
-                        {
+                        if let Some(figure) = figure_of(&note, rewrite) {
                             body.push(Event::Html(CowStr::from(figure)));
                         }
                         if let Some(end) = end {
