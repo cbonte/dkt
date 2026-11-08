@@ -131,6 +131,8 @@ pub struct Section {
     pub title: Option<String>,
     #[serde(default)]
     pub description: String,
+    /// The document that is the index page of the section, in place of the generated one.
+    pub index: Option<String>,
     #[serde(default = "default_section_template")]
     pub template: String,
     /// Whether the pages of the section list their siblings in a side menu.

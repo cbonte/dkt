@@ -9,9 +9,9 @@ use std::path::Path;
 
 use anyhow::{Context, Result, bail};
 
-/// The keys whose text is a path of a tree: the document of a table, its pattern, and the list of
-/// documents of a group.
-const PATH_KEYS: [&str; 3] = ["src", "glob", "pages"];
+/// The keys whose text is a path of a tree: the document of a table, its pattern, the list of
+/// documents of a group, and the index document of a section.
+const PATH_KEYS: [&str; 4] = ["src", "glob", "pages", "index"];
 
 /// A name of a tree is 2 characters or more of lower case letters, digits, `-` and `_`, and begins with a letter.
 /// A single letter would be read as the drive of a path.

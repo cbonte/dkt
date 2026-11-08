@@ -84,6 +84,9 @@ The path of `base_url` prefixes every address of the site, so a site published u
 A section that asks for a `sidebar` lists its pages in one run.  
 `[[section.group]]` splits the list into titled groups, and a template reads them as `site.sections.NAME.groups`, each with a `title` and its `pages`.
 
+The key `index` of a `[[section]]` names the document that is the page of the section.  
+The template of the section shows it as `page`, and it is not listed among the pages.
+
 ```
 [[section]]
 name = "guides"

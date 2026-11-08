@@ -1401,6 +1401,27 @@ fn an_included_file_gives_a_component_its_tables() {
 }
 
 #[test]
+fn a_document_is_the_index_page_of_its_section() {
+    let dir = TempDir::new("section-index");
+    dir.file(
+        "dkt.toml",
+        "[site]\ntitle = \"T\"\nbase_url = \"https://example.com/t\"\n\n[[nav]]\nname = \"Guides\"\nurl = \"/guides/\"\nsection = \"guides\"\n\n[[section]]\nname = \"guides\"\nindex = \"intro.md\"\nsidebar = true\n\n[[page]]\nsrc = \"a.md\"\nsection = \"guides\"\n",
+    );
+    dir.file("intro.md", "# Welcome\n\nStart [here](a.md).\n");
+    dir.file("a.md", "# A\n\nlede\n");
+    let out = build(&dir, &[]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let index = dir.read("public/guides/index.html");
+    assert!(index.contains("Welcome"), "{index}");
+    assert!(index.contains("href=\"/t/guides/a/\""), "{index}");
+    assert!(dir.exists("public/guides/a/index.html"));
+    let page = dir.read("public/guides/a/index.html");
+    assert!(page.contains("href=\"/t/guides/\""), "{page}");
+    let side = page.split("class=\"side\"").nth(1).expect("a side menu");
+    assert!(!side.contains("Welcome"), "the index is not listed: {side}");
+}
+
+#[test]
 fn the_docs_theme_puts_the_pages_of_the_section_in_the_menu_of_the_header() {
     let dir = TempDir::new("docs-menu");
     dir.file(

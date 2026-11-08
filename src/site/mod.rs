@@ -574,6 +574,24 @@ fn entries(cfg: &Config, root: &Path, base: &str) -> Result<Vec<Entry>> {
             _ => bail!("a [[page]] needs a src or a glob, and not both"),
         }
     }
+    for section in &cfg.section {
+        let Some(src) = &section.index else {
+            continue;
+        };
+        let url = section
+            .url
+            .clone()
+            .unwrap_or_else(|| format!("/{}/", section.name));
+        out.push(Entry {
+            src: src.clone(),
+            format: Format::of(None, src)?,
+            title: None,
+            url: format!("{base}{url}"),
+            section: Some(section.name.clone()),
+            template: section.template.clone(),
+            order: -1,
+        });
+    }
     let mut seen: HashMap<&str, &str> = HashMap::new();
     for entry in &out {
         if let Some(other) = seen.insert(&entry.url, &entry.src) {
@@ -1162,7 +1180,9 @@ pub fn build(opts: &Options) -> Result<Report> {
         );
     }
     for link in &links_of_pages {
-        if let Some(view) = link.section.as_ref().and_then(|n| sections.get_mut(n)) {
+        if let Some(view) = link.section.as_ref().and_then(|n| sections.get_mut(n))
+            && view.url != link.url
+        {
             view.pages.push(link.clone());
         }
     }
@@ -1341,10 +1361,15 @@ pub fn build(opts: &Options) -> Result<Report> {
             reviewed => &page.reviewed,
         };
         let nav = nav_for(&entry.url, entry.section.as_deref());
+        let index_of = entry
+            .section
+            .as_ref()
+            .and_then(|n| site.sections.get(n))
+            .filter(|section| section.url == entry.url);
         let html = render(
             &entry.template,
             view,
-            Value::UNDEFINED,
+            index_of.map_or(Value::UNDEFINED, Value::from_serialize),
             nav,
             versions_of(&entry.url),
         )?;
@@ -1392,7 +1417,11 @@ pub fn build(opts: &Options) -> Result<Report> {
     }
     drop(kept_md);
     let mut written = pages.len();
-    for s in cfg.section.iter().filter(|s| scope.builds_section(&s.name)) {
+    for s in cfg
+        .section
+        .iter()
+        .filter(|s| s.index.is_none() && scope.builds_section(&s.name))
+    {
         let view = &site.sections[&s.name];
         let page =
             context! { title => &view.title, description => &view.description, url => &view.url };
