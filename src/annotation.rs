@@ -34,7 +34,11 @@ pub const WIDGETS: [(&str, &[&str], &[&str]); 16] = [
     ("checklist", &[], &[]),
     ("quiz", &["answer"], &[]),
     ("steps", &[], &[]),
-    ("carousel", &["show", "autoplay"], &["loop", "zoom"]),
+    (
+        "carousel",
+        &["show", "autoplay", "layout"],
+        &["loop", "zoom"],
+    ),
     ("table", &["src", "columns"], &[]),
     ("compare", &[], &[]),
     ("diff", &[], &[]),
@@ -145,7 +149,7 @@ impl Kind {
                 "sound",
                 "music",
             ],
-            Kind::Figure | Kind::Replace => &["src", "dark", "alt", "caption"],
+            Kind::Figure | Kind::Replace => &["src", "dark", "alt", "caption", "title"],
             Kind::End | Kind::Light => &[],
             Kind::Alias => &["words"],
             Kind::Widget => &["id"],
@@ -209,7 +213,11 @@ impl Annotation {
             .get("caption")
             .map(|c| format!("<figcaption>{}</figcaption>", crate::escape::html(c)))
             .unwrap_or_default();
-        Some(format!("<figure>{picture}{caption}</figure>\n"))
+        let title = self
+            .get("title")
+            .map(|t| format!(" data-title=\"{}\"", crate::escape::html(t)))
+            .unwrap_or_default();
+        Some(format!("<figure{title}>{picture}{caption}</figure>\n"))
     }
 }
 
@@ -400,6 +408,9 @@ fn parse_annotation(rest: &str) -> Result<Annotation, String> {
                 ));
             }
         }
+        if annotation.get("layout").is_some_and(|l| l != "tabs") {
+            return Err("layout is tabs".to_string());
+        }
         if let Some(speed) = annotation.get("speed")
             && !speed
                 .parse::<f64>()
@@ -585,6 +596,19 @@ mod tests {
         assert_eq!(a.kind, Kind::Alias);
         assert_eq!(a.get("words"), Some("no-lint base-url"));
         assert!(parsed(" site: page no-search").has("no-search"));
+    }
+
+    #[test]
+    fn a_figure_names_its_title_and_a_carousel_its_layout() {
+        let a = parsed(" site: figure src=a.png title=First caption=Shot");
+        assert!(
+            a.figure()
+                .unwrap()
+                .starts_with("<figure data-title=\"First\">")
+        );
+        let c = parsed(" site: widget carousel layout=tabs autoplay=6000");
+        assert_eq!(c.get("layout"), Some("tabs"));
+        assert!(refused(" site: widget carousel layout=grid").contains("layout is tabs"));
     }
 
     #[test]

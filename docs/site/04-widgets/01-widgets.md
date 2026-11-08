@@ -199,6 +199,7 @@ The slides are a row that the page scrolls, so touch, the arrow keys and the whe
 | `loop`     | a flag                               | the row never ends                                                       |
 | `autoplay` | a delay in milliseconds, 500 or more | scrolls by itself, with a button to pause                                |
 | `zoom`     | a flag                               | a click on a picture shows it larger in a dialog                         |
+| `layout`   | `tabs`                               | the slides as numbered tabs, and the chosen picture in a window          |
 
 A `show` with fewer than 3 counts repeats its last count for the wider pages.  
 `show="1 2 3"` shows 1 slide on a phone, 2 on a tablet and 3 on a wide screen.
@@ -207,6 +208,13 @@ The automatic scroll stops when the pointer or the focus is in the carousel, whe
 It does not start for a reader whose system asks for less motion.
 
 A picture that comes from a `figure` annotation and lies after the slides that the widest width shows is loaded when the reader gets near it.
+
+### The tabs layout
+
+With `layout=tabs`, each slide is a tab and the pictures cross-fade in a window.  
+The tab shows the `title` of the `figure` of its slide, or the `alt` of its picture, and its `caption` when it is the chosen one.  
+The tabs move on by themselves with `autoplay`, and a bar fills in the chosen tab until the next one.  
+The styles read the variables `--accent`, `--line`, `--muted`, `--fg`, `--surface`, `--surface2` and `--mono`, so a theme sets the look with them.
 
 ## Table
 
@@ -557,7 +565,7 @@ Some features of a page need no widget, because the generator does them as it re
 | Feature                                        | Where                                                                                          |
 | ---------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | the copy button of the code blocks             | every code block, with `widgets.js`                                                            |
-| a Mermaid block as an SVG figure               | [dkt html](../01-commands/05-html.md#diagrams)                                                    |
-| an `ansi` block with the colours of a terminal | [dkt html](../01-commands/05-html.md#diagrams)                                                    |
+| a Mermaid block as an SVG figure               | [dkt html](../01-commands/05-html.md#diagrams)                                                 |
+| an `ansi` block with the colours of a terminal | [dkt html](../01-commands/05-html.md#diagrams)                                                 |
 | a card for the page that a link leads to       | [Search](../03-site/04-search.md#previews)                                                     |
 | links to the previous and the next page        | [Properties](../03-site/01-properties.md#the-properties-file), the option `pager` of a section |

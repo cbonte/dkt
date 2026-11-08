@@ -372,6 +372,142 @@
     lightbox.showModal();
   }
 
+  // The slides as a list of tabs, and the picture of the chosen one in a window beside it. It moves on
+  // by itself while the bar of the active tab fills, holds while the pointer or the focus is on it,
+  // and stops once the reader chooses a tab. A click on a picture shows it larger.
+  function tabbed(root, track, slides, delay, reduced) {
+    var count = slides.length;
+    var current = 0;
+    var stopped = reduced || !delay;
+    var list = make("div", "dkt-tabs");
+    list.setAttribute("role", "tablist");
+    list.setAttribute("aria-orientation", "vertical");
+    var tabs = slides.map(function (slide, i) {
+      var figure = slide.querySelector("figure");
+      var image = slide.querySelector("img");
+      var caption = slide.querySelector("figcaption");
+      var tab = make("button", "dkt-tab");
+      tab.type = "button";
+      tab.setAttribute("role", "tab");
+      tab.appendChild(make("span", "dkt-n", (i < 9 ? "0" : "") + (i + 1)));
+      tab.appendChild(make("span", "dkt-t", (figure && figure.getAttribute("data-title")) || (image && image.alt) || ""));
+      if (caption) tab.appendChild(make("span", "dkt-d", caption.textContent));
+      tab.appendChild(make("span", "dkt-progress"));
+      slide.setAttribute("role", "tabpanel");
+      list.appendChild(tab);
+      return tab;
+    });
+    var toggle = null;
+    if (delay) {
+      toggle = make("button", "dkt-icon dkt-toggle");
+      toggle.type = "button";
+      toggle.innerHTML = icon("pause") + icon("play");
+      list.appendChild(toggle);
+    }
+    var chrome = make("div", "dkt-chrome");
+    for (var k = 0; k < 3; k++) chrome.appendChild(make("i"));
+    var label = make("span", "dkt-label");
+    chrome.appendChild(label);
+    var frame = make("div", "dkt-window");
+    root.insertBefore(frame, track);
+    frame.appendChild(chrome);
+    frame.appendChild(track);
+    root.insertBefore(list, frame);
+    if (delay) root.style.setProperty("--dkt-delay", delay + "ms");
+
+    function restart() {
+      root.classList.remove("dkt-play");
+      void root.offsetWidth;
+      if (!stopped) root.classList.add("dkt-play");
+    }
+    function show(to, focus) {
+      current = (to + count) % count;
+      tabs.forEach(function (tab, i) {
+        var on = i === current;
+        tab.setAttribute("aria-selected", String(on));
+        tab.tabIndex = on ? 0 : -1;
+        slides[i].setAttribute("data-active", String(on));
+      });
+      label.textContent = tabs[current].querySelector(".dkt-t").textContent;
+      restart();
+      if (focus) tabs[current].focus();
+    }
+    function words(playing) {
+      if (!toggle) return;
+      toggle.setAttribute("aria-label", playing ? "Pause the automatic scroll" : "Play the automatic scroll");
+      toggle.setAttribute("data-state", playing ? "playing" : "paused");
+    }
+    function halt() {
+      stopped = true;
+      root.classList.remove("dkt-play");
+      words(false);
+    }
+
+    tabs.forEach(function (tab, i) {
+      tab.addEventListener("click", function () {
+        halt();
+        show(i);
+      });
+      tab.addEventListener("keydown", function (event) {
+        var to = { ArrowDown: current + 1, ArrowRight: current + 1, ArrowUp: current - 1, ArrowLeft: current - 1, Home: 0, End: count - 1 }[event.key];
+        if (to === undefined) return;
+        event.preventDefault();
+        halt();
+        show(to, true);
+      });
+    });
+    if (toggle) {
+      toggle.addEventListener("click", function () {
+        if (stopped) {
+          stopped = false;
+          words(true);
+          restart();
+        } else {
+          halt();
+        }
+      });
+    }
+    root.addEventListener("animationend", function (event) {
+      if (event.animationName === "dkt-fill") show(current + 1);
+    });
+    root.addEventListener("mouseenter", function () {
+      root.classList.add("dkt-held");
+    });
+    root.addEventListener("mouseleave", function () {
+      root.classList.remove("dkt-held");
+    });
+    root.addEventListener("focusin", function () {
+      root.classList.add("dkt-held");
+    });
+    root.addEventListener("focusout", function () {
+      root.classList.remove("dkt-held");
+    });
+    var from = null;
+    track.addEventListener("pointerdown", function (event) {
+      from = event.clientX;
+    });
+    track.addEventListener("pointerup", function (event) {
+      if (from === null) return;
+      var moved = event.clientX - from;
+      from = null;
+      if (Math.abs(moved) > 50) {
+        halt();
+        show(current + (moved < 0 ? 1 : -1));
+      }
+    });
+    track.addEventListener("click", function (event) {
+      var zoom = event.target.closest(".dkt-zoom");
+      if (!zoom) return;
+      halt();
+      showLarger(zoom.querySelector("img"));
+    });
+
+    root.classList.add("dkt-ready");
+    words(!stopped);
+    show(0);
+    return true;
+  }
+
   // The slides are a row that the page scrolls. The script adds the buttons, the dots, the loop,
   // the automatic scroll and the larger view, which the annotation asks for.
   function carousel(root, id) {
@@ -413,6 +549,8 @@
         zoom.appendChild(node);
       });
     }
+
+    if (root.getAttribute("data-layout") === "tabs") return tabbed(root, track, slides, delay, reduced);
 
     // The row is the slides, with the last ones in front and the first ones behind, so it never ends.
     function copy(slide) {

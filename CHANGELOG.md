@@ -14,6 +14,7 @@
 - site: make a document the index page of a section, with index.
 - site: take the pages and the groups of a section from a folder, with dir.
 - site: set the template and data of a page in its annotation or an index.md above.
+- widgets: lay a carousel out as tabs and a window, with layout.
 - site: read the pattern of a group of pages from a tree of sources.
 - site: play animated scenes over an SVG figure, from a scenes block.
 - site: play sounds in scenes, from a theme, a cue or an audio file.

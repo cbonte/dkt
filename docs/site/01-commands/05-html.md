@@ -191,7 +191,7 @@ The kind sets what it applies to.
 | Kind               | Applies to                       | Keys and flags                                                                                                 |
 | ------------------ | -------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | `page`             | the page, wherever it is written | `title`, `description`, `nav-title`, `weight`, `template`, `data-NAME`, flags `hide`, `no-search` and `slides` |
-| `figure`           | the place where it is written    | `src` or `name`, `dark`, `alt`, `caption`                                                                      |
+| `figure`           | the place where it is written    | `src`, `dark`, `alt`, `caption`, `title`                                                                       |
 | `replace` to `end` | the blocks between them          | the keys of `figure`, and the blocks give way to its figure                                                    |
 | `alias`            | the section it is written in     | `words`, the words that find the section in a search                                                           |
 | `widget` to `end`  | the blocks between them          | the name of a [widget](../04-widgets/01-widgets.md), `id`, and `answer` for a quiz                             |

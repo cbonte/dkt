@@ -73,6 +73,43 @@ pre.dkt-copyable:hover .dkt-copy, .dkt-copy:focus-visible, .dkt-copy[data-done] 
 .dkt-icon:disabled { color: var(--muted, #5b6370); cursor: default; opacity: .5; }
 .dkt-toggle[data-state="playing"] svg:nth-child(2), .dkt-toggle[data-state="paused"] svg:nth-child(1) { display: none; }
 .dkt-zoom { display: block; width: 100%; padding: 0; border: 0; border-radius: 10px; background: none; cursor: zoom-in; }
+
+/* Carousel with layout=tabs: the slides as numbered tabs, and the picture of the chosen one in a window */
+.dkt-widget[data-widget="carousel"][data-layout="tabs"] { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 28px; align-items: start; }
+[data-layout="tabs"] .dkt-tabs { display: grid; gap: 6px; align-content: start; max-width: 100%; }
+[data-layout="tabs"] .dkt-tab { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; align-items: baseline; position: relative; text-align: left; padding: 14px 16px 18px; font: inherit; color: var(--muted, #5b6370); background: transparent; border: 1px solid transparent; border-radius: 12px; cursor: pointer; }
+[data-layout="tabs"] .dkt-tab:hover { color: var(--fg, #14161c); }
+[data-layout="tabs"] .dkt-n { font: 12px var(--mono, monospace); }
+[data-layout="tabs"] .dkt-t { font-weight: 600; }
+[data-layout="tabs"] .dkt-d { grid-column: 2; display: none; font-size: 13.5px; line-height: 1.5; color: var(--muted, #5b6370); }
+[data-layout="tabs"] .dkt-tab[aria-selected="true"] { color: var(--fg, #14161c); background: var(--surface, #f6f7f9); border-color: var(--line, #e3e6eb); }
+[data-layout="tabs"] .dkt-tab[aria-selected="true"] .dkt-n { color: var(--accent, #c2410c); }
+[data-layout="tabs"] .dkt-tab[aria-selected="true"] .dkt-d { display: block; }
+[data-layout="tabs"] .dkt-progress { position: absolute; left: 16px; right: 16px; bottom: 8px; height: 2px; border-radius: 2px; overflow: hidden; }
+[data-layout="tabs"] .dkt-progress::after { content: ""; display: block; width: 0; height: 100%; background: var(--accent, #c2410c); }
+[data-layout="tabs"].dkt-play .dkt-tab[aria-selected="true"] .dkt-progress::after { animation: dkt-fill var(--dkt-delay, 6s) linear forwards; }
+[data-layout="tabs"].dkt-held.dkt-play .dkt-tab[aria-selected="true"] .dkt-progress::after { animation-play-state: paused; }
+@keyframes dkt-fill { from { width: 0; } to { width: 100%; } }
+[data-layout="tabs"] .dkt-toggle { justify-self: start; margin: 6px 0 0 16px; }
+[data-layout="tabs"] .dkt-window { border: 1px solid var(--line, #e3e6eb); border-radius: 14px; background: var(--surface, #f6f7f9); overflow: hidden; min-width: 0; }
+[data-layout="tabs"] .dkt-chrome { display: flex; align-items: center; gap: 7px; padding: 10px 14px; background: var(--surface2, #f3f4f7); border-bottom: 1px solid var(--line, #e3e6eb); }
+[data-layout="tabs"] .dkt-chrome i { width: 10px; height: 10px; border-radius: 50%; background: var(--line, #e3e6eb); }
+[data-layout="tabs"] .dkt-label { margin-left: 10px; font: 12px var(--mono, monospace); color: var(--muted, #5b6370); }
+[data-layout="tabs"] .dkt-track { display: block; position: relative; overflow: hidden; border-radius: 0; aspect-ratio: 1104 / 738; }
+[data-layout="tabs"] .dkt-slide { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .35s ease, visibility .35s; }
+[data-layout="tabs"] .dkt-slide[data-active="true"] { opacity: 1; visibility: visible; }
+[data-layout="tabs"] .dkt-slide figure { height: 100%; }
+[data-layout="tabs"] .dkt-slide figcaption { display: none; }
+[data-layout="tabs"] .dkt-zoom { height: 100%; border-radius: 0; }
+[data-layout="tabs"] .dkt-zoom img, [data-layout="tabs"] .dkt-slide figure img { width: 100%; height: 100%; object-fit: contain; }
+@media (max-width: 880px) {
+  .dkt-widget[data-widget="carousel"][data-layout="tabs"] { grid-template-columns: 1fr; gap: 16px; }
+  [data-layout="tabs"] .dkt-window { order: -1; }
+  [data-layout="tabs"] .dkt-tabs { grid-auto-flow: column; grid-auto-columns: max-content; overflow-x: auto; }
+  [data-layout="tabs"] .dkt-d, [data-layout="tabs"] .dkt-tab[aria-selected="true"] .dkt-d { display: none; }
+  [data-layout="tabs"] .dkt-toggle { margin: 0; align-self: center; }
+}
+@media (prefers-reduced-motion: reduce) { [data-layout="tabs"] .dkt-slide { transition: none; } }
 .dkt-zoom:focus-visible { outline: 2px solid var(--accent, #c2410c); outline-offset: 2px; }
 .dkt-lightbox { max-width: min(96vw, 1400px); padding: 0; border: 0; border-radius: 10px; background: transparent; }
 .dkt-lightbox::backdrop { background: rgb(0 0 0 / .75); }
