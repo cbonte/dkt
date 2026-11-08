@@ -138,6 +138,7 @@ impl Kind {
                 "weight",
                 "updated",
                 "reviewed",
+                "template",
                 "header",
                 "footer",
                 "class",
@@ -307,6 +308,7 @@ fn parse_annotation(rest: &str) -> Result<Annotation, String> {
         let widget = widget_of(&annotation);
         let takes_key = |key: &str| {
             kind.keys().contains(&key)
+                || (kind == Kind::Page && key.strip_prefix("data-").is_some_and(|k| !k.is_empty()))
                 || widget.is_some_and(|(_, keys, _)| kind == Kind::Widget && keys.contains(&key))
         };
         let takes_flag = |flag: &str| {

@@ -1502,6 +1502,72 @@ fn a_folder_is_a_site_with_its_home_and_a_section_for_each_subfolder() {
 }
 
 #[test]
+fn a_template_named_in_an_index_document_is_the_default_of_what_is_below_it() {
+    let dir = TempDir::new("template-inherit");
+    dir.file(
+        "dkt.toml",
+        "[site]\ndir = \"site\"\nbase_url = \"https://example.com/t\"\n",
+    );
+    dir.file("templates/index.html", "HOME");
+    dir.file("templates/page.html", "DEFAULT {{ page.title }}");
+    dir.file("templates/a.html", "TEMPLATE-A {{ page.title }}");
+    dir.file("templates/b.html", "TEMPLATE-B {{ page.title }}");
+    dir.file("site/index.md", "# Sample\n\nThe lede.\n");
+    dir.file(
+        "site/01-a/index.md",
+        "<!-- site: page template=a.html -->\n\n# A\n\nlede\n",
+    );
+    dir.file("site/01-a/p.md", "# P\n\nlede\n");
+    dir.file(
+        "site/01-a/q.md",
+        "<!-- site: page template=b.html -->\n\n# Q\n\nlede\n",
+    );
+    dir.file("site/02-b/index.md", "# B\n\nlede\n");
+    dir.file("site/02-b/r.md", "# R\n\nlede\n");
+    let out = build(&dir, &[]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(dir.read("public/a/index.html").contains("TEMPLATE-A"));
+    assert!(dir.read("public/a/p/index.html").contains("TEMPLATE-A P"));
+    assert!(dir.read("public/a/q/index.html").contains("TEMPLATE-B Q"));
+    assert!(dir.read("public/b/r/index.html").contains("DEFAULT R"));
+    assert!(dir.read("public/index.html").contains("HOME"));
+}
+
+#[test]
+fn the_data_of_an_index_document_is_inherited_over_the_data_of_the_site() {
+    let dir = TempDir::new("data-inherit");
+    dir.file(
+        "dkt.toml",
+        "[site]\ndir = \"site\"\nbase_url = \"https://example.com/t\"\n\n[data]\nshared = \"s\"\nrepo = \"site\"\n\n[data.t]\nk = \"base\"\n",
+    );
+    dir.file("templates/index.html", "{{ data.repo }}|{{ data.shared }}");
+    let page = "{{ data.repo }}|{{ data.x }}|{{ data.shared }}|{{ data.t.k }}";
+    dir.file("templates/page.html", page);
+    dir.file("templates/section.html", page);
+    dir.file(
+        "site/index.md",
+        "<!-- site: page data-repo=R -->\n\n# Sample\n\nThe lede.\n",
+    );
+    dir.file(
+        "site/01-a/index.md",
+        "<!-- site: page data-repo=S data-x=1 data-t-k=deep -->\n\n# A\n\nlede\n",
+    );
+    dir.file("site/01-a/p.md", "# P\n\nlede\n");
+    dir.file(
+        "site/01-a/q.md",
+        "<!-- site: page data-x=2 -->\n\n# Q\n\nlede\n",
+    );
+    dir.file("site/02-b/index.md", "# B\n\nlede\n");
+    dir.file("site/02-b/r.md", "# R\n\nlede\n");
+    let out = build(&dir, &[]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(dir.read("public/index.html").contains("R|s"));
+    assert!(dir.read("public/a/p/index.html").contains("S|1|s|deep"));
+    assert!(dir.read("public/a/q/index.html").contains("S|2|s|deep"));
+    assert!(dir.read("public/b/r/index.html").contains("R||s|base"));
+}
+
+#[test]
 fn the_docs_theme_puts_the_pages_of_the_section_in_the_menu_of_the_header() {
     let dir = TempDir::new("docs-menu");
     dir.file(

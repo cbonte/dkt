@@ -28,6 +28,10 @@ The key `dir` of `[site]` names the folder of the site.
 | a subfolder                        | a section, named and titled by its own `index.md`             |
 | a number and a hyphen, as in `01-` | the order of the name, and left out of the address            |
 
+The annotation `template` of an `index.md` names the template of its page and of every page below it.
+A deeper `index.md`, or a page, that names another template wins for what it holds.
+The home page uses `index.html` unless its `index.md` names another.
+
 ```toml
 [site]
 dir = "docs/site"
@@ -84,7 +88,7 @@ It is a TOML file.
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | `[site]`      | `dir`, `title`, `description`, `base_url`, `templates`, `static`, `theme`, `search`, `previews`, `llms`, `versions`, `latest`             |
 | `[[nav]]`     | a menu entry: `name`, `url`, and `section` to keep it current in a section                                                                |
-| `[home]`      | the page at the root: its `template`, and a `src` document that the template shows                                                        |
+| `[home]`      | the page at the root: a `src` document that the template shows, and its `template`                                                        |
 | `[[section]]` | a group of pages with an index of its own: `name`, `url`, `title`, `description`, `template`, `sidebar`, `index`, `dir`                   |
 | `[[page]]`    | documents to serve: a `src`, a file or an address, with its `url` and `title`, or a `glob` such as `docs/guides/*.md`, and their `format` |
 | `[[asset]]`   | a directory of files the pages point at: `src`, the `url` it is served at, and `exclude`, the patterns it leaves out                      |
@@ -160,6 +164,20 @@ The `.toml` files of a folder `data`, beside the properties file, add their keys
 
 The files are read in the order of their names.  
 A key that 2 files, or a file and `[data]`, both give stops the build and names them.
+
+## The data of a page
+
+The `page` annotation gives a page data with the keys `data-NAME`, and a hyphen in the name makes a table.  
+The templates read them in `data`, over the data of `[data]` and of the folder `data`.
+
+| Written on a page                 | Read by the templates as |
+| --------------------------------- | ------------------------ |
+| `data-repo=https://example.org`   | `data.repo`              |
+| `data-brand-favicon=/brand/a.svg` | `data.brand.favicon`     |
+
+The `page` annotation of an `index.md` gives its data to its page and to every page below it.  
+A deeper `index.md`, or a page, wins for the keys it gives.  
+`[data]` keeps the data that every page shares.
 
 ## Linking to a document of another site tree
 

@@ -803,6 +803,8 @@ struct Meta {
     description: String,
     weight: i64,
     hidden: bool,
+    template: Option<String>,
+    data: BTreeMap<String, String>,
 }
 
 fn meta(entry: &Entry, page: &Page) -> Meta {
@@ -812,8 +814,63 @@ fn meta(entry: &Entry, page: &Page) -> Meta {
         description: page.description.clone().unwrap_or_default(),
         weight: page.weight.unwrap_or(entry.order),
         hidden: page.hidden,
+        template: page.template.clone(),
+        data: page.data.clone(),
         title,
     }
+}
+
+/// The data that the index documents above `src` give, the nearest one winning.
+fn inherited_data(
+    folders: &HashMap<String, BTreeMap<String, String>>,
+    src: &str,
+) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    let mut dir = Path::new(src).parent();
+    while let Some(d) = dir {
+        if let Some(data) = folders.get(d.to_string_lossy().as_ref()) {
+            for (key, value) in data {
+                out.entry(key.clone()).or_insert_with(|| value.clone());
+            }
+        }
+        dir = d.parent();
+    }
+    out
+}
+
+/// The data of the site with the keys that a page gives, written as `a.b` for the key `b` of the table `a`.
+fn with_page_data(base: &toml::Table, page: &BTreeMap<String, String>) -> Value {
+    let mut data = base.clone();
+    for (key, value) in page {
+        let mut table = &mut data;
+        let mut parts = key.split('.').peekable();
+        while let Some(part) = parts.next() {
+            if parts.peek().is_none() {
+                table.insert(part.to_string(), toml::Value::String(value.clone()));
+            } else {
+                let entry = table
+                    .entry(part.to_string())
+                    .or_insert_with(|| toml::Value::Table(toml::Table::new()));
+                if !entry.is_table() {
+                    *entry = toml::Value::Table(toml::Table::new());
+                }
+                table = entry.as_table_mut().expect("a table");
+            }
+        }
+    }
+    Value::from_serialize(&data)
+}
+
+/// The template that the nearest folder with an index document names, for a document in it or below.
+fn inherited<'a>(templates: &'a HashMap<String, String>, src: &str) -> Option<&'a str> {
+    let mut dir = Path::new(src).parent();
+    while let Some(d) = dir {
+        if let Some(template) = templates.get(d.to_string_lossy().as_ref()) {
+            return Some(template);
+        }
+        dir = d.parent();
+    }
+    None
 }
 
 /// The anchors of the headings of a page, each once, in the order of the page.
@@ -1080,6 +1137,50 @@ pub fn build(opts: &Options) -> Result<Report> {
         }
     }
     let entries = kept;
+    // The folders whose index document names a template, which the documents below them use.
+    let mut folder_templates: HashMap<String, String> = HashMap::new();
+    let home_template = home_md
+        .as_ref()
+        .and_then(|md| page::render(md, None).template);
+    let home_data = home_md
+        .as_ref()
+        .map(|md| page::render(md, None).data)
+        .unwrap_or_default();
+    let mut folder_data: HashMap<String, BTreeMap<String, String>> = HashMap::new();
+    let indexes = entries
+        .iter()
+        .zip(&kept_meta)
+        .map(|(entry, meta)| {
+            (
+                entry.src.as_str(),
+                meta.template.as_ref(),
+                meta.data.clone(),
+            )
+        })
+        .chain(home_doc.iter().map(|entry| {
+            (
+                entry.src.as_str(),
+                home_template.as_ref(),
+                home_data.clone(),
+            )
+        }));
+    for (src, template, data) in indexes {
+        let path = Path::new(src);
+        let named = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| matches!(n.to_lowercase().as_str(), "index.md" | "readme.md"));
+        let Some(dir) = path.parent().filter(|_| named) else {
+            continue;
+        };
+        let dir = dir.to_string_lossy().into_owned();
+        if let Some(template) = template {
+            folder_templates.insert(dir.clone(), template.clone());
+        }
+        if !data.is_empty() {
+            folder_data.insert(dir, data);
+        }
+    }
 
     let served: HashMap<String, String> = served_entries
         .iter()
@@ -1216,7 +1317,6 @@ pub fn build(opts: &Options) -> Result<Report> {
         version: version.as_ref().map(|v| v.view()),
     };
     let site_value = Value::from_serialize(&site);
-    let data_value = Value::from_serialize(&cfg.data);
 
     let (theme_dir, builtin) = resolve_theme(&root, cfg.site.theme.as_deref())?;
     let mut template_dirs = vec![root.join(&cfg.site.templates)];
@@ -1243,6 +1343,7 @@ pub fn build(opts: &Options) -> Result<Report> {
             .collect()
     };
     let render = |template: &str,
+                  data: &BTreeMap<String, String>,
                   page: Value,
                   section: Value,
                   nav: Vec<NavMark>,
@@ -1252,7 +1353,7 @@ pub fn build(opts: &Options) -> Result<Report> {
             .with_context(|| format!("cannot load the template {template}"))?
             .render(context! {
                 site => site_value.clone(),
-                data => data_value.clone(),
+                data => with_page_data(&cfg.data, data),
                 page => page,
                 section => section,
                 nav => Value::from_serialize(nav),
@@ -1345,8 +1446,14 @@ pub fn build(opts: &Options) -> Result<Report> {
             .as_ref()
             .and_then(|n| site.sections.get(n))
             .filter(|section| section.url == entry.url);
+        let mut data = inherited_data(&folder_data, &entry.src);
+        data.extend(page.data.clone());
         let html = render(
-            &entry.template,
+            page.template
+                .as_deref()
+                .or_else(|| inherited(&folder_templates, &entry.src))
+                .unwrap_or(&entry.template),
+            &data,
             view,
             index_of.map_or(Value::UNDEFINED, Value::from_serialize),
             nav,
@@ -1407,6 +1514,7 @@ pub fn build(opts: &Options) -> Result<Report> {
         let nav = nav_for(&view.url, Some(&s.name));
         let html = render(
             &s.template,
+            &BTreeMap::new(),
             page,
             Value::from_serialize(view),
             nav,
@@ -1439,8 +1547,15 @@ pub fn build(opts: &Options) -> Result<Report> {
             url => format!("{base}/"),
         };
         let nav = nav_for(&format!("{base}/"), None);
+        let template = doc
+            .as_ref()
+            .and_then(|d| d.template.as_deref())
+            .unwrap_or(&home.template);
+        let mut data = inherited_data(&folder_data, &home.src.clone().unwrap_or_default());
+        data.extend(doc.as_ref().map(|d| d.data.clone()).unwrap_or_default());
         let html = render(
-            &home.template,
+            template,
+            &data,
             page,
             Value::UNDEFINED,
             nav,

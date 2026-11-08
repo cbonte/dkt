@@ -28,6 +28,10 @@ pub struct Page {
     pub headings: Vec<Heading>,
     /// Short title for a menu, from a `page` annotation.
     pub nav_title: Option<String>,
+    /// The template that shows the page, from a `page` annotation.
+    pub template: Option<String>,
+    /// The data that a `page` annotation gives the template, by the name written after `data-`, a hyphen standing for a dot.
+    pub data: std::collections::BTreeMap<String, String>,
     /// Position among its siblings, from a `page` annotation.
     pub weight: Option<i64>,
     /// The day the page was last changed, from a `page` annotation.
@@ -678,6 +682,14 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
         }
         if let Some(nav_title) = note.get("nav-title") {
             page.nav_title = Some(nav_title.to_string());
+        }
+        if let Some(template) = note.get("template") {
+            page.template = Some(template.to_string());
+        }
+        for (key, value) in &note.args {
+            if let Some(name) = key.strip_prefix("data-") {
+                page.data.insert(name.replace('-', "."), value.clone());
+            }
         }
         if let Some(weight) = note.get("weight") {
             page.weight = weight.parse().ok();

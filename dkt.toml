@@ -5,16 +5,6 @@ static = "static"
 previews = true
 llms = true
 
-[home]
-template = "index.html"
-
-[data]
-repo = "https://github.com/cbonte/dkt"
-install = "cargo install --path ."
-
-[data.brand]
-favicon = "/brand/favicon.svg"
-
 [[asset]]
 src = "brand"
 url = "/brand"
