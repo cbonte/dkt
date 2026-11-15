@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{ page.lang or site.lang }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -15,20 +15,20 @@
 <body>
 <header class="top">
 <a class="brand" href="{% if site.version %}{{ site.version.root }}{% else %}{{ site.base_path }}{% endif %}/">{% include "partials/brand.html" %}</a>
-<button type="button" class="aside menu-toggle" aria-expanded="false" aria-controls="site-nav">Menu</button>
-<nav id="site-nav" aria-label="Main">{% for n in nav %}<a href="{{ n.url }}"{% if n.current %} aria-current="page"{% endif %}>{{ n.name }}</a>{% endfor %}</nav>{% if site.version %}{% include "partials/versions.html" %}{% endif %}
-{% if data.repo %}<a class="aside" href="{{ data.repo }}">Source</a>{% endif %}
-{% if site.search %}<button type="button" class="aside search-open" aria-label="Search the titles" hidden>Search</button>{% endif %}
-<button type="button" class="aside theme-toggle" aria-label="Switch theme" aria-pressed="false"><span class="to-dark">Dark</span><span class="to-light">Light</span></button>
+<button type="button" class="aside menu-toggle" aria-expanded="false" aria-controls="site-nav">{{ t("Menu") }}</button>
+<nav id="site-nav" aria-label="{{ t("Main") }}">{% for n in nav %}<a href="{{ n.url }}"{% if n.current %} aria-current="page"{% endif %}>{{ n.name }}</a>{% endfor %}</nav>{% if site.version %}{% include "partials/versions.html" %}{% endif %}{% include "partials/languages.html" %}
+{% if data.repo %}<a class="aside" href="{{ data.repo }}">{{ t("Source") }}</a>{% endif %}
+{% if site.search %}<button type="button" class="aside search-open" aria-label="{{ t("Search the titles") }}" hidden>{{ t("Search") }}</button>{% endif %}
+<button type="button" class="aside theme-toggle" aria-label="{{ t("Switch theme") }}" aria-pressed="false"><span class="to-dark">{{ t("Dark") }}</span><span class="to-light">{{ t("Light") }}</span></button>
 </header>
 <div class="rule"></div>
 {% if site.version %}{% include "partials/version-note.html" %}{% endif %}{% block main %}{% endblock %}
 <footer><span>{{ site.title }}</span>{% if data.repo %} <a href="{{ data.repo }}">{{ data.repo | replace("https://", "") }}</a>{% endif %}</footer>
-{% if site.search %}<dialog class="search" data-base="{{ site.base_path }}" aria-label="Search">
-<input type="search" placeholder="Search the titles" autocomplete="off" aria-label="Search" role="combobox" aria-controls="search-results" aria-expanded="true">
-<p class="status" role="status">Type to search the titles.</p>
+{% if site.search %}<dialog class="search" data-base="{{ site.base_path }}" aria-label="{{ t("Search") }}">
+<input type="search" placeholder="{{ t("Search the titles") }}" autocomplete="off" aria-label="{{ t("Search") }}" role="combobox" aria-controls="search-results" aria-expanded="true">
+<p class="status" role="status">{{ t("Type to search the titles.") }}</p>
 <div class="results" id="search-results" role="listbox"></div>
-<p class="keys"><kbd>&uarr;</kbd><kbd>&darr;</kbd> to move <kbd>Enter</kbd> to open <kbd>Esc</kbd> to close <kbd>#</kbd> sections only <kbd>&gt;</kbd> pages only</p>
+<p class="keys"><kbd>&uarr;</kbd><kbd>&darr;</kbd> {{ t("to move") }} <kbd>Enter</kbd> {{ t("to open") }} <kbd>Esc</kbd> {{ t("to close") }} <kbd>#</kbd> {{ t("sections only") }} <kbd>&gt;</kbd> {{ t("pages only") }}</p>
 </dialog>
 <script src="{{ site.base_path }}/search.js"></script>{% endif %}
 <script src="{{ site.base_path }}/paper.js"></script>

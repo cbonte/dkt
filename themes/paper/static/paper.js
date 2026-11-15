@@ -4,6 +4,8 @@
 // on one of them, outside, the Escape key or a wider screen. Without this script they stay in the
 // header.
 (function () {
+  // The words of the interface in the language of the page, from the table that the site writes in it.
+  var tr = (function () { var t = {}; try { t = JSON.parse(document.getElementById("dkt-strings").textContent) || {}; } catch (e) { /* English */ } return function (s) { return t[s] || s; }; })();
   var root = document.documentElement;
   var toggle = document.querySelector(".menu-toggle");
   var menu = document.getElementById("site-nav");
@@ -35,6 +37,8 @@
 })();
 
 (function () {
+  // The words of the interface in the language of the page, from the table that the site writes in it.
+  var tr = (function () { var t = {}; try { t = JSON.parse(document.getElementById("dkt-strings").textContent) || {}; } catch (e) { /* English */ } return function (s) { return t[s] || s; }; })();
   var KEY = "theme";
   var root = document.documentElement;
   var query = matchMedia("(prefers-color-scheme: dark)");
@@ -53,7 +57,7 @@
   }
   function label() {
     var dark = resolved() === "dark";
-    button.setAttribute("aria-label", dark ? "Switch to the light theme" : "Switch to the dark theme");
+    button.setAttribute("aria-label", dark ? tr("Switch to the light theme") : tr("Switch to the dark theme"));
     button.setAttribute("aria-pressed", String(dark));
   }
   label();

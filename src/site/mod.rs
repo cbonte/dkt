@@ -12,6 +12,7 @@ pub mod exclude;
 mod fresh;
 pub(crate) mod fromfile;
 mod include;
+pub(crate) mod lang;
 mod links;
 mod llms;
 pub(crate) mod scene;
@@ -116,7 +117,7 @@ impl Scope {
                 .section
                 .as_ref()
                 .is_some_and(|s| self.sections.contains(s))
-            || self.pages.contains(&entry.src)
+            || self.pages.contains(&entry.origin)
     }
 
     fn builds_section(&self, name: &str) -> bool {
@@ -139,6 +140,8 @@ pub struct Report {
     pub dir: PathBuf,
     /// The number of versions listed, for a refresh of the root.
     pub versions: Option<usize>,
+    /// The documents that have no twin in a language, as `CODE: SRC`, served from the default language there.
+    pub missing: Vec<String>,
 }
 
 use crate::format::Format;
@@ -209,6 +212,8 @@ fn home_entry(cfg: &Config, base: &str) -> Result<Option<Entry>> {
     };
     Ok(Some(Entry {
         src: src.clone(),
+        origin: src.clone(),
+        missing: false,
         format: Format::of(home.format.as_deref(), src)?,
         title: None,
         url: format!("{base}/"),
@@ -287,7 +292,12 @@ fn with_title(markdown: &str, title: &str) -> String {
 
 #[derive(Clone)]
 struct Entry {
+    /// The file the page is read from: the document, or its twin in the language of the build.
     src: String,
+    /// The document in the default language.
+    origin: String,
+    /// Whether the language of the build has no twin of the document, which is then served as it is.
+    missing: bool,
     format: Format,
     /// The title the properties give, which replaces the one of the document.
     title: Option<String>,
@@ -382,6 +392,8 @@ struct Searchable {
 
 #[derive(Clone, Serialize)]
 struct PageLink {
+    /// Whether the page has no twin in the language of the build.
+    missing: bool,
     title: String,
     nav_title: String,
     description: String,
@@ -490,6 +502,10 @@ struct NavMark {
 
 #[derive(Serialize)]
 struct SiteView<'a> {
+    /// The code of the language of the pages.
+    lang: &'a str,
+    /// The path of the whole site, where the assets and the default language are.
+    root_path: &'a str,
     title: &'a str,
     description: &'a str,
     base_url: &'a str,
@@ -563,6 +579,8 @@ fn entries(cfg: &Config, root: &Path, base: &str) -> Result<Vec<Entry>> {
                 });
                 out.push(Entry {
                     src: src.clone(),
+                    origin: src.clone(),
+                    missing: false,
                     format: Format::of(page.format.as_deref(), src)?,
                     title: page.title.clone(),
                     url: format!("{base}{url}"),
@@ -573,7 +591,10 @@ fn entries(cfg: &Config, root: &Path, base: &str) -> Result<Vec<Entry>> {
                 });
             }
             (None, Some(glob)) => {
-                for (i, src) in expand(root, glob)?.into_iter().enumerate() {
+                let found = expand(root, glob)?
+                    .into_iter()
+                    .filter(|src| !lang::is_twin(src, &cfg.site.languages));
+                for (i, src) in found.enumerate() {
                     let name = stem(&src);
                     let place = page.order.iter().position(|o| *o == name);
                     let url = match &section {
@@ -586,6 +607,8 @@ fn entries(cfg: &Config, root: &Path, base: &str) -> Result<Vec<Entry>> {
                     out.push(Entry {
                         format: Format::of(page.format.as_deref(), &src)?,
                         title: None,
+                        origin: src.clone(),
+                        missing: false,
                         src,
                         url,
                         section: section.clone(),
@@ -607,6 +630,8 @@ fn entries(cfg: &Config, root: &Path, base: &str) -> Result<Vec<Entry>> {
             .unwrap_or_else(|| format!("/{}/", section.name));
         out.push(Entry {
             src: src.clone(),
+            origin: src.clone(),
+            missing: false,
             format: Format::of(None, src)?,
             title: None,
             url: format!("{base}{url}"),
@@ -1016,8 +1041,64 @@ pub fn layout(config: &Path) -> Result<Layout> {
     })
 }
 
+/// The build of a language other than the default one, which the build of the default one runs.
+struct Other<'a> {
+    code: &'a str,
+    /// The output directory of the default language.
+    out: &'a Path,
+    /// The base address of the default language.
+    base_url: &'a str,
+}
+
+/// A link of the switch of languages: the same page in a language.
+#[derive(Serialize)]
+struct LanguageLink {
+    code: String,
+    name: String,
+    url: String,
+    current: bool,
+    /// Whether the page has no twin in that language.
+    missing: bool,
+}
+
+/// Points an entry at the twin of its document in `code`, or marks it as missing there.
+fn into_language(entry: &mut Entry, root: &Path, code: &str) {
+    let twin = lang::twin_name(&entry.origin, code);
+    if root.join(&twin).is_file() {
+        entry.src = twin;
+    } else {
+        entry.missing = true;
+    }
+}
+
+/// The page with a `link rel="alternate"` in its head for each language.
+fn with_alternates(html: &str, links: &[LanguageLink]) -> String {
+    if links.is_empty() {
+        return html.to_string();
+    }
+    let mut head = String::new();
+    for link in links {
+        head.push_str(&format!(
+            "<link rel=\"alternate\" hreflang=\"{}\" href=\"{}\">\n",
+            link.code, link.url
+        ));
+    }
+    let mut out = html.to_string();
+    let at = out.find("</head>").unwrap_or(0);
+    out.insert_str(at, &head);
+    out
+}
+
 /// Builds the site described by the properties file and returns what it wrote.
 pub fn build(opts: &Options) -> Result<Report> {
+    build_in(opts, None)
+}
+
+/// Builds the default language of the site, then each other one below its code, or the language
+/// that `other` names.
+fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
+    // The readers of files take the twins of the language until the build ends.
+    let _current = other.map(|o| lang::enter(o.code));
     let text = fs::read_to_string(&opts.config)
         .with_context(|| format!("cannot read {}", opts.config.display()))?;
     let text = include::expand(text, &opts.config)?;
@@ -1033,11 +1114,20 @@ pub fn build(opts: &Options) -> Result<Report> {
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."))
         .to_path_buf();
-    let base_url = opts
-        .base_url
-        .clone()
-        .unwrap_or_else(|| cfg.site.base_url.clone());
+    let codes = cfg.site.languages.clone();
+    let code: &str = match other {
+        Some(o) => o.code,
+        None => codes.first().map_or(lang::DEFAULT, String::as_str),
+    };
+    let base_url = match other {
+        Some(o) => format!("{}/{}", o.base_url.trim_end_matches('/'), o.code),
+        None => opts
+            .base_url
+            .clone()
+            .unwrap_or_else(|| cfg.site.base_url.clone()),
+    };
     let scope = Scope::parse(&opts.only)?;
+    let refreshing = scope.versions;
     if scope.versions {
         if opts.docs_version.is_some() {
             bail!(
@@ -1050,6 +1140,7 @@ pub fn build(opts: &Options) -> Result<Report> {
                 pages: 0,
                 dir: opts.out.clone(),
                 versions: Some(count),
+                missing: Vec::new(),
             });
         }
     }
@@ -1067,6 +1158,7 @@ pub fn build(opts: &Options) -> Result<Report> {
     let root_mode = !root_list.is_empty();
     // A version is built whole into its directory under the output directory, with its own base.
     let mut version = match &opts.docs_version {
+        _ if other.is_some() => None,
         Some(name) if scope.partial() => {
             bail!("--only does not go with --docs-version '{name}': a version is built whole")
         }
@@ -1075,6 +1167,8 @@ pub fn build(opts: &Options) -> Result<Report> {
     };
     let base_url = version.as_ref().map_or(base_url, |v| v.base_url());
     let base = base_path(&base_url);
+    // The assets and the default language are at the root of the site, the other languages below it.
+    let root_base = other.map_or_else(|| base.clone(), |o| base_path(o.base_url));
 
     let mut entries = if root_mode {
         Vec::new()
@@ -1091,13 +1185,18 @@ pub fn build(opts: &Options) -> Result<Report> {
             bail!("the site has no page from '{src}'");
         }
     }
+    if let Some(o) = other {
+        for entry in &mut entries {
+            into_language(entry, &root, o.code);
+        }
+    }
     // The asset directories, which serve the audio files that a document names.
     let asset_dirs = |cfg: &Config| -> Vec<Served> {
         cfg.asset
             .iter()
             .map(|a| Served {
                 src: a.src.trim_matches('/').to_string(),
-                url: format!("{base}{}", a.url),
+                url: format!("{root_base}{}", a.url),
                 exclude: a.exclude.clone(),
             })
             .collect()
@@ -1112,7 +1211,14 @@ pub fn build(opts: &Options) -> Result<Report> {
     })
     .into_iter()
     .collect::<Result<Vec<Option<String>>>>()?;
-    let home_doc = home_entry(&cfg, &base)?.filter(|_| scope.builds_home());
+    let home_doc = home_entry(&cfg, &base)?
+        .filter(|_| scope.builds_home())
+        .map(|mut entry| {
+            if let Some(o) = other {
+                into_language(&mut entry, &root, o.code);
+            }
+            entry
+        });
     let home_md = home_doc
         .as_ref()
         .map(|entry| read_document(&root, entry, Some(&sound_links)))
@@ -1121,9 +1227,12 @@ pub fn build(opts: &Options) -> Result<Report> {
         let mut checked: Vec<(&Entry, &str)> = entries
             .iter()
             .zip(&documents)
+            .filter(|(entry, _)| !entry.missing)
             .filter_map(|(entry, md)| Some((entry, md.as_deref()?)))
             .collect();
-        if let (Some(entry), Some(md)) = (&home_doc, &home_md) {
+        if let (Some(entry), Some(md)) = (&home_doc, &home_md)
+            && !entry.missing
+        {
             checked.push((entry, md));
         }
         let findings = check(&cfg, &root, &checked)?;
@@ -1148,11 +1257,16 @@ pub fn build(opts: &Options) -> Result<Report> {
     let mut kept_meta = Vec::new();
     let mut kept_md = Vec::new();
     let mut served_entries = Vec::new();
+    // The documents of the default language whose twin a page of the build is read from.
+    let mut twins = Vec::new();
     for ((entry, meta), md) in entries.drain(..).zip(metas).zip(documents) {
         if meta.as_ref().is_some_and(|m| m.hidden) {
             continue;
         }
         served_entries.push((entry.src.clone(), entry.url.clone()));
+        if entry.origin != entry.src {
+            twins.push((entry.origin.clone(), entry.url.clone()));
+        }
         if let (Some(meta), Some(md)) = (meta, md) {
             kept.push(entry);
             kept_meta.push(meta);
@@ -1207,6 +1321,7 @@ pub fn build(opts: &Options) -> Result<Report> {
 
     let served: HashMap<String, String> = served_entries
         .iter()
+        .chain(&twins)
         .map(|(src, url)| (normalize_outside(src), url.clone()))
         .collect();
     let assets: Vec<Served> = asset_dirs(&cfg);
@@ -1222,7 +1337,7 @@ pub fn build(opts: &Options) -> Result<Report> {
     let links = LinkMap::new(&root, served, assets, mirrors);
     if opts.lint && !cfg.lint.disable.iter().any(|n| n == UNSERVED) {
         let mut found = Vec::new();
-        for (entry, md) in entries.iter().zip(&kept_md) {
+        for (entry, md) in entries.iter().zip(&kept_md).filter(|(e, _)| !e.missing) {
             let path = root.join(&entry.src);
             for (line, col, target) in rules::local_targets(&path, md) {
                 if let Some(rel) = links.unserved(&entry.src, &target) {
@@ -1233,7 +1348,7 @@ pub fn build(opts: &Options) -> Result<Report> {
                 }
             }
         }
-        for (entry, md) in entries.iter().zip(&kept_md) {
+        for (entry, md) in entries.iter().zip(&kept_md).filter(|(e, _)| !e.missing) {
             let path = root.join(&entry.src);
             for (line, col, target) in rules::external_targets(&path, md) {
                 if let Some(rel) = links.unserved_mirror(&target) {
@@ -1268,6 +1383,7 @@ pub fn build(opts: &Options) -> Result<Report> {
         .iter()
         .zip(&kept_meta)
         .map(|(entry, meta)| PageLink {
+            missing: entry.missing,
             title: meta.title.clone(),
             nav_title: meta.nav_title.clone(),
             description: meta.description.clone(),
@@ -1308,7 +1424,7 @@ pub fn build(opts: &Options) -> Result<Report> {
     let by_src: Vec<(&str, &PageLink)> = entries
         .iter()
         .zip(&links_of_pages)
-        .map(|(entry, link)| (entry.src.as_str(), link))
+        .map(|(entry, link)| (entry.origin.as_str(), link))
         .collect();
     for s in &cfg.section {
         if let Some(view) = sections.get_mut(&s.name) {
@@ -1320,6 +1436,8 @@ pub fn build(opts: &Options) -> Result<Report> {
     // root or out of the site, and the other entries lead to pages inside the versions.
     let shown = |n: &config::Nav| !root_mode || n.url == "/" || n.url.contains("://");
     let site = SiteView {
+        lang: code,
+        root_path: &root_base,
         title: &cfg.site.title,
         description: &cfg.site.description,
         base_url: &base_url,
@@ -1365,15 +1483,55 @@ pub fn build(opts: &Options) -> Result<Report> {
             })
             .collect()
     };
+    let strings = lang::strings(code);
+    let strings_json = lang::strings_json(code);
+    let strings_value = Value::from_serialize(&strings);
+    // The same page in each language of the site, none for a site with 1 language.
+    let alternates = |url: &str, origin: Option<&str>| -> Vec<LanguageLink> {
+        if codes.len() < 2 {
+            return Vec::new();
+        }
+        let rel = url.strip_prefix(base.as_str()).unwrap_or(url);
+        codes
+            .iter()
+            .enumerate()
+            .map(|(i, c)| LanguageLink {
+                code: c.clone(),
+                name: lang::name(c),
+                url: if i == 0 {
+                    format!("{root_base}{rel}")
+                } else {
+                    format!("{root_base}/{c}{rel}")
+                },
+                current: c == code,
+                missing: i > 0
+                    && origin.is_some_and(|o| !root.join(lang::twin_name(o, c)).is_file()),
+            })
+            .collect()
+    };
     let render = |template: &str,
                   data: &BTreeMap<String, String>,
                   page: Value,
                   section: Value,
                   nav: Vec<NavMark>,
-                  versions: Value|
+                  versions: Value,
+                  languages: &[LanguageLink]|
      -> Result<String> {
-        env.get_template(template)
-            .with_context(|| format!("cannot load the template {template}"))?
+        // A template `NAME.CODE.html` beside `NAME.html` sets the pages of the language CODE.
+        let twin = other.map(|o| lang::twin_name(template, o.code));
+        let found = match twin.as_deref().map(|name| env.get_template(name)) {
+            Some(Ok(found)) => found,
+            Some(Err(e)) if e.kind() != minijinja::ErrorKind::TemplateNotFound => {
+                return Err(anyhow!(e).context(format!(
+                    "cannot load the template {}",
+                    twin.unwrap_or_default()
+                )));
+            }
+            _ => env
+                .get_template(template)
+                .with_context(|| format!("cannot load the template {template}"))?,
+        };
+        found
             .render(context! {
                 site => site_value.clone(),
                 data => with_page_data(&cfg.data, data),
@@ -1381,16 +1539,22 @@ pub fn build(opts: &Options) -> Result<Report> {
                 section => section,
                 nav => Value::from_serialize(nav),
                 versions => versions,
+                languages => Value::from_serialize(languages),
+                strings => strings_value.clone(),
             })
             .with_context(|| format!("cannot render the template {template}"))
     };
 
     // A version goes to a sibling of its directory until the build ends.
-    let out: PathBuf = match &version {
-        Some(v) => v.out().to_path_buf(),
-        None => opts.out.clone(),
+    let out: PathBuf = match (&version, other) {
+        (_, Some(o)) => o.out.join(o.code),
+        (Some(v), None) => v.out().to_path_buf(),
+        (None, None) => opts.out.clone(),
     };
-    if let Some(v) = version.as_mut() {
+    if other.is_some() {
+        // The default language cleared the directory that holds this one.
+        fs::create_dir_all(&out)?;
+    } else if let Some(v) = version.as_mut() {
         v.start()?;
     } else if root_mode {
         fs::create_dir_all(&opts.out)?;
@@ -1424,13 +1588,24 @@ pub fn build(opts: &Options) -> Result<Report> {
             None => Value::from_serialize(&root_list),
         }
     };
-    // The page with the meta, the style and the script of the versions, in a version only.
-    let with_versions = |html: String| -> String {
-        match &version {
+    // The page with the meta, the style and the script of the versions, in a version only, the
+    // links to its other languages and the words of its language.
+    let with_versions = |html: String, languages: &[LanguageLink]| -> String {
+        let html = match &version {
             Some(v) => versions::with_versions(&html, &base, &v.root_path, v.name()),
             None => html,
-        }
+        };
+        lang::with_strings(&with_alternates(&html, languages), &strings_json)
     };
+    // The line that a page not translated yet starts with, in the language of the build.
+    let untranslated = format!(
+        "<p class=\"dkt-untranslated\" role=\"note\" lang=\"{code}\">{}</p>\n",
+        crate::escape::html(
+            strings
+                .get("This page is not translated yet.")
+                .map_or("This page is not translated yet.", String::as_str)
+        )
+    );
     let mut anchors: BTreeMap<String, Vec<String>> = BTreeMap::new();
     // The second pass renders with the links of the site, and writes each page as soon as it is set.
     let jobs: Vec<(&Entry, &PageLink, &String)> = entries
@@ -1450,13 +1625,22 @@ pub fn build(opts: &Options) -> Result<Report> {
         if let Some(problem) = page.problems.first() {
             bail!("{}: {problem}", entry.src);
         }
-        let rest = after_lede(&page.content);
+        // A page served from the default language says so on top, in the language of the build.
+        let note = if entry.missing {
+            untranslated.as_str()
+        } else {
+            ""
+        };
+        let rest = format!("{note}{}", after_lede(&page.content));
+        let content = format!("{note}{}", std::mem::take(&mut page.content));
         let view = context! {
             title => &link.title,
             description => &link.description,
             headings => Value::from_serialize(headings(&page)),
             rest => Value::from_safe_string(rest),
-            content => Value::from_safe_string(std::mem::take(&mut page.content)),
+            content => Value::from_safe_string(content),
+            lang => if entry.missing { codes.first().map_or(code, String::as_str) } else { code },
+            missing => entry.missing,
             path => &entry.src,
             url => &entry.url,
             section => &entry.section,
@@ -1471,20 +1655,22 @@ pub fn build(opts: &Options) -> Result<Report> {
             .as_ref()
             .and_then(|n| site.sections.get(n))
             .filter(|section| section.url == entry.url);
-        let mut data = inherited_data(&folder_data, &entry.src);
+        let mut data = inherited_data(&folder_data, &entry.origin);
         data.extend(page.data.clone());
+        let languages = alternates(&entry.url, Some(&entry.origin));
         let html = render(
             page.template
                 .as_deref()
-                .or_else(|| inherited(&folder_templates, &entry.src))
+                .or_else(|| inherited(&folder_templates, &entry.origin))
                 .unwrap_or(&entry.template),
             &data,
             view,
             index_of.map_or(Value::UNDEFINED, Value::from_serialize),
             nav,
             versions_of(&entry.url),
+            &languages,
         )?;
-        write_page(&out, &base, &entry.url, &with_versions(html))?;
+        write_page(&out, &base, &entry.url, &with_versions(html, &languages))?;
         Ok(Searchable {
             headings: page.headings,
             aliases: page.aliases,
@@ -1537,6 +1723,7 @@ pub fn build(opts: &Options) -> Result<Report> {
         let page =
             context! { title => &view.title, description => &view.description, url => &view.url };
         let nav = nav_for(&view.url, Some(&s.name));
+        let languages = alternates(&view.url, None);
         let html = render(
             &s.template,
             &BTreeMap::new(),
@@ -1544,8 +1731,9 @@ pub fn build(opts: &Options) -> Result<Report> {
             Value::from_serialize(view),
             nav,
             versions_of(&view.url),
+            &languages,
         )?;
-        write_page(&out, &base, &view.url, &with_versions(html))?;
+        write_page(&out, &base, &view.url, &with_versions(html, &languages))?;
         anchors.insert(inside(&view.url), Vec::new());
         written += 1;
     }
@@ -1563,11 +1751,19 @@ pub fn build(opts: &Options) -> Result<Report> {
             }
             _ => None,
         };
+        let home_missing = home_doc.as_ref().is_some_and(|e| e.missing);
+        let note = if home_missing {
+            untranslated.as_str()
+        } else {
+            ""
+        };
         let page = context! {
             title => doc.as_ref().and_then(|d| d.title.clone()).unwrap_or_else(|| cfg.site.title.clone()),
             description => doc.as_ref().and_then(|d| d.description.clone()).unwrap_or_else(|| cfg.site.description.clone()),
-            content => Value::from_safe_string(doc.as_ref().map(|d| d.content.clone()).unwrap_or_default()),
-            rest => Value::from_safe_string(doc.as_ref().map(|d| after_lede(&d.content)).unwrap_or_default()),
+            content => Value::from_safe_string(format!("{note}{}", doc.as_ref().map(|d| d.content.clone()).unwrap_or_default())),
+            rest => Value::from_safe_string(format!("{note}{}", doc.as_ref().map(|d| after_lede(&d.content)).unwrap_or_default())),
+            lang => if home_missing { codes.first().map_or(code, String::as_str) } else { code },
+            missing => home_missing,
             headings => Value::from_serialize(doc.as_ref().map(headings).unwrap_or_default()),
             url => format!("{base}/"),
         };
@@ -1578,6 +1774,7 @@ pub fn build(opts: &Options) -> Result<Report> {
             .unwrap_or(&home.template);
         let mut data = inherited_data(&folder_data, &home.src.clone().unwrap_or_default());
         data.extend(doc.as_ref().map(|d| d.data.clone()).unwrap_or_default());
+        let languages = alternates(&home_url, home_doc.as_ref().map(|e| e.origin.as_str()));
         let html = render(
             template,
             &data,
@@ -1585,8 +1782,9 @@ pub fn build(opts: &Options) -> Result<Report> {
             Value::UNDEFINED,
             nav,
             versions_of(&home_url),
+            &languages,
         )?;
-        write_page(&out, &base, &home_url, &with_versions(html))?;
+        write_page(&out, &base, &home_url, &with_versions(html, &languages))?;
         anchors.insert(
             inside(&home_url),
             doc.as_ref().map(|d| ids(&d.headings)).unwrap_or_default(),
@@ -1618,8 +1816,8 @@ pub fn build(opts: &Options) -> Result<Report> {
         if let Some(dir) = &cfg.site.static_dir {
             copy_dir(&root.join(dir), &out)?;
         }
-        // The assets belong to the pages, which the root does not hold.
-        for asset in cfg.asset.iter().filter(|_| !root_mode) {
+        // The assets belong to the pages, which the root does not hold, and every language shares them.
+        for asset in cfg.asset.iter().filter(|_| !root_mode && other.is_none()) {
             let to = asset.url.trim_matches('/');
             copy_dir_excluding(&root.join(&asset.src), &out.join(to), &asset.exclude)?;
         }
@@ -1669,11 +1867,43 @@ pub fn build(opts: &Options) -> Result<Report> {
     } else {
         write_widgets(&out, &links_of_pages, &pages, None)?;
     }
+    let mut missing: Vec<String> = entries
+        .iter()
+        .chain(home_doc.iter())
+        .filter(|e| e.missing)
+        .map(|e| format!("{code}: {}", e.origin))
+        .collect();
+    if other.is_some()
+        && opts.lint
+        && !missing.is_empty()
+        && cfg
+            .lint
+            .enable
+            .iter()
+            .any(|n| n == Rule::I18nMissing.name())
+    {
+        bail!("the documents have no translation:\n{}", missing.join("\n"));
+    }
+    if other.is_none() && !refreshing && !root_mode {
+        for c in lang::others(&codes) {
+            let report = build_in(
+                opts,
+                Some(&Other {
+                    code: c,
+                    out: &out,
+                    base_url: &base_url,
+                }),
+            )?;
+            written += report.pages;
+            missing.extend(report.missing);
+        }
+    }
     let Some(version) = version else {
         return Ok(Report {
             pages: written,
             dir: opts.out.clone(),
             versions: None,
+            missing,
         });
     };
     for (link, page) in links_of_pages.iter().zip(&pages) {
@@ -1685,6 +1915,7 @@ pub fn build(opts: &Options) -> Result<Report> {
         pages: written,
         dir,
         versions: None,
+        missing,
     })
 }
 

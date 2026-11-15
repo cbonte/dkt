@@ -83,6 +83,10 @@ pub struct Site {
     pub versions: Vec<String>,
     /// The name of the latest version, the first one listed when omitted.
     pub latest: Option<String>,
+    /// The codes of the languages of the site, the default one first. A site without them has 1
+    /// language, English.
+    #[serde(default)]
+    pub languages: Vec<String>,
 }
 
 fn default_search() -> bool {

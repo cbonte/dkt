@@ -15,11 +15,11 @@
 <main class="prose">
 {% if sec %}<div class="crumbs">{{ sec.title }} <span aria-hidden="true">/</span> {{ page.nav_title }}</div>{% endif %}
 {{ page.content }}
-{% if page.updated or page.reviewed %}<p class="dkt-fresh">{% if page.updated %}Updated {{ page.updated }}.{% endif %}{% if page.reviewed %} Reviewed {{ page.reviewed }}.{% endif %}</p>{% endif %}
+{% if page.updated or page.reviewed %}<p class="dkt-fresh">{% if page.updated %}{{ t("Updated") }} {{ page.updated }}.{% endif %}{% if page.reviewed %} {{ t("Reviewed") }} {{ page.reviewed }}.{% endif %}</p>{% endif %}
 {% include "partials/pager.html" %}
 </main>
 {% if toc %}
-<aside class="toc"><b>On this page</b>{% for h in toc %}<a href="#{{ h.id }}" class="l{{ h.level }}" title="{{ h.text }}">{{ h.text }}</a>{% endfor %}</aside>
+<aside class="toc"><b>{{ t("On this page") }}</b>{% for h in toc %}<a href="#{{ h.id }}" class="l{{ h.level }}" title="{{ h.text }}">{{ h.text }}</a>{% endfor %}</aside>
 {% endif %}
 </div>
 {% endblock %}

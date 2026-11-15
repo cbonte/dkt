@@ -46,7 +46,7 @@ fn embed_sounds(
     dir: Option<&Path>,
     served: crate::scenes::figure::Served<'_>,
 ) -> Result<String> {
-    let in_dir = |name: &str| dir.map_or_else(|| name.into(), |d| d.join(name));
+    let in_dir = |name: &str| super::lang::file(dir.map_or_else(|| name.into(), |d| d.join(name)));
     let mut out = line.to_string();
     for key in ["music", "narration"] {
         let marker = format!(" {key}=");
@@ -156,7 +156,7 @@ pub fn expand(
         let Some((widget, src, columns, live)) = file_widget(line) else {
             continue;
         };
-        let path = dir.map_or_else(|| src.clone().into(), |d| d.join(&src));
+        let path = super::lang::file(dir.map_or_else(|| src.clone().into(), |d| d.join(&src)));
         let raw = std::fs::read_to_string(&path)
             .with_context(|| format!("the {widget} names {src}, which cannot be read"))?;
         let body = if widget == "table" {

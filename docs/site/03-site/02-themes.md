@@ -65,15 +65,23 @@ It can extend and include the others.
 
 | Name       | Value                                                                                                                         |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `site`     | `title`, `description`, `base_url`, `base_path`, `search`, `nav` and `sections`                                               |
+| `site`     | `title`, `description`, `base_url`, `base_path`, `root_path`, `lang`, `search`, `nav` and `sections`                          |
 | `sections` | by name: `title`, `description`, `url`, `sidebar` and `pages`, in order                                                       |
 | `nav`      | the menu for the page being drawn, each entry with `name`, `url` and `current`                                                |
 | `page`     | `title`, `description`, `content`, `rest`, `headings`, `path`, `url`, `section`, `nav_title`, `weight`, `updated`, `reviewed` |
 | `section`  | on an index page, the section it lists                                                                                        |
 | `data`     | the `[data]` table                                                                                                            |
+| `languages` | the same page in each language of the site, each with `code`, `name`, `url`, `current` and `missing`, none with 1 language    |
+| `t`        | a function: `t("Next")` gives the word in the language of the page, or the English text without one                           |
 
 Each entry of `pages` has `title`, `nav_title`, `description`, `url`, `weight` and `section`.  
 The content is HTML already, so it is not escaped.  
 Everything else is, except the slash.
+
+`site.lang` is the code of the language of the page.  
+`page.lang` is the language of its text, the default one for a page not translated yet, and `page.missing` says so.  
+`site.base_path` leads to the pages and the static files of the language, and `site.root_path` to the assets and the default language.  
+A template that names an asset by its address writes `{{ site.root_path }}/img/x.svg`.  
+`{% include "partials/languages.html" %}` draws the switch of languages in any theme.
 
 A version of a documentation also gives `site.version` and `versions`, which [Versions of a documentation](../05-publish/01-versions.md#templates) describes.

@@ -22,6 +22,7 @@ Findings are printed as `file:line:column: rule: message` and the exit code is 1
 | `image-alt`         | on      | an image with no alt text                                                                                                                                                  |
 | `site-annotation`   | on      | a `<!-- site: ... -->` comment that does not hold, a `replace` or `widget` with no `end`, a widget file that does not read, a scene step that names an id its figure lacks |
 | `colors-contrast`   | on      | text colours of a site whose contrast is under 4.5 to 1, in `dkt site` only                                                                                                |
+| `i18n-missing`      | on      | a document whose twin, `NAME.CODE.md`, is missing in a language that other documents have a twin in                                                                          |
 | `page-stale`        | off     | a page overdue for a review, in `dkt site` only, with `stale_after`                                                                                                        |
 | `heading-single-h1` | off     | more than one level one heading                                                                                                                                            |
 | `fence-lang`        | off     | a fenced code block with no language                                                                                                                                       |

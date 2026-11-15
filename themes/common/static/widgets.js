@@ -2,6 +2,8 @@
 // Without this script the blocks stay as they are written and the page reads the same.
 (function () {
   "use strict";
+  // The words of the interface in the language of the page, from the table that the site writes in it.
+  var tr = (function () { var t = {}; try { t = JSON.parse(document.getElementById("dkt-strings").textContent) || {}; } catch (e) { /* English */ } return function (s) { return t[s] || s; }; })();
 
   var prefix = "dkt:" + location.pathname + ":";
   var script = document.currentScript && document.currentScript.src;
@@ -57,16 +59,16 @@
     Array.prototype.forEach.call(blocks, function (pre) {
       var code = pre.querySelector("code");
       if (!code || pre.querySelector(".dkt-copy") || pre.classList.contains("dkt-screen")) return;
-      var copy = make("button", "dkt-copy", "Copy");
+      var copy = make("button", "dkt-copy", tr("Copy"));
       copy.type = "button";
-      copy.setAttribute("aria-label", "Copy the code");
+      copy.setAttribute("aria-label", tr("Copy the code"));
       copy.addEventListener("click", function () {
         var text = code.textContent;
         var done = function () {
-          copy.textContent = "Copied";
+          copy.textContent = tr("Copied");
           copy.setAttribute("data-done", "");
           setTimeout(function () {
-            copy.textContent = "Copy";
+            copy.textContent = tr("Copy");
             copy.removeAttribute("data-done");
           }, 1500);
         };
@@ -259,7 +261,7 @@
       });
       items.forEach(function (item, i) {
         item.classList.toggle("dkt-current", i === current);
-        buttons[i].textContent = done[i] ? "Undo" : "Mark as done";
+        buttons[i].textContent = done[i] ? tr("Undo") : tr("Mark as done");
       });
       bar.set(count, items.length);
       save(id, done);
@@ -286,7 +288,7 @@
     }
     var result = make("p", "dkt-result");
     result.setAttribute("role", "status");
-    var again = button("Try again", function () {
+    var again = button(tr("Try again"), function () {
       show(null);
       save(id, null);
     });
@@ -300,7 +302,7 @@
         choice.setAttribute("aria-checked", chosen === i ? "true" : "false");
         choice.setAttribute("aria-disabled", chosen === null ? "false" : "true");
       });
-      result.textContent = chosen === null ? "" : chosen === answer ? "Correct." : "Not quite.";
+      result.textContent = chosen === null ? "" : chosen === answer ? tr("Correct.") : tr("Not quite.");
       again.hidden = chosen === null;
       after.forEach(function (node) {
         node.hidden = chosen === null;
@@ -359,7 +361,7 @@
   function showLarger(image) {
     if (!lightbox) {
       lightbox = make("dialog", "dkt-lightbox");
-      lightbox.setAttribute("aria-label", "Enlarged picture");
+      lightbox.setAttribute("aria-label", tr("Enlarged picture"));
       lightbox.appendChild(make("img"));
       lightbox.addEventListener("click", function () {
         lightbox.close();
@@ -434,7 +436,7 @@
     }
     function words(playing) {
       if (!toggle) return;
-      toggle.setAttribute("aria-label", playing ? "Pause the automatic scroll" : "Play the automatic scroll");
+      toggle.setAttribute("aria-label", playing ? tr("Pause the automatic scroll") : tr("Play the automatic scroll"));
       toggle.setAttribute("data-state", playing ? "playing" : "paused");
     }
     function halt() {
@@ -544,7 +546,7 @@
         var image = node.tagName === "IMG" ? node : node.querySelector("img");
         var zoom = make("button", "dkt-zoom");
         zoom.type = "button";
-        zoom.setAttribute("aria-label", "Enlarge: " + (image.alt || "picture"));
+        zoom.setAttribute("aria-label", tr("Enlarge: ") + (image.alt || "picture"));
         node.parentNode.insertBefore(zoom, node);
         zoom.appendChild(node);
       });
@@ -606,11 +608,11 @@
     }
 
     var controls = make("div", "dkt-controls");
-    var previous = iconButton("previous", "Previous slides", function () {
+    var previous = iconButton("previous", tr("Previous slides"), function () {
       halt();
       go(position() - 1);
     });
-    var following = iconButton("next", "Next slides", function () {
+    var following = iconButton("next", tr("Next slides"), function () {
       halt();
       go(position() + 1);
     });
@@ -618,7 +620,7 @@
     var marks = slides.map(function (slide, i) {
       var dot = make("button", "dkt-dot");
       dot.type = "button";
-      dot.setAttribute("aria-label", "Show slides from " + (i + 1));
+      dot.setAttribute("aria-label", tr("Show slides from ") + (i + 1));
       dot.addEventListener("click", function () {
         halt();
         go(pad + i);
@@ -656,7 +658,7 @@
     }
     function label(playing) {
       if (!toggle) return;
-      toggle.setAttribute("aria-label", playing ? "Pause the automatic scroll" : "Play the automatic scroll");
+      toggle.setAttribute("aria-label", playing ? tr("Pause the automatic scroll") : tr("Play the automatic scroll"));
       toggle.setAttribute("data-state", playing ? "playing" : "paused");
     }
     function tick() {
@@ -773,7 +775,7 @@
       toggle.innerHTML = links[0].innerHTML;
       var menu = make("ul", "dkt-choice-menu");
       menu.hidden = true;
-      menu.appendChild(make("li", "dkt-choice-header", "Defined in sections:"));
+      menu.appendChild(make("li", "dkt-choice-header", tr("Defined in sections:")));
       Array.prototype.slice.call(links, 1).forEach(function (link) {
         var item = make("li");
         item.appendChild(link);
@@ -921,12 +923,12 @@
     // The progress of the presentation: a cell for each slide, filled by the narrations that were told.
     var progress = make("div", "dkt-slides-progress");
     progress.setAttribute("role", "progressbar");
-    progress.setAttribute("aria-label", "Progress of the presentation");
+    progress.setAttribute("aria-label", tr("Progress of the presentation"));
     progress.setAttribute("aria-valuemin", "1");
     progress.setAttribute("aria-valuemax", String(list.length));
     var titles = list.map(function (slide, at) {
       var heading = slide.querySelector("h1, h2");
-      return heading ? heading.textContent.replace(/\s+/g, " ").trim() : "Slide " + (at + 1);
+      return heading ? heading.textContent.replace(/\s+/g, " ").trim() : tr("Slide ") + (at + 1);
     });
     var cells = list.map(function (slide, at) {
       var cell = make("button", "dkt-prog-cell");
@@ -1061,7 +1063,7 @@
         });
         count.textContent = s.slide + 1 + " / " + list.length;
         progress.setAttribute("aria-valuenow", String(s.slide + 1));
-        progress.setAttribute("aria-valuetext", "Slide " + (s.slide + 1) + " of " + list.length + ": " + titles[s.slide]);
+        progress.setAttribute("aria-valuetext", tr("Slide ") + (s.slide + 1) + tr(" of ") + list.length + ": " + titles[s.slide]);
         drawn.slide = s.slide;
         if (s.presenting) history.replaceState(null, "", "#slide-" + (s.slide + 1));
         announce();
@@ -1079,10 +1081,10 @@
         say(text);
         drawn.caption = text;
       }
-      if (playButton.getAttribute("aria-label") !== v.label) {
+      if (playButton.getAttribute("aria-label") !== tr(v.label)) {
         playButton.innerHTML = icon(v.label === "Pause" ? "pause" : "play");
-        playButton.setAttribute("aria-label", v.label);
-        playButton.title = v.label;
+        playButton.setAttribute("aria-label", tr(v.label));
+        playButton.title = tr(v.label);
       }
       status.hidden = !s.broken;
       var glide = { TIMER: true, VOICE_DONE: true, PLAY: true, HIDE: true, AUTO: true };
@@ -1128,7 +1130,7 @@
       root.classList.add("dkt-presenting");
       document.documentElement.classList.add("dkt-presenting");
       root.setAttribute("role", "dialog");
-      root.setAttribute("aria-label", "Presentation: " + titles[0]);
+      root.setAttribute("aria-label", tr("Presentation: ") + titles[0]);
       root.tabIndex = -1;
       root.focus({ preventScroll: true });
       drawn.slide = -1;
@@ -1192,12 +1194,12 @@
       root.classList.toggle("dkt-notes", on);
       notesButton.setAttribute("aria-pressed", String(root.classList.contains("dkt-notes")));
     }
-    var rewind = control("rewind", "Back to the start of the slide", "RESTART");
-    var previous = control("previous", "Previous step", "PREV");
-    var playButton = control("play", "Play", "PLAY");
-    var next = control("next", "Next step", "NEXT");
+    var rewind = control("rewind", tr("Back to the start of the slide"), "RESTART");
+    var previous = control("previous", tr("Previous step"), "PREV");
+    var playButton = control("play", tr("Play"), "PLAY");
+    var next = control("next", tr("Next step"), "NEXT");
     // The voice that failed again and again is given up, and the bar says so.
-    var status = make("span", "dkt-slides-status", "Voice unavailable");
+    var status = make("span", "dkt-slides-status", tr("Voice unavailable"));
     status.setAttribute("role", "status");
     status.hidden = true;
     // The next slide follows the last narration of a slide, unless the person turned that off.
@@ -1206,19 +1208,19 @@
     var wantCaptions = true;
     try { wantCaptions = localStorage.getItem("dkt-captions") !== "off"; } catch (e) { /* the default holds */ }
     root.classList.toggle("dkt-captions", wantCaptions);
-    var auto = toggle("Auto", "auto", "Show the next slide when the narration ends", autoOn, function (on) {
+    var auto = toggle(tr("Auto"), "auto", tr("Show the next slide when the narration ends"), autoOn, function (on) {
       try { localStorage.setItem("dkt-auto", on ? "on" : "off"); } catch (e) { /* kept for this visit only */ }
       dispatch({ type: "AUTO", on: on });
     });
-    var cc = toggle("Captions", "cc", "Show the text of the narration", wantCaptions, function (on) {
+    var cc = toggle(tr("Captions"), "cc", tr("Show the text of the narration"), wantCaptions, function (on) {
       root.classList.toggle("dkt-captions", on);
       try { localStorage.setItem("dkt-captions", on ? "on" : "off"); } catch (e) { /* kept for this visit only */ }
     });
-    var notesButton = toggle("Notes", "notes", "Show the notes of the slide", false, toggleNotes);
-    var presenterButton = button("Presenter", openPresenter);
-    presenterButton.title = "Open the presenter window";
+    var notesButton = toggle(tr("Notes"), "notes", tr("Show the notes of the slide"), false, toggleNotes);
+    var presenterButton = button(tr("Presenter"), openPresenter);
+    presenterButton.title = tr("Open the presenter window");
     presenterButton.className += " dkt-slides-presenter";
-    var close = button("Close", function () {
+    var close = button(tr("Close"), function () {
       dispatch({ type: "LEAVE" });
     });
     // A deck without narration has nothing to play, and a deck without caption nothing to show under the slide.
@@ -1238,11 +1240,11 @@
     root.insertBefore(bar, root.firstChild);
     root.insertBefore(progress, bar);
     root.appendChild(caption);
-    var meta = list.length + (list.length === 1 ? " slide" : " slides") + (narrated ? " · with voice" : "");
+    var meta = list.length + (list.length === 1 ? tr(" slide") : tr(" slides")) + (narrated ? tr(" · with voice") : "");
     open.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 4.5v15l13-7.5z"/></svg>' +
-      '<span class="dkt-slides-label">Present</span><span class="dkt-slides-meta"></span>';
+      '<span class="dkt-slides-label">' + tr("Present") + '</span><span class="dkt-slides-meta"></span>';
     open.querySelector(".dkt-slides-meta").textContent = meta;
-    open.setAttribute("aria-label", "Present, " + meta);
+    open.setAttribute("aria-label", tr("Present, ") + meta);
     entry.appendChild(open);
     root.parentNode.insertBefore(entry, root);
 
@@ -1271,20 +1273,20 @@
         }
       };
     }
-    var PRESENTER = '<!doctype html><meta charset="utf-8"><title>Presenter</title>' +
+    var PRESENTER = '<!doctype html><meta charset="utf-8"><title>' + tr("Presenter") + '</title>' +
       '<style>body{margin:0;font:16px/1.5 system-ui,sans-serif;background:#10161a;color:#e6edf0;display:grid;grid-template-rows:auto 1fr auto;height:100vh}' +
       'header,footer{display:flex;gap:12px;align-items:center;padding:10px 16px;background:#182127}header b{font-size:20px}' +
       '#timer{margin-left:auto;font:600 22px ui-monospace,monospace}main{display:grid;grid-template-columns:2fr 1fr;gap:16px;padding:16px;min-height:0}' +
-      '#notes{overflow:auto;font-size:22px;line-height:1.5}#notes:empty:before{content:"No notes for this slide.";color:#8aa0a8}' +
+      '#notes{overflow:auto;font-size:22px;line-height:1.5}#notes:empty:before{content:' + JSON.stringify(tr("No notes for this slide.")) + ';color:#8aa0a8}' +
       'aside{border-left:1px solid #2a3a42;padding-left:16px}small{display:block;color:#8aa0a8;text-transform:uppercase;letter-spacing:.08em;font-size:12px}' +
       'button{font:inherit;color:inherit;background:#22313a;border:1px solid #3a4f5a;border-radius:8px;padding:8px 16px;cursor:pointer}button:hover{border-color:#6fb3c7}' +
       '</style><header><b id="at">-</b><span id="title"></span><span id="timer">0:00</span></header>' +
-      '<main><section><small>Notes</small><div id="notes"></div></section><aside><small>Next</small><p id="next"></p></aside></main>' +
-      '<footer><button id="prev">Previous</button><button id="nextb">Next</button><button id="reset">Reset the timer</button></footer>' +
+      '<main><section><small>' + tr("Notes") + '</small><div id="notes"></div></section><aside><small>' + tr("Next") + '</small><p id="next"></p></aside></main>' +
+      '<footer><button id="prev">' + tr("Previous") + '</button><button id="nextb">' + tr("Next") + '</button><button id="reset">' + tr("Reset the timer") + '</button></footer>' +
       '<script>' +
       'var ch=new BroadcastChannel("dkt-slides:"+(window.opener?window.opener.location.pathname:""));var data={titles:[],notes:[]},cur=0,count=0,t0=Date.now();' +
       'function show(){document.getElementById("at").textContent=(cur+1)+" / "+count;document.getElementById("title").textContent=data.titles[cur]||"";' +
-      'document.getElementById("notes").innerHTML=data.notes[cur]||"";document.getElementById("next").textContent=cur+1<count?data.titles[cur+1]:"The end of the deck"}' +
+      'document.getElementById("notes").innerHTML=data.notes[cur]||"";document.getElementById("next").textContent=cur+1<count?data.titles[cur+1]:' + JSON.stringify(tr("The end of the deck")) + '}' +
       'ch.onmessage=function(e){var m=e.data;if(m.kind!=="state")return;if(m.titles)data=m;cur=m.slide;count=m.count;show()};' +
       'ch.postMessage({kind:"hello"});' +
       'function cmd(t){ch.postMessage({kind:"cmd",type:t})}' +

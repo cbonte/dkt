@@ -226,7 +226,9 @@ fn inline(text: &str) -> String {
 /// `prefix` makes the ids of the figure unique in the page.
 pub fn expand(body: &str, dir: Option<&Path>, prefix: &str, served: Served<'_>) -> Result<String> {
     let spec: Spec = toml::from_str(body).context("the block does not read as TOML")?;
-    let in_dir = |name: &str| dir.map_or_else(|| name.into(), |d| d.join(name));
+    // The build of a language reads the twin of a file when it exists.
+    let in_dir =
+        |name: &str| crate::site::lang::file(dir.map_or_else(|| name.into(), |d| d.join(name)));
     let svg_path = in_dir(&spec.figure);
     let svg = std::fs::read_to_string(&svg_path)
         .with_context(|| format!("the block names {}, which cannot be read", spec.figure))?;

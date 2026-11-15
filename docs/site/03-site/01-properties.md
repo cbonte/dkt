@@ -88,7 +88,7 @@ It is a TOML file.
 
 | Table         | What it says                                                                                                                                       |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `[site]`      | `dir`, `title`, `description`, `base_url`, `templates`, `static`, `theme`, `search`, `previews`, `llms`, `versions`, `latest`                      |
+| `[site]`      | `dir`, `title`, `description`, `base_url`, `templates`, `static`, `theme`, `search`, `previews`, `llms`, `versions`, `latest`, `languages`         |
 | `[[nav]]`     | a menu entry: `name`, `url`, and `section` to keep it current in a section                                                                         |
 | `[home]`      | the page at the root: a `src` document that the template shows, and its `template`                                                                 |
 | `[[section]]` | a group of pages with an index of its own: `name`, `url`, `title`, `description`, `template`, `sidebar`, `index`, `dir`                            |
@@ -136,6 +136,51 @@ order = ["using", "safety"]
 ```
 
 The path of `base_url` prefixes every address of the site, so a site published under a project name works, and `--base-url` replaces it to look at a build elsewhere.
+
+## A site in several languages
+
+<!-- site: alias words="bilingual translation i18n french twin" -->
+
+The key `languages` of `[site]` lists the codes of the languages of the site, the default one first.
+
+```toml
+[site]
+dir = "docs/site"
+languages = ["en", "fr"]
+```
+
+A file `NAME.EXT` has a twin `NAME.CODE.EXT` beside it in the language CODE.  
+The build of a language reads the twin of each file when it exists, and the file itself otherwise.  
+Only a declared code makes a twin, so `v1.2.md` stays a document of its own.
+
+| Text the site shows               | Its twin in French                                                     |
+| --------------------------------- | ---------------------------------------------------------------------- |
+| a document                        | `install.fr.md`, with its title, captions, slides and `scenes` blocks |
+| a title of a section or a group   | the twin of the `index.md` of its folder, `index.fr.md`                |
+| an image, a figure, a scene file  | `fig.fr.svg`, `load.fr.scenes`, when the words differ                  |
+| a narration clip or a sound       | `narration/proofing-1-1.fr.mp3`                                        |
+| a table or a session of a widget  | `rules.fr.tsv`, `run.fr.cast`                                          |
+| an included properties file       | `components/bread.fr.toml`, which replaces `components/bread.toml`     |
+| a data file                       | `data/site.fr.toml`, which replaces `data/site.toml`                   |
+| a template of the site            | `templates/index.fr.html`, which replaces `templates/index.html`       |
+
+The default language is built at the addresses of a site with 1 language.  
+Another language is built below its code, at the same paths: `/bread/starter/` and `/fr/bread/starter/`.  
+The assets are served once, at the root, and every language shares them.  
+The static files of the theme and of the site are copied below each language, with its own search index, `llms.txt` and `widgets.json`.
+
+Every page knows the same page in each language.  
+The built-in themes show a switch of languages in their header, and every page gets a `link rel="alternate"` for each language.  
+A document without a twin is still built in the other language: its page shows the default language, starts with a line that says it is not translated yet, and the switch marks it.  
+The build lists each one as `i18n-missing` and goes on.  
+`enable = ["i18n-missing"]` in `[lint]` stops the build instead, for a site whose translation is complete.  
+`dkt lint` reports the same documents.
+
+dkt writes the words of its interface in the language of the page: the search box, the slide bar, the player of scenes, the pager and the widgets.  
+It holds them in English and in French.  
+A language without a table keeps the English words.
+
+A site with no `languages` sees none of this: its pages and its addresses stay as they were, in English.
 
 ## Properties in several files
 

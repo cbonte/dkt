@@ -12,11 +12,16 @@ use anyhow::{Context, Result, bail};
 pub const DIR: &str = "data";
 
 /// The keys of the files of `dir`, in the order of their names, each with the file it comes from.
-fn read(dir: &Path) -> Result<Vec<(String, toml::Table)>> {
+/// A twin in one of the languages `codes` is not a file of its own: the build of its language reads it in place of its file.
+fn read(dir: &Path, codes: &[String]) -> Result<Vec<(String, toml::Table)>> {
     let mut files: Vec<_> = std::fs::read_dir(dir)
         .with_context(|| format!("cannot read {}", dir.display()))?
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter(|p| p.is_file() && p.extension().is_some_and(|x| x == "toml"))
+        .filter(|p| {
+            !p.file_name()
+                .is_some_and(|n| super::lang::is_twin(&n.to_string_lossy(), codes))
+        })
         .collect();
     files.sort();
     let mut out = Vec::new();
@@ -25,6 +30,7 @@ fn read(dir: &Path) -> Result<Vec<(String, toml::Table)>> {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
+        let file = super::lang::file(file);
         let body = std::fs::read_to_string(&file)
             .with_context(|| format!("cannot read {}", file.display()))?;
         let table: toml::Table = toml::from_str(&body)
@@ -66,7 +72,8 @@ pub fn expand(text: String, config: &Path) -> Result<String> {
     let Ok(doc) = text.parse::<toml::Table>() else {
         return Ok(text);
     };
-    let merged = merge(doc, read(&dir)?)?;
+    let codes = super::lang::declared(&doc);
+    let merged = merge(doc, read(&dir, &codes)?)?;
     toml::to_string(&merged).context("cannot write the properties with the data")
 }
 

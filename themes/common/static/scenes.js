@@ -15,18 +15,20 @@
 //   [data-source="key"]    a set of the figure that the person can choose
 //   [data-target="key"]    an end that sources link to
 (() => {
+  // The words of the interface in the language of the page, from the table that the site writes in it.
+  var tr = (function () { var t = {}; try { t = JSON.parse(document.getElementById("dkt-strings").textContent) || {}; } catch (e) { /* English */ } return function (s) { return t[s] || s; }; })();
   const Run = window.DktScenes, Kit = window.DktScenesKit, Snd = window.DktSound;
   if (!Run || !Kit || !Snd) return;
 
   const DEFAULT_LABELS = {
-    now: "Now", play: "Play", pause: "Pause", resume: "Resume", again: "Play again",
-    playLabel: "Play the scene", againLabel: "Play the scene again",
-    step: "Step {n} of {m}", goTo: "Go to step {n}", previous: "Previous", next: "Next",
-    previousLabel: "Previous step", nextLabel: "Next step", restartLabel: "Back to the first step",
-    sound: "Sound", volume: "Volume", effects: "Effects", music: "Music", voice: "Voice", fullscreen: "Full screen", exitFullscreen: "Exit full screen",
-    controls: "Scene controls", transport: "Playback", tools: "Sound and display", finished: "Finished", upNext: "Up next", goNext: "Go now", inSeconds: "in {n} s", stay: "Stay here", firstScene: "Back to the first scene", deeper: "Go deeper", scenes: "Scenes", steps: "Steps", parts: "Parts of the figure",
-    source: "Source", target: "Target", to: "Links to", from: "Linked from",
-    failed: "This scene could not be played.",
+    now: tr("Now"), play: tr("Play"), pause: tr("Pause"), resume: tr("Resume"), again: tr("Play again"),
+    playLabel: tr("Play the scene"), againLabel: tr("Play the scene again"),
+    step: tr("Step {n} of {m}"), goTo: tr("Go to step {n}"), previous: tr("Previous"), next: tr("Next"),
+    previousLabel: tr("Previous step"), nextLabel: tr("Next step"), restartLabel: tr("Back to the first step"),
+    sound: tr("Sound"), volume: tr("Volume"), effects: tr("Effects"), music: tr("Music"), voice: tr("Voice"), fullscreen: tr("Full screen"), exitFullscreen: tr("Exit full screen"),
+    controls: tr("Scene controls"), transport: tr("Playback"), tools: tr("Sound and display"), finished: tr("Finished"), upNext: tr("Up next"), goNext: tr("Go now"), inSeconds: tr("in {n} s"), stay: tr("Stay here"), firstScene: tr("Back to the first scene"), deeper: tr("Go deeper"), scenes: tr("Scenes"), steps: tr("Steps"), parts: tr("Parts of the figure"),
+    source: tr("Source"), target: tr("Target"), to: tr("Links to"), from: tr("Linked from"),
+    failed: tr("This scene could not be played."),
   };
   // How long the moves that play once last, by name.
   const MOVES = {breathe: 900, beat: 550, speak: 400, draw: 500, glow: 700};

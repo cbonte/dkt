@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 
+use super::lang;
+
 /// The names of the document of a folder that gives its title, and the index page of a section.
 const INDEX: [&str; 2] = ["index.md", "readme.md"];
 
@@ -51,11 +53,16 @@ fn list(dir: &Path) -> Result<Vec<(String, PathBuf)>> {
     Ok(out)
 }
 
-/// The documents of a folder, in order, without its index document.
-fn documents(dir: &Path) -> Result<Vec<String>> {
+/// The documents of a folder, in order, without its index document and the twins of the documents in the languages `codes`.
+fn documents(dir: &Path, codes: &[String]) -> Result<Vec<String>> {
     Ok(list(dir)?
         .into_iter()
-        .filter(|(name, path)| path.is_file() && name.ends_with(".md") && !is_index(name))
+        .filter(|(name, path)| {
+            path.is_file()
+                && name.ends_with(".md")
+                && !is_index(name)
+                && !lang::is_twin(name, codes)
+        })
         .map(|(name, _)| name)
         .collect())
 }
@@ -69,8 +76,9 @@ fn index_of(dir: &Path) -> Result<Option<String>> {
 }
 
 /// The text of the first heading of level 1 of a document, outside its code blocks.
+/// The build of a language reads the twin of the document.
 fn heading(path: &Path) -> Option<String> {
-    let text = std::fs::read_to_string(path).ok()?;
+    let text = std::fs::read_to_string(lang::file(path.to_path_buf())).ok()?;
     let mut fence = false;
     for line in text.lines() {
         if line.trim_start().starts_with("```") || line.trim_start().starts_with("~~~") {
@@ -85,7 +93,7 @@ fn heading(path: &Path) -> Option<String> {
 
 /// The first paragraph after the first heading of level 1 of a document, on one line.
 fn lede(path: &Path) -> Option<String> {
-    let text = std::fs::read_to_string(path).ok()?;
+    let text = std::fs::read_to_string(lang::file(path.to_path_buf())).ok()?;
     let mut lines = text.lines().skip_while(|l| !l.starts_with("# ")).skip(1);
     let first = lines.find(|l| !l.trim().is_empty())?;
     if first.starts_with(['#', '`', '|', '-', '*', '>', '<', '!']) {
@@ -119,7 +127,12 @@ fn page(src: String, section: &str, file: &str) -> toml::Value {
 }
 
 /// The tables that a section with a `dir` stands for: its pages, its groups and its index.
-fn tables(section: &mut toml::Table, root: &Path, pages: &mut Vec<toml::Value>) -> Result<()> {
+fn tables(
+    section: &mut toml::Table,
+    root: &Path,
+    codes: &[String],
+    pages: &mut Vec<toml::Value>,
+) -> Result<()> {
     let name = section
         .get("name")
         .and_then(toml::Value::as_str)
@@ -150,7 +163,7 @@ fn tables(section: &mut toml::Table, root: &Path, pages: &mut Vec<toml::Value>) 
             section.insert("description".into(), text.into());
         }
     }
-    for file in documents(&here)? {
+    for file in documents(&here, codes)? {
         pages.push(page(format!("{dir}/{file}"), &name, &file));
     }
     let mut groups: Vec<toml::Value> = Vec::new();
@@ -158,7 +171,7 @@ fn tables(section: &mut toml::Table, root: &Path, pages: &mut Vec<toml::Value>) 
         if !path.is_dir() {
             continue;
         }
-        let files = documents(&path)?;
+        let files = documents(&path, codes)?;
         if files.is_empty() {
             continue;
         }
@@ -362,9 +375,10 @@ pub fn expand(text: String, config: &Path) -> Result<String> {
         return Ok(text);
     }
     let mut pages = Vec::new();
+    let codes = lang::declared(&doc);
     if let Some(toml::Value::Array(list)) = doc.get_mut("section") {
         for section in list.iter_mut().filter_map(toml::Value::as_table_mut) {
-            tables(section, &root, &mut pages)?;
+            tables(section, &root, &codes, &mut pages)?;
         }
     }
     add_pages(&mut doc, pages)?;

@@ -347,3 +347,9 @@ html.dkt-presenting { overflow: hidden; }
 
 /* A second window has no use on a phone, and the bar keeps its other buttons in view. */
 @media (max-width: 640px) { .dkt-slides-presenter { display: none; } .dkt-slides-toggles { flex-wrap: wrap; justify-content: center; } }
+
+/* The switch of languages, and the line of a page not translated yet. */
+.dkt-languages { display: inline-flex; align-items: center; gap: .5em; font-size: 14px; }
+.dkt-languages > b { font-weight: 600; }
+.dkt-languages > a.dkt-missing { opacity: .7; text-decoration-style: dotted; }
+.dkt-untranslated { margin: 0 0 1em; padding: .5em .9em; border-left: 3px solid var(--accent, #c2410c); background: var(--surface, #f6f7f9); color: var(--muted, #5b6370); font-size: .9em; }

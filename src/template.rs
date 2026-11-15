@@ -52,7 +52,19 @@ fn load(
             }
         }
     }
-    Ok(builtin.and_then(|b| b.template(name)).map(str::to_owned))
+    Ok(builtin
+        .and_then(|b| b.template(name))
+        .or_else(|| crate::theme::common_template(name))
+        .map(str::to_owned))
+}
+
+/// The text of `text` in the language of the page, from the table `strings` that the caller gives.
+fn translate(state: &minijinja::State, text: String) -> String {
+    state
+        .lookup("strings")
+        .and_then(|table| table.get_attr(&text).ok())
+        .and_then(|value| value.as_str().map(str::to_owned))
+        .unwrap_or(text)
 }
 
 /// A template environment that escapes text for HTML, and reads templates from `dirs`, the first
@@ -60,6 +72,7 @@ fn load(
 pub fn environment(dirs: Vec<PathBuf>, builtin: Option<&'static Builtin>) -> Environment<'static> {
     let mut env = Environment::new();
     env.set_loader(move |name| load(&dirs, builtin, name));
+    env.add_function("t", translate);
     env.set_formatter(|out, state, value| match value.as_str() {
         Some(text) if matches!(state.auto_escape(), AutoEscape::Html) && !value.is_safe() => {
             out.write_str(&light_escape(text))?;

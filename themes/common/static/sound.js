@@ -9,6 +9,8 @@
 //
 // The sound stays silent until `enable(true)` is called from a gesture of the person.
 (() => {
+  // The words of the interface in the language of the page, from the table that the site writes in it.
+  var tr = (function () { var t = {}; try { t = JSON.parse(document.getElementById("dkt-strings").textContent) || {}; } catch (e) { /* English */ } return function (s) { return t[s] || s; }; })();
   const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
   const level = (v, least) => clamp(Number.isFinite(+v) ? +v : least, 0, 1);
   // A shift of `semitones` as a ratio of frequencies.
@@ -516,7 +518,7 @@
     };
   }
 
-  const LABELS = {sound: "Sound", volume: "Volume", fx: "Effects", music: "Music", voice: "Voice", speed: "Speed of the voice"};
+  const LABELS = {sound: tr("Sound"), volume: tr("Volume"), fx: tr("Effects"), music: tr("Music"), voice: tr("Voice"), speed: tr("Speed of the voice")};
 
   // The controls of the sound: the Sound button, a volume and a button for each of the `channels` that the page plays.
   // The Sound button is a mark with no text, pressed while the sound is on.

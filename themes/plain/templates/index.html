@@ -6,9 +6,9 @@
 {% if site.description %}<p>{{ site.description }}</p>{% endif %}
 {% if data.install %}<pre><code>{{ data.install }}</code></pre>{% endif %}
 {% if versions and not site.version %}
-<h2>Versions</h2>
+<h2>{{ t("Versions") }}</h2>
 <ul>
-{% for v in versions %}<li><a href="{{ v.url }}">{{ v.data.title or v.name }}{% if v.latest %} (latest){% elif v.data.status %} ({{ v.data.status }}){% endif %}</a></li>
+{% for v in versions %}<li><a href="{{ v.url }}">{{ v.data.title or v.name }}{% if v.latest %} ({{ t("latest") }}){% elif v.data.status %} ({{ v.data.status }}){% endif %}</a></li>
 {% endfor %}
 </ul>
 {% endif %}

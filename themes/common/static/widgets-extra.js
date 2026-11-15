@@ -3,6 +3,8 @@
 // Under node, the file gives the logic of the scenes and the terminal screen, which need no page.
 (function () {
   "use strict";
+  // The words of the interface in the language of the page, from the table that the site writes in it.
+  var tr = (function () { var t = {}; try { t = JSON.parse(document.getElementById("dkt-strings").textContent) || {}; } catch (e) { /* English */ } return function (s) { return t[s] || s; }; })();
 
   if (typeof module === "object" && module.exports) {
     module.exports = {
@@ -752,8 +754,8 @@
     var bar = make("div", "dkt-tablebar");
     var input = make("input");
     input.type = "search";
-    input.placeholder = "Filter";
-    input.setAttribute("aria-label", "Filter the rows");
+    input.placeholder = tr("Filter");
+    input.setAttribute("aria-label", tr("Filter the rows"));
     var count = make("span", "dkt-count");
     count.setAttribute("role", "status");
     bar.appendChild(input);
@@ -839,7 +841,7 @@
     slider.min = "0";
     slider.max = "100";
     slider.value = "50";
-    slider.setAttribute("aria-label", "Show more of " + (names[0] || "the first picture") + " or of " + (names[1] || "the second"));
+    slider.setAttribute("aria-label", tr("Show more of ") + (names[0] || "the first picture") + " or of " + (names[1] || "the second"));
     var handle = make("span", "dkt-handle");
     var tags = [make("span", "dkt-tag dkt-tag-left", names[0]), make("span", "dkt-tag dkt-tag-right", names[1])];
     function move() {
@@ -912,7 +914,7 @@
     var views = { Unified: unified, "Side by side": split };
     var switcher = make("div", "dkt-switch");
     var buttons = Object.keys(views).map(function (name) {
-      var button = make("button", "dkt-button", name);
+      var button = make("button", "dkt-button", tr(name));
       button.type = "button";
       button.addEventListener("click", function () {
         show(name);
@@ -1003,7 +1005,7 @@
     var svg = node("svg", {
       viewBox: "0 0 " + width + " " + height,
       role: "img",
-      "aria-label": "Chart of the table",
+      "aria-label": tr("Chart of the table"),
       "font-size": "12",
       fill: "currentColor",
     });
@@ -1058,7 +1060,7 @@
     view.appendChild(legend);
     var switcher = make("div", "dkt-switch");
     var buttons = ["Chart", "Table"].map(function (name) {
-      var button = make("button", "dkt-button", name);
+      var button = make("button", "dkt-button", tr(name));
       button.type = "button";
       button.addEventListener("click", function () {
         show(name);
@@ -1095,16 +1097,16 @@
     var face = make("div", "dkt-card");
     face.tabIndex = 0;
     face.setAttribute("role", "button");
-    face.setAttribute("aria-label", "Turn the card");
+    face.setAttribute("aria-label", tr("Turn the card"));
     var bar = dkt.progress();
     var actions = make("div", "dkt-actions");
-    var again = dkt.button("Again", function () {
+    var again = dkt.button(tr("Again"), function () {
       move(false);
     });
     var got = dkt.button("I know it", function () {
       move(true);
     });
-    var reset = dkt.button("Start again", function () {
+    var reset = dkt.button(tr("Start again"), function () {
       known = [];
       dkt.save(id, known);
       order = cards.map(function (card, k) {
@@ -1198,7 +1200,7 @@
       mark.type = "button";
       mark.style.left = at[0] + "%";
       mark.style.top = at[1] + "%";
-      mark.setAttribute("aria-label", "Note " + (k + 1) + ": " + items[k].textContent.trim().slice(0, 80));
+      mark.setAttribute("aria-label", tr("Note ") + (k + 1) + ": " + items[k].textContent.trim().slice(0, 80));
       stage.appendChild(mark);
       return mark;
     });
@@ -1314,18 +1316,18 @@
     var at = 0;
     var running = false;
     var finished = false;
-    var play = dkt.button("Play", function () {
+    var play = dkt.button(tr("Play"), function () {
       if (finished) restart();
       else toggle();
     });
-    var again = dkt.button("Restart", function () {
+    var again = dkt.button(tr("Restart"), function () {
       restart();
     });
     var bar = make("div", "dkt-controls");
     bar.appendChild(play);
     bar.appendChild(again);
     function label() {
-      play.textContent = finished ? "Replay" : running ? "Pause" : "Play";
+      play.textContent = finished ? tr("Replay") : running ? tr("Pause") : tr("Play");
     }
     function show(n) {
       frames.forEach(function (frame, i) {
@@ -1403,18 +1405,18 @@
     var at = 0;
     var running = false;
     var finished = false;
-    var play = dkt.button("Play", function () {
+    var play = dkt.button(tr("Play"), function () {
       if (finished) restart();
       else toggle();
     });
-    var again = dkt.button("Restart", function () {
+    var again = dkt.button(tr("Restart"), function () {
       restart();
     });
     var bar = make("div", "dkt-controls");
     bar.appendChild(play);
     bar.appendChild(again);
     function label() {
-      play.textContent = finished ? "Replay" : running ? "Pause" : "Play";
+      play.textContent = finished ? tr("Replay") : running ? tr("Pause") : tr("Play");
     }
     function fresh() {
       screen = terminalScreen(cast.cols, cast.rows);
@@ -1513,18 +1515,18 @@
     var typing = 0;
     var running = false;
     var finished = false;
-    var play = dkt.button("Play", function () {
+    var play = dkt.button(tr("Play"), function () {
       if (finished) restart();
       else toggle();
     });
-    var again = dkt.button("Restart", function () {
+    var again = dkt.button(tr("Restart"), function () {
       restart();
     });
     var bar = make("div", "dkt-controls");
     bar.appendChild(play);
     bar.appendChild(again);
     function label() {
-      play.textContent = finished ? "Replay" : running ? "Pause" : "Play";
+      play.textContent = finished ? tr("Replay") : running ? tr("Pause") : tr("Play");
     }
     function show(all) {
       text.textContent = script.slice(0, at).join("\n") + (typing ? (at ? "\n" : "") + script[at].slice(0, typing) : "");
@@ -1949,7 +1951,7 @@
     if (!tabbed) scenes.push(steps(side));
 
     var bar = make("div", "dkt-controls dkt-scene-bar");
-    var previous = dkt.iconButton("previous", "Previous step", function () {
+    var previous = dkt.iconButton("previous", tr("Previous step"), function () {
       act("previous");
     });
     var toggle = make("button", "dkt-icon dkt-toggle");
@@ -1958,10 +1960,10 @@
     toggle.addEventListener("click", function () {
       act("toggle");
     });
-    var following = dkt.iconButton("next", "Next step", function () {
+    var following = dkt.iconButton("next", tr("Next step"), function () {
       act("next");
     });
-    var again = dkt.iconButton("restart", "Restart the scene", function () {
+    var again = dkt.iconButton("restart", tr("Restart the scene"), function () {
       act("restart");
     });
     var count = make("span", "dkt-scene-count");
@@ -2043,13 +2045,13 @@
       shown = at;
       var playing = !!(player && player.playing);
       toggle.setAttribute("data-state", playing ? "playing" : "paused");
-      toggle.setAttribute("aria-label", playing ? "Pause the scene" : "Play the scene");
+      toggle.setAttribute("aria-label", playing ? tr("Pause the scene") : tr("Play the scene"));
       previous.disabled = at <= 0;
       following.disabled = at >= n - 1;
       toggle.disabled = again.disabled = n < 2;
       count.textContent = n ? at + 1 + " / " + n : "";
       if (announce && changed && n) {
-        live.textContent = "Step " + (at + 1) + " of " + n + ": " + current.items[at].textContent.trim();
+        live.textContent = tr("Step ") + (at + 1) + " of " + n + ": " + current.items[at].textContent.trim();
       }
       if (playing && !document.hidden) {
         timer = setTimeout(advance, delay || scenePace(current.items[at].textContent));

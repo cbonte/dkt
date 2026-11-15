@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block main %}
 {{ page.content }}
-{% if page.updated or page.reviewed %}<p class="dkt-fresh">{% if page.updated %}Updated {{ page.updated }}.{% endif %}{% if page.reviewed %} Reviewed {{ page.reviewed }}.{% endif %}</p>{% endif %}
+{% if page.updated or page.reviewed %}<p class="dkt-fresh">{% if page.updated %}{{ t("Updated") }} {{ page.updated }}.{% endif %}{% if page.reviewed %} {{ t("Reviewed") }} {{ page.reviewed }}.{% endif %}</p>{% endif %}
 {% include "partials/pager.html" %}
 {% endblock %}

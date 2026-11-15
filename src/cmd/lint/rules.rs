@@ -237,8 +237,14 @@ fn check_targets(src: &Source<'_>, enabled: &HashSet<Rule>, out: &mut Vec<Findin
         let known = if path_part.is_empty() {
             Some(&own_anchors)
         } else if target.extension().is_some_and(|e| e == "md") {
-            let entry = cache.entry(target.clone()).or_insert_with(|| {
-                std::fs::read_to_string(&target)
+            // A document in a language links to the twin of a document in the same language.
+            let read = crate::site::lang::current()
+                .or_else(|| crate::site::lang::twin_code(src.path))
+                .map(|code| crate::site::lang::twin_path(&target, &code))
+                .filter(|twin| twin.is_file())
+                .unwrap_or_else(|| target.clone());
+            let entry = cache.entry(read.clone()).or_insert_with(|| {
+                std::fs::read_to_string(&read)
                     .map(|t| anchors(&t))
                     .unwrap_or_default()
             });

@@ -177,6 +177,20 @@ pub fn with_widgets(html: &str, base: &str) -> String {
     out
 }
 
+/// The templates that every theme can include, its own of the same name winning.
+const COMMON_TEMPLATES: [(&str, &str); 1] = [(
+    "partials/languages.html",
+    include_str!("../themes/common/templates/partials/languages.html"),
+)];
+
+/// The text of the common template `name`.
+pub fn common_template(name: &str) -> Option<&'static str> {
+    COMMON_TEMPLATES
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, t)| *t)
+}
+
 /// The theme a site gets when it names none.
 pub const DEFAULT: &str = "docs";
 

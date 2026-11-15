@@ -87,6 +87,7 @@ pub fn expand(text: String, config: &Path) -> Result<String> {
         if !toml.is_file() {
             bail!("include {name}: {name}.toml does not exist");
         }
+        let toml = super::lang::file(toml);
         let body = std::fs::read_to_string(&toml)
             .with_context(|| format!("cannot read {}", toml.display()))?;
         let table: toml::Table = toml::from_str(&body)

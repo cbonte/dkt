@@ -52,6 +52,11 @@ pub fn run(args: &Args) -> Result<ExitCode> {
         docs_version: args.docs_version.clone(),
         sources: args.sources.clone(),
     })?;
+    for line in &report.missing {
+        eprintln!(
+            "dkt site: i18n-missing: {line} has no translation, its page shows the default language"
+        );
+    }
     match report.versions {
         Some(count) => eprintln!(
             "dkt site: the root of {count} versions written to {}",

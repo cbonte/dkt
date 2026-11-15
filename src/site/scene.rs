@@ -329,7 +329,7 @@ fn figure_text(held: &str, source: &Source, dir: Option<&Path>) -> Result<String
             if !path.to_ascii_lowercase().ends_with(".svg") {
                 bail!("the picture of a scene is an SVG file, not {path}");
             }
-            let file = dir.map_or_else(|| path.into(), |d| d.join(path));
+            let file = super::lang::file(dir.map_or_else(|| path.into(), |d| d.join(path)));
             std::fs::read_to_string(&file)
                 .with_context(|| format!("the scene names {path}, which cannot be read"))
         }

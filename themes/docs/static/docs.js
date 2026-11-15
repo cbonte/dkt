@@ -1,6 +1,8 @@
 // The switch between the light and the dark theme. The choice is kept by the browser, and without
 // one the system decides.
 (function () {
+  // The words of the interface in the language of the page, from the table that the site writes in it.
+  var tr = (function () { var t = {}; try { t = JSON.parse(document.getElementById("dkt-strings").textContent) || {}; } catch (e) { /* English */ } return function (s) { return t[s] || s; }; })();
   var KEY = "theme";
   var root = document.documentElement;
   var query = matchMedia("(prefers-color-scheme: dark)");
@@ -19,7 +21,7 @@
   function label() {
     if (!button) return;
     var dark = resolved() === "dark";
-    button.setAttribute("aria-label", dark ? "Switch to the light theme" : "Switch to the dark theme");
+    button.setAttribute("aria-label", dark ? tr("Switch to the light theme") : tr("Switch to the dark theme"));
     button.setAttribute("aria-pressed", String(dark));
   }
   label();
@@ -45,7 +47,7 @@
     var setMenu = function (open) {
       root.classList.toggle("menu-open", open);
       toggle.setAttribute("aria-expanded", String(open));
-      toggle.setAttribute("aria-label", open ? "Close the menu" : "Open the menu");
+      toggle.setAttribute("aria-label", open ? tr("Close the menu") : tr("Open the menu"));
     };
     root.classList.add("menu-js");
     toggle.addEventListener("click", function () {
@@ -94,7 +96,7 @@
     });
     if (g.button) {
       g.button.setAttribute("aria-expanded", String(open));
-      g.button.setAttribute("aria-label", (open ? "Hide" : "Show") + " the sections of " + g.head.textContent);
+      g.button.setAttribute("aria-label", (open ? tr("Hide") : tr("Show")) + " the sections of " + g.head.textContent);
     }
   }
   groups.forEach(function (g) {
@@ -164,22 +166,24 @@
 
 // A heading with an id shows a link on hover, and a click on it copies the address of the section.
 (function () {
+  // The words of the interface in the language of the page, from the table that the site writes in it.
+  var tr = (function () { var t = {}; try { t = JSON.parse(document.getElementById("dkt-strings").textContent) || {}; } catch (e) { /* English */ } return function (s) { return t[s] || s; }; })();
   var headings = document.querySelectorAll(".prose h2[id], .prose h3[id], .prose h4[id], .prose h5[id], .prose h6[id]");
   headings.forEach(function (h) {
     var button = document.createElement("button");
     button.type = "button";
     button.className = "heading-link";
-    button.setAttribute("aria-label", "Copy the link to this section");
-    button.title = "Copy the link to this section";
+    button.setAttribute("aria-label", tr("Copy the link to this section"));
+    button.title = tr("Copy the link to this section");
     button.textContent = "#";
     button.addEventListener("click", function () {
       var url = location.href.split("#")[0] + "#" + h.id;
       history.replaceState(null, "", "#" + h.id);
       var done = function () {
-        button.title = "Copied";
+        button.title = tr("Copied");
         button.classList.add("copied");
         setTimeout(function () {
-          button.title = "Copy the link to this section";
+          button.title = tr("Copy the link to this section");
           button.classList.remove("copied");
         }, 1500);
       };

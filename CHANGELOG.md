@@ -2,6 +2,7 @@
 
 ## Added
 
+- site: build a site in several languages from twin documents, with languages.
 - site: stop the build when 2 pages have the same address.
 - themes: open the links of the header from a button on a narrow screen.
 - site: report the text colours whose contrast is too low.

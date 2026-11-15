@@ -99,6 +99,36 @@ fn read_input(path: &Path) -> Result<String> {
     std::fs::read_to_string(path).with_context(|| format!("cannot read {}", path.display()))
 }
 
+/// The documents that lack a twin in a language that twins of the checked files are written in, each with the reason.
+fn untranslated(files: &[PathBuf]) -> Vec<(PathBuf, String)> {
+    let codes: std::collections::BTreeSet<String> = files
+        .iter()
+        .filter_map(|p| crate::site::lang::twin_code(p))
+        .collect();
+    let mut out = Vec::new();
+    for path in files
+        .iter()
+        .filter(|p| p.as_os_str() != "-" && crate::site::lang::twin_code(p).is_none())
+    {
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        let Some((stem, ext)) = name.rsplit_once('.') else {
+            continue;
+        };
+        for code in &codes {
+            let twin = format!("{stem}.{code}.{ext}");
+            if !path.with_file_name(&twin).is_file() {
+                out.push((
+                    path.clone(),
+                    format!("no translation in {code}: {twin} does not exist"),
+                ));
+            }
+        }
+    }
+    out
+}
+
 /// Returns the number of findings and the number of files that could not be read.
 fn check_files(cli: &Args) -> Result<(usize, usize)> {
     let mut out = io::BufWriter::new(io::stdout().lock());
@@ -121,6 +151,22 @@ fn check_files(cli: &Args) -> Result<(usize, usize)> {
     let enabled = cli.enabled();
     let mut findings = 0;
     let mut failures = 0;
+    if enabled.contains(&Rule::I18nMissing) {
+        for (path, line) in untranslated(&files) {
+            findings += 1;
+            let finding = finding::Finding {
+                line: 1,
+                column: 1,
+                rule: Rule::I18nMissing,
+                message: line,
+            };
+            let name = path.display().to_string();
+            match cli.format {
+                Format::Text => writeln!(out, "{}", finding.render(&name))?,
+                Format::Json => writeln!(out, "{}", finding.render_json(&name))?,
+            }
+        }
+    }
     for path in &files {
         let text = match read_input(path) {
             Ok(text) => text,

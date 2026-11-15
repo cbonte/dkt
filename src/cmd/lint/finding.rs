@@ -19,10 +19,11 @@ pub enum Rule {
     LineLength,
     PageStale,
     ColorsContrast,
+    I18nMissing,
 }
 
 /// Rules that run unless disabled. The others need `--enable`.
-pub const DEFAULT_RULES: [Rule; 8] = [
+pub const DEFAULT_RULES: [Rule; 9] = [
     Rule::LinkFile,
     Rule::LinkAnchor,
     Rule::LinkRef,
@@ -31,6 +32,7 @@ pub const DEFAULT_RULES: [Rule; 8] = [
     Rule::ImageAlt,
     Rule::SiteAnnotation,
     Rule::ColorsContrast,
+    Rule::I18nMissing,
 ];
 
 impl Rule {
@@ -49,6 +51,7 @@ impl Rule {
             Rule::LineLength => "line-length",
             Rule::PageStale => "page-stale",
             Rule::ColorsContrast => "colors-contrast",
+            Rule::I18nMissing => "i18n-missing",
         }
     }
 

@@ -148,6 +148,18 @@ impl LinkMap {
         if let Some(url) = self.served.get(&rel) {
             return Some(format!("{url}{frag}"));
         }
+        // The build of a language serves the twin of a file when it exists.
+        let rel = match crate::site::lang::current() {
+            Some(code) => {
+                let twin = crate::site::lang::twin_name(&rel, &code);
+                if self.root.join(&twin).is_file() {
+                    twin
+                } else {
+                    rel
+                }
+            }
+            None => rel,
+        };
         for asset in &self.assets {
             if let Some(rest) = asset.serves(&rel) {
                 return Some(format!("{}/{rest}{frag}", asset.url.trim_end_matches('/')));

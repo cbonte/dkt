@@ -8,6 +8,8 @@
 // Without the script, the links of the build lead to the same page in the versions known then.
 (function () {
   "use strict";
+  // The words of the interface in the language of the page, from the table that the site writes in it.
+  var tr = (function () { var t = {}; try { t = JSON.parse(document.getElementById("dkt-strings").textContent) || {}; } catch (e) { /* English */ } return function (s) { return t[s] || s; }; })();
 
   var NOTE_KEY = "dkt-versions-note";
   var core = {};
@@ -158,7 +160,7 @@
     if (latest) {
       note.appendChild(document.createTextNode(" "));
       var a = linkTo(latest, known);
-      a.textContent = "Read it in " + core.title(latest);
+      a.textContent = tr("Read it in ") + core.title(latest);
       note.appendChild(a);
       note.appendChild(document.createTextNode("."));
     }
@@ -176,7 +178,7 @@
     var note = make("div", "dkt-version-moved", null);
     note.setAttribute("role", "status");
     note.appendChild(make("span", null, text));
-    var close = make("button", null, "Close");
+    var close = make("button", null, tr("Close"));
     close.type = "button";
     close.addEventListener("click", function () {
       note.hidden = true;
@@ -196,7 +198,7 @@
       var what = heading ? heading.textContent.trim() : id;
       text = "“" + what + "” is not in the documentation of " + title + ".";
     } else {
-      text = "This page is not in the documentation of " + title + ".";
+      text = tr("This page is not in the documentation of ") + title + ".";
     }
     try {
       sessionStorage.setItem(NOTE_KEY, text);

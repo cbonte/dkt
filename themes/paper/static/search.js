@@ -10,6 +10,8 @@
 // A result in the same part of the site as the page being read ranks above the others.
 (function () {
   "use strict";
+  // The words of the interface in the language of the page, from the table that the site writes in it.
+  var tr = (function () { var t = {}; try { t = JSON.parse(document.getElementById("dkt-strings").textContent) || {}; } catch (e) { /* English */ } return function (s) { return t[s] || s; }; })();
   var LIMIT = 20;
   // The pages opened from the palette, kept apart for each site of an origin.
   var RECENT = "search-recent";
@@ -245,7 +247,7 @@
     });
     if (kept.length) {
       status.textContent = "";
-      show([["Recent", kept]]);
+      show([[tr("Recent"), kept]]);
       return;
     }
     var pages = rows
@@ -256,8 +258,8 @@
       .map(function (row) {
         return { row: row, words: [] };
       });
-    status.textContent = "Type to search the titles.";
-    show([["Pages", pages]]);
+    status.textContent = tr("Type to search the titles.");
+    show([[tr("Pages"), pages]]);
   }
   function search() {
     var q = input.value;
@@ -265,14 +267,14 @@
       .then(function (rows) {
         if (!q.trim()) return idle(rows);
         var found = find(rows, q, here());
-        status.textContent = found.length ? "" : "No title holds " + q.trim() + ".";
+        status.textContent = found.length ? "" : tr("No title holds ") + q.trim() + ".";
         show([
-          ["Pages", found.filter(function (h) { return h.row.l === 1; })],
-          ["Sections", found.filter(function (h) { return h.row.l > 1; })],
+          [tr("Pages"), found.filter(function (h) { return h.row.l === 1; })],
+          [tr("Sections"), found.filter(function (h) { return h.row.l > 1; })],
         ]);
       })
       .catch(function () {
-        status.textContent = "The search is not available.";
+        status.textContent = tr("The search is not available.");
       });
   }
   function active(to) {
