@@ -32,6 +32,12 @@
   // The failures in a row after which the voice is given up.
   var MAX_FAILURES = 2;
 
+  // The least move of a finger to the side that makes a swipe, in pixels.
+  var SWIPE = 50;
+  // The most move of a finger that still makes a tap, in pixels, and the longest tap, in milliseconds.
+  var TAP = 10;
+  var TAP_TIME = 300;
+
   // The modes in which something runs, while the play button reads Pause.
   var RUNNING = { Speaking: true, Gap: true, AutoWait: true };
 
@@ -354,8 +360,22 @@
     return Math.min(1, (state.step + 1) / n);
   }
 
+  // The event of a touch on a slide, as the arrows give it, or null.
+  // `move` is {dx, dy, ms, x, width}: the move of the finger, its time, where it rose and the width of the slide.
+  // A swipe to the left gives NEXT and a swipe to the right PREV.
+  // A tap on the right half gives NEXT and a tap on the left half PREV.
+  function gesture(move) {
+    var ax = Math.abs(move.dx), ay = Math.abs(move.dy);
+    if (ax >= SWIPE && ax > 1.5 * ay) return move.dx < 0 ? "NEXT" : "PREV";
+    if (ax <= TAP && ay <= TAP && move.ms <= TAP_TIME && move.width > 0) {
+      return move.x >= move.width / 2 ? "NEXT" : "PREV";
+    }
+    return null;
+  }
+
   var api = {
-    initial: initial, reduce: reduce, view: view, share: share, framing: framing, RUNNING: RUNNING,
+    initial: initial, reduce: reduce, view: view, share: share, framing: framing, gesture: gesture, RUNNING: RUNNING,
+    SWIPE: SWIPE, TAP: TAP, TAP_TIME: TAP_TIME,
     BACK_WINDOW: BACK_WINDOW, PAUSE: PAUSE, AUTO_AFTER: AUTO_AFTER, READ_PER_CHAR: READ_PER_CHAR, MAX_FAILURES: MAX_FAILURES,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

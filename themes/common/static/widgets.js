@@ -1227,6 +1227,7 @@
     playButton.hidden = !narrated;
     auto.hidden = !narrated;
     cc.hidden = !captioned;
+    root.classList.toggle("dkt-captioned", captioned);
     var transport = make("div", "dkt-slides-transport");
     [rewind, previous, playButton, next, count, status].forEach(function (node) {
       transport.appendChild(node);
@@ -1331,6 +1332,42 @@
       else if (KEYS[event.key]) dispatch({ type: KEYS[event.key] });
       else return;
       event.preventDefault();
+    });
+    // The touches of the presentation: a swipe or a tap on a half of the slide moves as the arrows do.
+    // A touch that starts on a control, on a link or in a box that scrolls to the side stays theirs.
+    var OWN_TOUCH = "a[href], button, input, select, textarea, summary, label, video, audio, [role=\"button\"], [contenteditable]";
+    function scrollsSideways(node) {
+      for (; node && node !== root; node = node.parentElement) {
+        var overflow = getComputedStyle(node).overflowX;
+        if ((overflow === "auto" || overflow === "scroll") && node.scrollWidth > node.clientWidth + 1) return true;
+      }
+      return false;
+    }
+    var touch = null;
+    root.addEventListener("touchstart", function (event) {
+      touch = null;
+      if (!state || !state.presenting || event.touches.length !== 1) return;
+      var target = event.target && event.target.closest ? event.target : null;
+      if (!target || !target.closest(".slide") || target.closest(OWN_TOUCH) || scrollsSideways(target)) return;
+      var finger = event.touches[0];
+      touch = { x: finger.clientX, y: finger.clientY, at: Date.now() };
+    }, { passive: true });
+    root.addEventListener("touchend", function (event) {
+      if (!touch || !Core || !state || !state.presenting) return;
+      var finger = event.changedTouches[0];
+      var box = root.getBoundingClientRect();
+      var type = Core.gesture({
+        dx: finger.clientX - touch.x, dy: finger.clientY - touch.y, ms: Date.now() - touch.at,
+        x: finger.clientX - box.left, width: box.width
+      });
+      touch = null;
+      if (!type) return;
+      // A touch that moves the deck makes no click on the slide that comes.
+      event.preventDefault();
+      dispatch({ type: type });
+    });
+    root.addEventListener("touchcancel", function () {
+      touch = null;
     });
     document.addEventListener("fullscreenchange", function () {
       if (!document.fullscreenElement && state && state.presenting) dispatch({ type: "LEAVE" });

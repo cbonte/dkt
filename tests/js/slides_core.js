@@ -579,6 +579,28 @@ test("A random walk of 20000 events per deck keeps the invariants", () => {
   }
 });
 
+// ---- Touch ----------------------------------------------------------------------------------
+const touch = (dx, dy, ms = 120, x = 100, width = 390) => Core.gesture({dx, dy, ms, x, width});
+test("Touch: a swipe to the left moves forward, to the right backward, as the arrows", () => {
+  same(touch(-Core.SWIPE, 0), "NEXT");
+  same(touch(Core.SWIPE + 30, 12), "PREV");
+});
+test("Touch: a move that is short or mostly upright is no swipe", () => {
+  same(touch(-(Core.SWIPE - 1), 0), null);
+  same(touch(-80, 70), null);
+  same(touch(0, -200), null);
+});
+test("Touch: a tap on the right half moves forward, on the left half backward", () => {
+  same(touch(0, 0, 100, 300), "NEXT");
+  same(touch(2, -3, 100, 195), "NEXT");
+  same(touch(0, 0, 100, 194), "PREV");
+});
+test("Touch: a long press or a small drag is no tap", () => {
+  same(touch(0, 0, Core.TAP_TIME + 1, 300), null);
+  same(touch(Core.TAP + 1, 0, 100, 300), null);
+  same(touch(0, 0, 100, 300, 0), null);
+});
+
 let failed = 0;
 for (const [name, f] of cases) {
   try { f(); } catch (e) { failed++; console.error(`FAIL ${name}\n  ${e.message}`); }

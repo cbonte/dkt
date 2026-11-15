@@ -47,6 +47,30 @@ They leave alone an arrow that a widget of the slide takes, such as a carousel.
 Space presses the button that holds the focus.  
 A held `k`, `p` or `n` acts once.
 
+## On a phone
+
+On a touch screen, a finger moves the deck as the arrows do.
+
+| Touch                               | Does                                              |
+| ----------------------------------- | ------------------------------------------------- |
+| a swipe to the left                 | shows the next part, or the next slide            |
+| a swipe to the right                | shows the previous part, or starts the slide over |
+| a tap on the right half of a slide  | shows the next part, or the next slide            |
+| a tap on the left half of a slide   | shows the previous part, or starts the slide over |
+
+A touch that starts on a link, a button, a field or a box that scrolls to the side stays theirs.
+
+On a screen narrower than 640 px, or a landscape screen lower than 480 px:
+
+- The slide takes the width, and a code block wraps its lines.
+- The caption sits between the slide and the bar, in a box of 3 lines, 2 in landscape, and never covers the slide.
+- The bar keeps 1 row.
+- Its buttons are 44 px at least.
+- It scrolls to the side behind the buttons that move the deck, which stay in view.
+- It keeps clear of the home indicator of the phone.
+
+A wider screen keeps the layout of a desktop.
+
 ## Header and footer
 
 The `page` annotation gives every slide a header, a footer and classes.

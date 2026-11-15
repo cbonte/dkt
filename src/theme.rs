@@ -268,6 +268,69 @@ mod tests {
         assert!(builtin(DEFAULT).is_some());
     }
 
+    /// The rules of the widgets that sit inside the media query that starts with `query`.
+    fn inside_media(css: &str, query: &str) -> String {
+        let start = css.find(query).expect("the media query");
+        let body = &css[start..];
+        let mut depth = 0;
+        for (i, c) in body.char_indices() {
+            match c {
+                '{' => depth += 1,
+                '}' if depth == 1 => return body[..i].to_string(),
+                '}' => depth -= 1,
+                _ => {}
+            }
+        }
+        body.to_string()
+    }
+
+    #[test]
+    fn the_slides_take_a_phone_in_portrait_and_in_landscape_and_leave_a_desktop() {
+        let css = WIDGET_FILES
+            .iter()
+            .find(|(p, _)| *p == "widgets.css")
+            .map(|(_, t)| *t)
+            .unwrap();
+        let phone = inside_media(
+            css,
+            "@media (max-width: 640px), (max-height: 480px) and (orientation: landscape)",
+        );
+        for rule in [
+            "position: static",
+            "order: 2",
+            "order: 3",
+            "flex-wrap: nowrap",
+            "min-width: 44px",
+            "min-height: 44px",
+            "env(safe-area-inset-bottom)",
+        ] {
+            assert!(phone.contains(rule), "the phone lacks {rule}");
+        }
+        assert!(
+            !phone.contains("flex-wrap: wrap"),
+            "the bar of a phone wraps"
+        );
+        let desktop = css
+            .lines()
+            .find(|l| {
+                l.starts_with(
+                    ".dkt-slides.dkt-presenting.dkt-captions > .dkt-slides-caption.dkt-caption-on",
+                )
+            })
+            .unwrap();
+        assert!(
+            desktop.contains("position: absolute"),
+            "the caption of a desktop moved"
+        );
+        assert!(
+            inside_media(
+                css,
+                "@media (max-height: 480px) and (orientation: landscape) {"
+            )
+            .contains("2 * 1.4em")
+        );
+    }
+
     #[test]
     fn a_page_that_loads_nothing_gets_the_style_and_the_script() {
         let page = with_widgets(

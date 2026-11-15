@@ -345,8 +345,31 @@ html.dkt-presenting { overflow: hidden; }
 .dkt-slides li[data-say] { padding: .1em .4em .1em .5em; }
 .dkt-slides .dkt-say-off:has(.slide-mark.dkt-say-on) { opacity: 1; }
 
-/* A second window has no use on a phone, and the bar keeps its other buttons in view. */
-@media (max-width: 640px) { .dkt-slides-presenter { display: none; } .dkt-slides-toggles { flex-wrap: wrap; justify-content: center; } }
+/* A second window has no use on a phone. */
+@media (max-width: 640px) { .dkt-slides-presenter { display: none; } }
+/* On a phone, in portrait or in landscape: the slide takes the width, the caption sits between the slide and the bar, */
+/* and the bar keeps 1 row of buttons of 44 px at least, which scrolls to the side behind the buttons that move the deck. */
+@media (max-width: 640px), (max-height: 480px) and (orientation: landscape) {
+  .dkt-presenting .slide-body { padding: 2.5vh 5vw; overflow-wrap: anywhere; }
+  .dkt-presenting .slide-head, .dkt-presenting .slide-foot { padding: 1vh 5vw; }
+  .dkt-presenting .slide-body pre { white-space: pre-wrap; }
+  .dkt-slides.dkt-presenting > .dkt-slides-caption { order: 2; }
+  .dkt-slides.dkt-presenting.dkt-captioned.dkt-captions > .dkt-slides-caption { display: block; visibility: hidden; flex: none; box-sizing: border-box; height: calc(3 * 1.4em + 1.1em); margin: 0; padding: .55em 5vw; overflow-y: auto; border-top: 1px solid var(--line, #e3e6eb); font-size: 16px; line-height: 1.4; }
+  .dkt-slides.dkt-presenting.dkt-captions > .dkt-slides-caption.dkt-caption-on { position: static; visibility: visible; left: auto; bottom: auto; width: auto; max-width: none; transform: none; border-radius: 0; background: var(--surface, #f6f7f9); color: var(--fg, #16181d); font-size: 16px; text-align: left; }
+  .dkt-slides.dkt-presenting > .dkt-slides-bar { order: 3; flex-wrap: nowrap; justify-content: flex-start; gap: 6px; padding: 6px max(8px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); overflow-x: auto; scrollbar-width: none; }
+  .dkt-slides.dkt-presenting > .dkt-slides-bar::-webkit-scrollbar { display: none; }
+  .dkt-slides-bar > * { flex: none; }
+  .dkt-slides-transport { order: -1; position: sticky; left: 0; z-index: 1; gap: 4px; padding-right: 6px; background: var(--bg, #fff); }
+  .dkt-slides-toggles { flex-wrap: nowrap; }
+  .dkt-slides-toggles > :last-child { order: -1; }
+  .dkt-slides-bar button { flex: none; min-width: 44px; min-height: 44px; }
+  .dkt-ctl { width: 44px; height: 44px; }
+  .dkt-ctl-play { width: 48px; height: 48px; }
+}
+/* In landscape on a phone, the caption keeps 2 lines. */
+@media (max-height: 480px) and (orientation: landscape) {
+  .dkt-slides.dkt-presenting.dkt-captioned.dkt-captions > .dkt-slides-caption { height: calc(2 * 1.4em + .8em); padding-top: .4em; padding-bottom: .4em; }
+}
 
 /* The switch of languages, and the line of a page not translated yet. */
 .dkt-languages { display: inline-flex; align-items: center; gap: .5em; font-size: 14px; }
