@@ -16,36 +16,37 @@
 
 ## 0.4.0 More diagrams and formats, Confluence, preview, agents and checks
 
-| Area         | Work                                                                                                                                 | Priority | State |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------ | -------- | ----- |
-| `html`       | Draw a Graphviz DOT graph as a diagram, with the layered layout of the Mermaid drawer.                                               | 1        | Done  |
-| formats      | Read an OpenAPI description as a reference page.                                                                                     | 1        | Done  |
-| formats      | Read an AsciiDoc document.                                                                                                           | 1        | Done  |
-| `convert`    | Write a manual page, in roff, from a document.                                                                                       | 2        | Done  |
-| `replay`     | Play a full screen session through a terminal emulator in the browser.                                                               | 3        | Done  |
-| `confluence` | Render pages as storage format: blocks, inlines, links, anchors, images and attachments.                                             | 1        | Done  |
-| `confluence` | Render widgets, Mermaid, `diagram` and `ansi` blocks, with a degraded form where Confluence has no equivalent.                       | 1        | Done  |
-| `confluence` | Write the pages, their attachments and a manifest to a directory, with no network, to check them before a push.                      | 1        | Done  |
-| `http`       | Reach a Cloud site over native HTTPS with proxy, redirects, timeouts, rate limits and redaction of secrets.                          | 1        | Done  |
-| `confluence` | Read credentials from the decided sources, prompt without echo, and never write or log a secret.                                     | 1        | Done  |
-| `confluence` | Probe a site for its account, space and permissions before the first push.                                                           | 2        | Done  |
-| `confluence` | Print the plan of a push as a diff of created, updated, unchanged and orphan pages, without writing.                                 | 1        | Done  |
-| `confluence` | Create the pages of a space under a root page, mark their ownership and upload their attachments.                                    | 1        | Done  |
-| `confluence` | Update only the pages, attachments, titles, parents and sibling order that changed.                                                  | 1        | Done  |
-| `confluence` | Detect an edit made by a person, skip that page and fail the run, or overwrite on request.                                           | 1        | Done  |
-| `confluence` | Resume after an interrupted run and recover lost responses.                                                                          | 2        | Done  |
-| `confluence` | Report the pages that the site no longer holds, and leave them in place.                                                             | 2        | Done  |
-| `confluence` | Adopt existing pages by title or by ID, with the consent of the author of the push.                                                  | 1        | Done  |
-| `confluence` | Archive or delete the pages that the site no longer holds, per the decided policy.                                                   | 1        | Done  |
-| `confluence` | Push to Confluence Data Center over REST v1 with personal access tokens.                                                             | 1        | Done  |
-| `confluence` | Push a part of a site with `--only`.                                                                                                 | 2        | Done  |
-| `serve`      | Serve a site, build it again when a source changes and reload the open pages.                                                        | 1        | Done  |
-| `site`       | Show the days a page was changed and read, and report the pages that are overdue for a review.                                       | 1        | Done  |
-| `site`       | Report text colours of a site whose contrast is too low for a reader.                                                                | 2        | Done  |
-| `site`       | Take the pages of a section from a folder, as a tree of pages ordered by the numbers in front of the names.                          | 1        | Done  |
-| `site`       | Present a page as slides, cut at its headings and its thematic breaks, with notes and one slide per printed page.                    | 2        | Done  |
-| `site`       | Write `llms.txt`, `llms-full.txt` and the Markdown of each page for agents.                                                          | 1        | Done  |
-| `narration`  | Record the narration of slides and scenes through a command or a speech server, keep the supplied files, and report the stale clips. | 1        | Done  |
+| Area         | Work                                                                                                                                           | Priority | State |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ----- |
+| `html`       | Draw a Graphviz DOT graph as a diagram, with the layered layout of the Mermaid drawer.                                                         | 1        | Done  |
+| formats      | Read an OpenAPI description as a reference page.                                                                                               | 1        | Done  |
+| formats      | Read an AsciiDoc document.                                                                                                                     | 1        | Done  |
+| `convert`    | Write a manual page, in roff, from a document.                                                                                                 | 2        | Done  |
+| `replay`     | Play a full screen session through a terminal emulator in the browser.                                                                         | 3        | Done  |
+| `confluence` | Render pages as storage format: blocks, inlines, links, anchors, images and attachments.                                                       | 1        | Done  |
+| `confluence` | Render widgets, Mermaid, `diagram` and `ansi` blocks, with a degraded form where Confluence has no equivalent.                                 | 1        | Done  |
+| `confluence` | Write the pages, their attachments and a manifest to a directory, with no network, to check them before a push.                                | 1        | Done  |
+| `http`       | Reach a Cloud site over native HTTPS with proxy, redirects, timeouts, rate limits and redaction of secrets.                                    | 1        | Done  |
+| `confluence` | Read credentials from the decided sources, prompt without echo, and never write or log a secret.                                               | 1        | Done  |
+| `confluence` | Probe a site for its account, space and permissions before the first push.                                                                     | 2        | Done  |
+| `confluence` | Print the plan of a push as a diff of created, updated, unchanged and orphan pages, without writing.                                           | 1        | Done  |
+| `confluence` | Create the pages of a space under a root page, mark their ownership and upload their attachments.                                              | 1        | Done  |
+| `confluence` | Update only the pages, attachments, titles, parents and sibling order that changed.                                                            | 1        | Done  |
+| `confluence` | Detect an edit made by a person, skip that page and fail the run, or overwrite on request.                                                     | 1        | Done  |
+| `confluence` | Resume after an interrupted run and recover lost responses.                                                                                    | 2        | Done  |
+| `confluence` | Report the pages that the site no longer holds, and leave them in place.                                                                       | 2        | Done  |
+| `confluence` | Adopt existing pages by title or by ID, with the consent of the author of the push.                                                            | 1        | Done  |
+| `confluence` | Archive or delete the pages that the site no longer holds, per the decided policy.                                                             | 1        | Done  |
+| `confluence` | Push to Confluence Data Center over REST v1 with personal access tokens.                                                                       | 1        | Done  |
+| `confluence` | Push a part of a site with `--only`.                                                                                                           | 2        | Done  |
+| `serve`      | Serve a site, build it again when a source changes and reload the open pages.                                                                  | 1        | Done  |
+| `site`       | Show the days a page was changed and read, and report the pages that are overdue for a review.                                                 | 1        | Done  |
+| `site`       | Report text colours of a site whose contrast is too low for a reader.                                                                          | 2        | Done  |
+| `site`       | Take the pages of a section from a folder, as a tree of pages ordered by the numbers in front of the names.                                    | 1        | Done  |
+| `site`       | Present a page as slides, cut at its headings and its thematic breaks, with notes and one slide per printed page.                              | 2        | Done  |
+| `site`       | Write `llms.txt`, `llms-full.txt` and the Markdown of each page for agents.                                                                    | 1        | Done  |
+| `narration`  | Record the narration of slides and scenes through a command or a speech server, keep the supplied files, and report the stale clips.           | 1        | Done  |
+| `convert`    | Write a Mermaid or Graphviz diagram, or every diagram of a document, as an SVG file that an `<img>` shows in the colour of text of the reader. | 2        | Done  |
 
 ## 0.5.0 Playground and print
 

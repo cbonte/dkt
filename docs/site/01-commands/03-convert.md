@@ -9,13 +9,13 @@ dkt convert --format haproxy configuration.txt --width 80
 dkt convert --format rst < api.txt
 ```
 
-| Option           | Default            | Effect                                                    |
-| ---------------- | ------------------ | --------------------------------------------------------- |
-| `--format NAME`  | from the extension | `markdown`, `rst`, `asciidoc`, `openapi` or `haproxy`     |
-| `--output`, `-o` | stdout             | write to a file                                           |
-| `--width N`      | none               | wrap the prose at N columns, 0 for one line per paragraph |
-| `--to TARGET`    | `markdown`         | `markdown` or `man`                                       |
-| `--section N`    | `1`                | manual section of the page, with `--to man`               |
+| Option           | Default            | Effect                                                                                        |
+| ---------------- | ------------------ | --------------------------------------------------------------------------------------------- |
+| `--format NAME`  | from the extension | `markdown`, `rst`, `asciidoc`, `openapi` or `haproxy`, and `mermaid` or `dot` with `--to svg` |
+| `--output`, `-o` | stdout             | write to a file                                                                               |
+| `--width N`      | none               | wrap the prose at N columns, 0 for one line per paragraph                                     |
+| `--to TARGET`    | `markdown`         | `markdown`, `man`, `confluence` or `svg`                                                      |
+| `--section N`    | `1`                | manual section of the page, with `--to man`                                                   |
 
 The format comes from the extension, `.md` giving Markdown, `.rst` giving reStructuredText and `.adoc` giving AsciiDoc, and it is Markdown for the standard input.  
 The document is a file, an address or the standard input.  
@@ -110,3 +110,33 @@ A widget that reads its content from a file with `src` holds no block to write.
 ```
 dkt convert --to confluence dkt.md -o dkt.xhtml
 ```
+
+## SVG
+
+`--to svg` writes a diagram as an SVG file, for an `<img>` of a page.
+
+| Input                                              | Output                                                         |
+| -------------------------------------------------- | -------------------------------------------------------------- |
+| a `.mmd` or `.mermaid` file, or `--format mermaid` | 1 SVG, to stdout or to the file of `-o`                        |
+| a `.dot` or `.gv` file, or `--format dot`          | 1 SVG, to stdout or to the file of `-o`                        |
+| a document                                         | 1 SVG for each `mermaid` or `dot` block, in the folder of `-o` |
+
+```
+dkt convert flow.mmd --to svg -o flow.svg
+dkt convert --format dot --to svg < graph.gv > graph.svg
+dkt convert guide.md --to svg -o img
+```
+
+The diagrams of a document are written as `NAME-1.svg`, `NAME-2.svg` and so on, in the order of the document, `NAME` being the name of the document without its extension.  
+A document read from the standard input gives `diagram-1.svg`.  
+The diagrams are drawn as [`dkt html`](05-html.md) draws them in a page.
+
+The strokes and the text take `currentColor`.  
+A rule `svg:root` gives them the colour of text of the reader, light or dark, when the file is shown by an `<img>`.  
+The same SVG written inside a page takes the colour of the page instead.
+
+| The command stops on                                           |
+| -------------------------------------------------------------- |
+| a diagram whose type or syntax dkt does not draw               |
+| a document without a `mermaid` or `dot` block, or without `-o` |
+| `--width`                                                      |

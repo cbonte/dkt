@@ -135,3 +135,120 @@ fn an_included_file_takes_the_place_of_its_directive() {
     assert!(text.contains(".. include:: missing.txt"), "{text}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A folder of the build for the files of a test, emptied first.
+fn scratch(name: &str) -> std::path::PathBuf {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("target/convert-cli")
+        .join(name);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[test]
+fn a_diagram_file_becomes_a_standalone_svg() {
+    let dir = scratch("one");
+    let src = dir.join("flow.mmd");
+    std::fs::write(&src, "flowchart LR\n  A[Client] --> B[Server]\n").unwrap();
+    let out = run(&[src.to_str().unwrap(), "--to", "svg"], "");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let svg = stdout(&out);
+    assert!(svg.starts_with("<svg"), "{svg}");
+    assert!(
+        svg.contains("svg:root{color-scheme:light dark;color:CanvasText}"),
+        "{svg}"
+    );
+    assert!(svg.contains("Client"), "{svg}");
+
+    let dot = run(&["--format", "dot", "--to", "svg"], "digraph { a -> b }\n");
+    assert!(
+        dot.status.success(),
+        "{}",
+        String::from_utf8_lossy(&dot.stderr)
+    );
+    assert!(stdout(&dot).starts_with("<svg"));
+
+    let file = dir.join("flow.svg");
+    let written = run(
+        &[
+            src.to_str().unwrap(),
+            "--to",
+            "svg",
+            "-o",
+            file.to_str().unwrap(),
+        ],
+        "",
+    );
+    assert!(written.status.success());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), svg);
+}
+
+#[test]
+fn every_diagram_of_a_document_becomes_a_file_of_the_folder() {
+    let dir = scratch("doc");
+    let src = dir.join("guide.md");
+    std::fs::write(
+        &src,
+        "# Guide\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\ntext\n\n```dot\ndigraph { c -> d }\n```\n",
+    )
+    .unwrap();
+    let out_dir = dir.join("svg");
+    let out = run(
+        &[
+            src.to_str().unwrap(),
+            "--to",
+            "svg",
+            "-o",
+            out_dir.to_str().unwrap(),
+        ],
+        "",
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let mut names: Vec<String> = std::fs::read_dir(&out_dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["guide-1.svg", "guide-2.svg"]);
+    let second = std::fs::read_to_string(out_dir.join("guide-2.svg")).unwrap();
+    assert!(
+        second.contains('c') && second.starts_with("<svg"),
+        "{second}"
+    );
+}
+
+#[test]
+fn svg_refuses_what_it_cannot_write() {
+    let doc = run(
+        &["--to", "svg"],
+        "```mermaid\nflowchart LR\n  A --> B\n```\n",
+    );
+    assert!(!doc.status.success());
+    assert!(String::from_utf8_lossy(&doc.stderr).contains("-o"));
+
+    let none = run(&["--to", "svg", "-o", "unused"], "# No diagram\n");
+    assert!(!none.status.success());
+    assert!(String::from_utf8_lossy(&none.stderr).contains("no mermaid or dot block"));
+
+    let unknown = run(
+        &["--format", "mermaid", "--to", "svg"],
+        "gitGraph\n  commit\n",
+    );
+    assert!(!unknown.status.success());
+    assert!(String::from_utf8_lossy(&unknown.stderr).contains("not drawn"));
+
+    let wrapped = run(
+        &["--format", "mermaid", "--to", "svg", "--width", "80"],
+        "flowchart LR\n  A --> B\n",
+    );
+    assert!(!wrapped.status.success());
+}

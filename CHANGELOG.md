@@ -3,6 +3,7 @@
 ## Added
 
 - narration: record the voice of slides and scenes, and report the stale clips.
+- convert: write a diagram or the diagrams of a document as SVG files.
 - site: end the address of an audio file with the version of the file.
 - slides: fit a phone and move the deck with a swipe or a tap.
 - site: build a site in several languages from twin documents, with languages.
