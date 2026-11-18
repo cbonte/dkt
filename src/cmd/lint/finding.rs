@@ -20,10 +20,14 @@ pub enum Rule {
     PageStale,
     ColorsContrast,
     I18nMissing,
+    NarrationMissing,
+    NarrationStale,
+    NarrationEdited,
+    NarrationSigns,
 }
 
 /// Rules that run unless disabled. The others need `--enable`.
-pub const DEFAULT_RULES: [Rule; 9] = [
+pub const DEFAULT_RULES: [Rule; 13] = [
     Rule::LinkFile,
     Rule::LinkAnchor,
     Rule::LinkRef,
@@ -33,6 +37,18 @@ pub const DEFAULT_RULES: [Rule; 9] = [
     Rule::SiteAnnotation,
     Rule::ColorsContrast,
     Rule::I18nMissing,
+    Rule::NarrationMissing,
+    Rule::NarrationStale,
+    Rule::NarrationEdited,
+    Rule::NarrationSigns,
+];
+
+/// The rules of the narration, which a site reports and stops on only when `[lint]` enables them.
+pub const NARRATION_RULES: [Rule; 4] = [
+    Rule::NarrationMissing,
+    Rule::NarrationStale,
+    Rule::NarrationEdited,
+    Rule::NarrationSigns,
 ];
 
 impl Rule {
@@ -52,6 +68,10 @@ impl Rule {
             Rule::PageStale => "page-stale",
             Rule::ColorsContrast => "colors-contrast",
             Rule::I18nMissing => "i18n-missing",
+            Rule::NarrationMissing => "narration-missing",
+            Rule::NarrationStale => "narration-stale",
+            Rule::NarrationEdited => "narration-edited",
+            Rule::NarrationSigns => "narration-signs",
         }
     }
 

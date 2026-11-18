@@ -78,7 +78,8 @@ A page with slides chooses a theme, a music and the voice of each slide in its a
 ```
 <!-- site: page slides sound=soft music=pad.ogg -->
 
-<!-- site: slide narration=intro.mp3 -->
+<!-- site: slide narration caption="Welcome to the tour." -->
+<!-- site: slide audio=intro.mp3 -->
 ```
 
 The presentation gets a Sound button and a volume in its bar, the volume showing while the sound is on.  
@@ -151,3 +152,11 @@ url = "/narration"
 The page keeps writing the path of the file, and the site turns it into the address.  
 A file that no `[[asset]]` directory holds stops the build.  
 A page that no site builds keeps the path as written, and the file stays next to it.
+
+The address of a file that the site serves ends in `?v=` and the first 10 hexadecimal digits of the SHA-256 of the file.  
+A new recording gets a new address, so that no browser plays the old one from its cache.  
+An address written by the author stays as it is.
+
+A clip that `dkt narration record` records needs no `[[asset]]` entry.  
+The site copies it into a folder `narration` beside the page that plays it.  
+See [narration](../01-commands/10-narration.md).

@@ -13,6 +13,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::narration::Speech;
+use crate::narration::text::{names_audio, spoken};
+
 /// What an annotation applies to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -153,14 +156,15 @@ impl Kind {
             Kind::End | Kind::Light => &[],
             Kind::Alias => &["words"],
             Kind::Widget => &["id"],
-            Kind::Slide => &["header", "footer", "class", "narration", "caption"],
-            Kind::Say => &["narration", "focus", "mark", "caption"],
+            Kind::Slide => &["header", "footer", "class", "narration", "audio", "caption"],
+            Kind::Say => &["narration", "audio", "focus", "mark", "caption"],
         }
     }
 
     fn flags(self) -> &'static [&'static str] {
         match self {
             Kind::Page => &["hide", "no-search", "slides", "reveal"],
+            Kind::Slide | Kind::Say => &["narration"],
             _ => &[],
         }
     }
@@ -191,6 +195,24 @@ impl Annotation {
             copy.args.insert("dark".to_string(), dark);
         }
         copy
+    }
+
+    /// What a `slide` or a `say` annotation speaks: the file of `audio`, the text of `narration`,
+    /// or its `caption` when `narration` is a flag.
+    pub fn speech(&self) -> Option<Speech> {
+        if let Some(file) = self.get("audio") {
+            return Some(Speech::File(file.to_string()));
+        }
+        if let Some(text) = self.get("narration") {
+            return Some(Speech::Text(spoken(text, false)));
+        }
+        if self.has("narration") {
+            return Some(Speech::Text(spoken(
+                self.get("caption").unwrap_or_default(),
+                true,
+            )));
+        }
+        None
     }
 
     /// The figure this annotation stands for, when it names an image by its path.
@@ -257,6 +279,39 @@ fn tokens(text: &str) -> Result<Vec<String>, String> {
         out.push(current);
     }
     Ok(out)
+}
+
+/// Stops a `slide` or a `say` whose voice does not hold: `narration` beside `audio`, the flag
+/// `narration` with no caption, or a `narration` text that names an audio file.
+fn check_voice(kind: Kind, annotation: &Annotation) -> Result<(), String> {
+    let narrated = annotation.get("narration").is_some() || annotation.has("narration");
+    if narrated && annotation.get("audio").is_some() {
+        return Err(format!(
+            "'{}' takes a narration or an audio, not both",
+            kind.name()
+        ));
+    }
+    if annotation.has("narration")
+        && annotation
+            .get("caption")
+            .is_none_or(|c| c.trim().is_empty())
+    {
+        return Err(format!(
+            "the flag narration speaks the caption, and this '{}' has none",
+            kind.name()
+        ));
+    }
+    if let Some(text) = annotation.get("narration") {
+        if text.trim().is_empty() {
+            return Err("narration needs a text, or no value to speak the caption".to_string());
+        }
+        if names_audio(text) {
+            return Err(format!(
+                "narration is the text to speak, and {text} names an audio file: write audio={text}"
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Parses the text of a comment. `None` when it is not an annotation, an error when it is one
@@ -423,14 +478,20 @@ fn parse_annotation(rest: &str) -> Result<Annotation, String> {
         }
     }
     if kind == Kind::Slide
-        && ["header", "footer", "class", "narration"]
+        && ["header", "footer", "class", "narration", "audio"]
             .iter()
             .all(|key| annotation.get(key).is_none())
+        && !annotation.has("narration")
     {
-        return Err("'slide' needs a header, a footer, a class or a narration".to_string());
+        return Err(
+            "'slide' needs a header, a footer, a class, a narration or an audio".to_string(),
+        );
     }
-    if kind == Kind::Say && annotation.get("narration").is_none() {
-        return Err("'say' needs a narration".to_string());
+    if kind == Kind::Say && annotation.speech().is_none() {
+        return Err("'say' needs a narration or an audio".to_string());
+    }
+    if matches!(kind, Kind::Slide | Kind::Say) {
+        check_voice(kind, &annotation)?;
     }
     for key in ["focus", "mark"] {
         if annotation
@@ -440,7 +501,7 @@ fn parse_annotation(rest: &str) -> Result<Annotation, String> {
             return Err(format!("{key} lists words separated by |"));
         }
     }
-    for key in ["music", "narration"] {
+    for key in ["music", "audio"] {
         if annotation
             .get(key)
             .is_some_and(|file| file.trim().is_empty())
@@ -496,14 +557,38 @@ mod tests {
     }
 
     #[test]
-    fn a_slide_may_have_a_narration_and_a_page_some_music() {
-        let a = parsed(" site: slide narration=voice.mp3 ");
-        assert_eq!(a.get("narration"), Some("voice.mp3"));
+    fn a_slide_may_have_an_audio_file_and_a_page_some_music() {
+        let a = parsed(" site: slide audio=voice.mp3 ");
+        assert_eq!(a.speech(), Some(Speech::File("voice.mp3".into())));
         let b = parsed(" site: page slides music=\"pad.ogg\" sound=soft ");
         assert_eq!(b.get("music"), Some("pad.ogg"));
         assert!(refused(" site: slide ").contains("a header, a footer"));
         assert!(refused(" site: page music=\"\" ").contains("music needs"));
         assert!(refused(" site: page sound=loud ").contains("not a theme"));
+        assert!(refused(" site: slide audio=\"\" ").contains("audio needs"));
+    }
+
+    #[test]
+    fn a_narration_speaks_the_caption_or_its_own_text() {
+        let a = parsed(" site: slide narration caption=\"The `dkt`   tool.\" ");
+        assert_eq!(a.speech(), Some(Speech::Text("The dkt tool.".into())));
+        let b = parsed(r#" site: say narration="The oven heats  up." caption=Baking focus=oven "#);
+        assert_eq!(b.speech(), Some(Speech::Text("The oven heats up.".into())));
+        assert_eq!(parsed(" site: slide header=x ").speech(), None);
+    }
+
+    #[test]
+    fn a_voice_that_does_not_hold_stops_the_build() {
+        assert!(refused(" site: slide narration audio=a.mp3 caption=x ").contains("not both"));
+        assert!(refused(r#" site: say narration="Hi." audio=a.mp3 "#).contains("not both"));
+        assert!(refused(" site: slide narration ").contains("speaks the caption"));
+        assert!(refused(" site: say narration focus=x ").contains("speaks the caption"));
+        let file = refused(" site: slide narration=intro.mp3 ");
+        assert!(file.contains("audio=intro.mp3"), "{file}");
+        assert!(refused(" site: say narration=https://host/a ").contains("write audio="));
+        assert!(refused(r#" site: say narration="" "#).contains("needs a text"));
+        assert!(refused(" site: say focus=x ").contains("a narration or an audio"));
+        assert!(refused(" site: page narration ").contains("does not take 'narration'"));
     }
 
     #[test]

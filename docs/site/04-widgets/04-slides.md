@@ -108,36 +108,50 @@ An annotation before the first heading gives it a frame of its own.
 ```
 <!-- site: page slides sound=soft music=pad.ogg -->
 
-<!-- site: slide narration=intro.mp3 -->
+<!-- site: slide narration caption="The oven heats up." -->
+<!-- site: slide narration="The oven heats up, degree by degree." caption="Baking" -->
+<!-- site: slide audio=intro.mp3 caption="Welcome." -->
 ```
 
-| Key         | Where                 | Meaning                                                  |
-| ----------- | --------------------- | -------------------------------------------------------- |
-| `sound`     | the `page` annotation | a sound theme, which gives a cue to each change of slide |
-| `music`     | the `page` annotation | an audio file that plays softly during the presentation  |
-| `narration` | a `slide` annotation  | an audio file that plays when the slide shows            |
+| Key                | Where                 | Meaning                                                     |
+| ------------------ | --------------------- | ----------------------------------------------------------- |
+| `sound`            | the `page` annotation | a sound theme, which gives a cue to each change of slide    |
+| `music`            | the `page` annotation | an audio file that plays softly during the presentation     |
+| `narration`        | a `slide` annotation  | a flag: a voice speaks the `caption` when the slide shows   |
+| `narration="text"` | a `slide` annotation  | a voice speaks the text when the slide shows                |
+| `audio`            | a `slide` annotation  | an audio file that the author supplies, which plays instead |
 
 The presentation gets a Sound button and a volume in its bar, and a button for the effects, the music and the voice once the sound is on.  
 The music starts with the presentation and stops when it ends.  
 A voice stops when another slide shows, and the music is lower while it speaks.  
-A file is looked for next to the page and served from an `[[asset]]` directory as [Sound](03-sound.md) tells, or it is an address.  
-A slide annotation holds a `narration`, a frame or both.
+A file of `music` or `audio` is looked for next to the page and served from an `[[asset]]` directory as [Sound](03-sound.md) tells, or it is an address.  
+A slide annotation holds a voice, a frame or both.
+
+`dkt narration record` records the voice of a `narration` into a clip beside the page, as [narration](../01-commands/10-narration.md) tells.  
+A slide whose clip is not recorded yet has no voice, and the build reports it as `narration-missing`.
+
+| The build stops on                                 | Write instead              |
+| -------------------------------------------------- | -------------------------- |
+| `narration` and `audio` on the same annotation     | one of them                |
+| the flag `narration` with no `caption`             | a `caption` or a text      |
+| a `narration` text that names an audio file or an address | `audio=intro.mp3`   |
 
 ## Frame what a voice says
 
 A `say` annotation adds a narration to the slide, after the one of the slide, and frames the parts that it speaks of.
 
 ```
-<!-- site: slide narration=intro.mp3 caption="Three points." -->
-<!-- site: say narration=first.mp3 caption="The first two." focus="first point|second point" -->
-<!-- site: say narration=second.mp3 caption="Then the key word." mark="key word" -->
+<!-- site: slide narration caption="Three points." -->
+<!-- site: say narration caption="The first two." focus="first point|second point" -->
+<!-- site: say audio=second.mp3 caption="Then the key word." mark="key word" -->
 
 ## Three points
 ```
 
 | Key         | Meaning                                                                                    |
 | ----------- | ------------------------------------------------------------------------------------------ |
-| `narration` | an audio file, as for a slide                                                              |
+| `narration` | the flag or a text, as for a slide                                                         |
+| `audio`     | an audio file, as for a slide                                                              |
 | `caption`   | the text shown under the slide while the narration plays, here and on a `slide` annotation |
 | `focus`     | words of the slide, separated by `\                                                        |
 | `mark`      | words of the slide, separated by `\                                                        |
@@ -151,6 +165,7 @@ A part is a paragraph, a heading, a code block, a list item or a table row.
 A mark is the words of 1 text, with no formatting inside them.  
 A `say` goes before the content of its slide, with the annotation of the slide.  
 Without `focus` and `mark`, a `say` only adds a voice.  
+A `say` whose clip is not recorded yet frames nothing and has no voice.  
 Words that no part of the slide holds stop the build.
 
 Without sound, the arrow keys step through the same parts, and the right arrow after the last one shows the next slide.  
@@ -210,7 +225,6 @@ On the page, outside the presentation, everything shows.
 ## Captions, speed and progress
 
 The presentation bar has a Captions button, which shows the `caption` of the narration under the slide.  
-The caption shows as it is written, with the names of the speakers it holds.  
 Without sound, the caption of the part that the arrows reach shows too.  
 A deck without caption has no Captions button.  
 The Auto button shows the next slide a moment after the last narration of a slide ends, while the sound is on.  

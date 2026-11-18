@@ -2,6 +2,8 @@
 
 ## Added
 
+- narration: record the voice of slides and scenes, and report the stale clips.
+- site: end the address of an audio file with the version of the file.
 - slides: fit a phone and move the deck with a swipe or a tap.
 - site: build a site in several languages from twin documents, with languages.
 - site: stop the build when 2 pages have the same address.

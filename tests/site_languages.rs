@@ -78,11 +78,11 @@ fn site(dir: &TempDir, languages: &str) {
     dir.file("docs/01-guide/02-use.md", "# Use\n\n## Start\n\nUse it.\n");
     dir.file(
         "docs/01-guide/03-deck.md",
-        "<!-- site: page slides -->\n# Deck\n\n<!-- site: say narration=narration/a.mp3 caption=\"Hello\" -->\n\n- point\n",
+        "<!-- site: page slides -->\n# Deck\n\n<!-- site: say audio=narration/a.mp3 caption=\"Hello\" -->\n\n- point\n",
     );
     dir.file(
         "docs/01-guide/03-deck.fr.md",
-        "<!-- site: page slides -->\n# Présentation\n\n<!-- site: say narration=narration/a.mp3 caption=\"Bonjour\" -->\n\n- point\n",
+        "<!-- site: page slides -->\n# Présentation\n\n<!-- site: say audio=narration/a.mp3 caption=\"Bonjour\" -->\n\n- point\n",
     );
     dir.file("docs/01-guide/narration/a.mp3", "mp3");
     dir.file("docs/01-guide/narration/a.fr.mp3", "mp3");
@@ -151,12 +151,12 @@ fn the_default_language_keeps_its_addresses_and_another_one_lives_below_its_code
     );
     assert!(
         dir.read("out/fr/guide/deck/index.html")
-            .contains("data-file=\"/d/narration/a.fr.mp3\""),
+            .contains("data-file=\"/d/narration/a.fr.mp3?v=27656ffd5a\""),
         "the twin of a narration clip wins"
     );
     assert!(
         dir.read("out/guide/deck/index.html")
-            .contains("data-file=\"/d/narration/a.mp3\"")
+            .contains("data-file=\"/d/narration/a.mp3?v=27656ffd5a\"")
     );
     assert!(dir.read("out/fr/guide/index.html").contains("Le guide"));
     assert!(dir.read("out/guide/index.html").contains("<h1>Guide</h1>"));

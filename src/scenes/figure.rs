@@ -27,6 +27,8 @@ use serde::Deserialize;
 
 use super::names;
 use crate::escape;
+use crate::narration::text::{names_audio, spoken};
+use crate::narration::{ClipHook, Speech};
 use crate::site::scene;
 
 /// 1 stylesheet or several, named relative to the page.
@@ -66,6 +68,113 @@ fn texts(scene: &toml::Table, key: &str) -> Vec<String> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// What a scene speaks at each of its steps.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SceneVoice {
+    /// The scene has no voice.
+    Silent,
+    /// The texts that dkt records, 1 for each step.
+    Texts(Vec<String>),
+    /// The names of the sounds of `[sounds]` that play, 1 for each step.
+    Sounds(Vec<String>),
+}
+
+/// What a scene speaks: `narration = true` speaks its steps, a list of `narration` gives a text for
+/// each step, and `audio` names a sound of the block for each step.
+fn voice_of(
+    scene: &toml::Table,
+    sounds: &std::collections::BTreeMap<String, String>,
+) -> Result<SceneVoice> {
+    let key = scene
+        .get("key")
+        .and_then(toml::Value::as_str)
+        .unwrap_or_default();
+    let steps = texts(scene, "steps");
+    let (narration, audio) = (scene.get("narration"), scene.get("audio"));
+    let speaks = narration.is_some_and(|n| n.as_bool() != Some(false));
+    if speaks && audio.is_some() {
+        bail!("the scene {key} has a narration and an audio: keep one");
+    }
+    // The key of a scene that speaks names its clip files, so it stays inside their folder.
+    let file_safe = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
+    if speaks && (key.is_empty() || !key.chars().all(file_safe)) {
+        bail!("the scene {key:?} has a narration: its key is made of letters, digits, - and _");
+    }
+    let listed = |name: &str, value: &toml::Value| -> Result<Vec<String>> {
+        let Some(list) = value.as_array() else {
+            bail!("the {name} of the scene {key} is a list, 1 for each step");
+        };
+        let items: Vec<String> = list
+            .iter()
+            .map(|v| v.as_str().map(str::to_string))
+            .collect::<Option<_>>()
+            .with_context(|| format!("the {name} of the scene {key} lists texts"))?;
+        if items.len() != steps.len() {
+            bail!(
+                "the scene {key} has {} steps and {} texts in its {name}",
+                steps.len(),
+                items.len()
+            );
+        }
+        Ok(items)
+    };
+    if let Some(audio) = audio {
+        let names = listed("audio", audio)?;
+        if let Some(name) = names.iter().find(|n| !sounds.contains_key(*n)) {
+            bail!("the scene {key} plays {name}, which is not in [sounds]");
+        }
+        return Ok(SceneVoice::Sounds(names));
+    }
+    match narration {
+        None => Ok(SceneVoice::Silent),
+        Some(toml::Value::Boolean(false)) => Ok(SceneVoice::Silent),
+        Some(toml::Value::Boolean(true)) => Ok(SceneVoice::Texts(
+            steps.iter().map(|t| spoken(t, true)).collect(),
+        )),
+        Some(list) => {
+            let items = listed("narration", list)?;
+            if let Some(name) = items.iter().find(|t| sounds.contains_key(t.as_str())) {
+                bail!(
+                    "the scene {key} speaks {name}, which is a sound of [sounds]: write audio = [...]"
+                );
+            }
+            if let Some(file) = items.iter().find(|t| names_audio(t)) {
+                bail!(
+                    "the scene {key} speaks {file}, which names an audio file: add it to [sounds] and write audio = [...]"
+                );
+            }
+            Ok(SceneVoice::Texts(
+                items.iter().map(|t| spoken(t, false)).collect(),
+            ))
+        }
+    }
+}
+
+/// What each step of a block speaks, with the id `KEY-N` of its clip, `N` counting from 1.
+/// A sound of `[sounds]` is given by its file, as the block writes it.
+pub fn voices(body: &str) -> Result<Vec<(String, Speech)>> {
+    let spec: Spec = toml::from_str(body).context("the block does not read as TOML")?;
+    let mut out = Vec::new();
+    for s in &spec.scene {
+        let key = s
+            .get("key")
+            .and_then(toml::Value::as_str)
+            .unwrap_or_default();
+        let speeches: Vec<Speech> = match voice_of(s, &spec.sounds)? {
+            SceneVoice::Silent => Vec::new(),
+            SceneVoice::Texts(texts) => texts.into_iter().map(Speech::Text).collect(),
+            SceneVoice::Sounds(names) => names
+                .iter()
+                .map(|n| Speech::File(spec.sounds[n].clone()))
+                .collect(),
+        };
+        for (n, speech) in speeches.into_iter().enumerate() {
+            out.push((format!("{key}-{}", n + 1), speech));
+        }
+    }
+    Ok(out)
 }
 
 /// The page that a block sends the reader to once its last scene is over: its text and the address it has on the site.
@@ -161,10 +270,11 @@ pub fn problems(body: &str, dir: &Path) -> Vec<String> {
     {
         out.push(format!("continue points to {path}, which does not exist"));
     }
+    let speaks = |s: &toml::Table| voice_of(s, &spec.sounds).is_ok_and(|v| v != SceneVoice::Silent);
     let voiced: Vec<&str> = spec
         .scene
         .iter()
-        .filter(|s| !texts(s, "narration").is_empty())
+        .filter(|s| speaks(s))
         .filter_map(|s| s.get("key").and_then(toml::Value::as_str))
         .collect();
     for s in &spec.scene {
@@ -172,14 +282,7 @@ pub fn problems(body: &str, dir: &Path) -> Vec<String> {
             .get("key")
             .and_then(toml::Value::as_str)
             .unwrap_or_default();
-        let steps = texts(s, "steps").len();
-        let voices = texts(s, "narration").len();
-        if voices > 0 && voices != steps {
-            out.push(format!(
-                "the scene {key} has {steps} steps and {voices} narrations"
-            ));
-        }
-        if voices == 0 && !voiced.is_empty() {
+        if !speaks(s) && !voiced.is_empty() {
             out.push(format!(
                 "the scene {key} has no narration, while the scene {} has one",
                 voiced[0]
@@ -225,6 +328,19 @@ fn inline(text: &str) -> String {
 /// The HTML of a `scenes` block.
 /// `prefix` makes the ids of the figure unique in the page.
 pub fn expand(body: &str, dir: Option<&Path>, prefix: &str, served: Served<'_>) -> Result<String> {
+    expand_with(body, dir, prefix, served, None)
+}
+
+/// The HTML of a `scenes` block, whose clips recorded by dkt take the address that `clip` gives
+/// their id.
+/// A clip without an address leaves its step without a voice.
+pub fn expand_with(
+    body: &str,
+    dir: Option<&Path>,
+    prefix: &str,
+    served: Served<'_>,
+    clip: Option<ClipHook<'_>>,
+) -> Result<String> {
     let spec: Spec = toml::from_str(body).context("the block does not read as TOML")?;
     // The build of a language reads the twin of a file when it exists.
     let in_dir =
@@ -269,6 +385,7 @@ pub fn expand(body: &str, dir: Option<&Path>, prefix: &str, served: Served<'_>) 
                 now.len()
             );
         }
+        voice_of(s, &spec.sounds)?;
         keys.push(key.to_string());
     }
     if let Some(p) = program.scenes.iter().find(|p| !keys.contains(&p.key)) {
@@ -305,6 +422,43 @@ pub fn expand(body: &str, dir: Option<&Path>, prefix: &str, served: Served<'_>) 
         }
         deeper.push(links);
     }
+    let mut sounds = sounds_of(&spec.sounds, &in_dir, served)?;
+    // A step that speaks plays a sound: one of `[sounds]`, or the clip that dkt recorded for it.
+    let mut voiced = false;
+    for s in &mut scenes {
+        let key = s
+            .get("key")
+            .and_then(toml::Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let names: Vec<String> = match voice_of(s, &spec.sounds)? {
+            SceneVoice::Silent => Vec::new(),
+            SceneVoice::Sounds(names) => names,
+            SceneVoice::Texts(texts) => (1..=texts.len())
+                .map(|n| {
+                    let id = format!("{key}-{n}");
+                    match clip.and_then(|address| address(&id)) {
+                        Some(url) => {
+                            let name = format!("voice:{id}");
+                            sounds.insert(name.clone(), url);
+                            name
+                        }
+                        None => String::new(),
+                    }
+                })
+                .collect(),
+        };
+        s.remove("audio");
+        if names.iter().any(|n| !n.is_empty()) {
+            voiced = true;
+            s.insert(
+                "narration".into(),
+                toml::Value::Array(names.into_iter().map(toml::Value::String).collect()),
+            );
+        } else {
+            s.remove("narration");
+        }
+    }
     let mut data = serde_json::Map::new();
     data.insert("prefix".into(), prefix.into());
     for (k, v) in &spec.rest {
@@ -324,15 +478,14 @@ pub fn expand(body: &str, dir: Option<&Path>, prefix: &str, served: Served<'_>) 
     if names_a(&tree, "key") {
         data.insert("keys".into(), true.into());
     }
-    let sounds = sounds_of(&spec.sounds, &in_dir, served)?;
     if !sounds.is_empty() {
         data.insert("sounds".into(), serde_json::to_value(&sounds)?);
     }
     check_camera(&spec, &tree, &svg)?;
-    let themed = check_sound(&spec, &tree, &sounds)?;
+    let themed = check_sound(&spec, &tree, &sounds)? || voiced;
     if !sounds.is_empty() || themed || SOUND_NAMES.iter().any(|n| names_a(&tree, n)) {
         data.insert("sound".into(), true.into());
-        data.insert("channels".into(), channels_of(&spec, &tree).into());
+        data.insert("channels".into(), channels_of(&spec, &tree, voiced).into());
     }
     data.insert("program".into(), tree);
     let json = serde_json::Value::Object(data)
@@ -470,6 +623,8 @@ fn sounds_of(
 /// The address that the page plays an audio file from.
 /// An address is used as written. A file is checked, then given the address that the site serves it
 /// at, or its path as written when the page has no site.
+/// The address that the site serves ends in `?v=` and the version of the file.
+/// A new recording gets a new address.
 pub fn sound_uri(
     name: &str,
     file: &str,
@@ -495,13 +650,20 @@ pub fn sound_uri(
         bail!("the sound {name} names {file}, which cannot be read");
     }
     match served {
-        Some(address) => address(file).with_context(|| format!("the sound {name} names {file}")),
+        Some(address) => {
+            let url = address(file).with_context(|| format!("the sound {name} names {file}"))?;
+            Ok(format!(
+                "{url}?v={}",
+                crate::narration::text::version(&path)?
+            ))
+        }
         None => Ok(file.to_string()),
     }
 }
 
 /// The channels that a block plays: its effects, its music and its voice.
-fn channels_of(spec: &Spec, tree: &serde_json::Value) -> Vec<&'static str> {
+/// `voiced` tells that a step plays a voice.
+fn channels_of(spec: &Spec, tree: &serde_json::Value, voiced: bool) -> Vec<&'static str> {
     let mut out = Vec::new();
     let effects = ["cue", "tone", "noise", "hum", "hiss", "sound"];
     let theme = |t: &toml::Table| {
@@ -516,7 +678,7 @@ fn channels_of(spec: &Spec, tree: &serde_json::Value) -> Vec<&'static str> {
     if names_a(tree, "loop") {
         out.push("music");
     }
-    if spec.scene.iter().any(|s| !texts(s, "narration").is_empty()) {
+    if voiced {
         out.push("voice");
     }
     out
@@ -547,7 +709,7 @@ fn first_texts(tree: &serde_json::Value, name: &str, out: &mut Vec<String>) {
 }
 
 /// Stops the build on a sound that the block does not hold, a cue or a theme that does not exist.
-/// Tells whether the block or one of its scenes asks for a theme or a narration.
+/// Tells whether the block or one of its scenes asks for a theme.
 fn check_sound(
     spec: &Spec,
     tree: &serde_json::Value,
@@ -570,12 +732,6 @@ fn check_sound(
             .and_then(toml::Value::as_str)
             .unwrap_or_default();
         asked |= theme_of(s, &format!("the scene {key}"))?;
-        for name in texts(s, "narration") {
-            if !sounds.contains_key(&name) {
-                bail!("the scene {key} narrates {name}, which is not in [sounds]");
-            }
-            asked = true;
-        }
     }
     let mut named = Vec::new();
     for f in FILE_SOUNDS {
@@ -718,6 +874,22 @@ mod tests {
     }
 
     #[test]
+    fn the_key_of_a_scene_that_speaks_stays_inside_the_folder_of_its_clips() {
+        let speaking = |key: &str| {
+            format!(
+                "figure = \"f.svg\"\n\n[[scene]]\nkey = \"{key}\"\nsteps = [\"A\"]\nnarration = true\n"
+            )
+        };
+        assert_eq!(voices(&speaking("run_2-b")).unwrap()[0].0, "run_2-b-1");
+        for key in ["../up", "a/b", "a.b", ""] {
+            let err = voices(&speaking(key)).unwrap_err().to_string();
+            assert!(err.contains("letters, digits"), "{key}: {err}");
+        }
+        let silent = "figure = \"f.svg\"\n\n[[scene]]\nkey = \"a.b\"\nsteps = [\"A\"]\n";
+        assert!(voices(silent).unwrap().is_empty());
+    }
+
+    #[test]
     fn a_block_becomes_a_figure_with_its_data_and_its_steps() {
         let d = dir("ok");
         let html = expand(&block("scene one\n  wait 1s\nend\n"), Some(&d), "p1", None).unwrap();
@@ -774,7 +946,7 @@ mod tests {
         let two = "scene one\n  wait 1s\nend\nscene two\n  wait 1s\nend\n";
         let block = |extra: &str, more: &str| {
             format!(
-                "figure = \"f.svg\"\nscript = '''\n{two}'''\n[sounds]\na = \"a.wav\"\n\n[[scene]]\nkey = \"one\"\nsteps = [\"A\", \"B\"]\nnarration = [{extra}]\n{more}\n[[scene]]\nkey = \"two\"\nsteps = [\"C\"]\n"
+                "figure = \"f.svg\"\nscript = '''\n{two}'''\n[sounds]\na = \"a.wav\"\n\n[[scene]]\nkey = \"one\"\nsteps = [\"A\", \"B\"]\naudio = [{extra}]\n{more}\n[[scene]]\nkey = \"two\"\nsteps = [\"C\"]\n"
             )
         };
         std::fs::write(d.join("a.wav"), b"x").unwrap();
@@ -782,7 +954,7 @@ mod tests {
         assert!(
             mismatch
                 .iter()
-                .any(|m| m.contains("2 steps and 1 narrations")),
+                .any(|m| m.contains("2 steps and 1 texts in its audio")),
             "{mismatch:?}"
         );
         let silent = problems(&block("\"a\", \"a\"", ""), &d);
@@ -1007,7 +1179,10 @@ mod tests {
         assert!(alone.contains("\"sound\":true"), "{alone}");
         let site = |file: &str| -> Result<String> { Ok(format!("/media/{file}")) };
         let served = expand(&text, Some(&d), "p", Some(&site)).unwrap();
-        assert!(served.contains("\"hit\":\"/media/hit.wav\""), "{served}");
+        assert!(
+            served.contains("\"hit\":\"/media/hit.wav?v=a40ff3d590\""),
+            "{served}"
+        );
         let nowhere = |file: &str| -> Result<String> { bail!("{file} is not served") };
         let err = expand(&text, Some(&d), "p", Some(&nowhere)).unwrap_err();
         assert!(
@@ -1060,9 +1235,80 @@ mod tests {
         .unwrap();
         assert!(fx.contains("\"channels\":[\"fx\"]"), "{fx}");
         let text = with_sound("scene one\n  loop(\"hit\")\nend\n", "a.wav")
-            .replace("steps =", "narration = [\"hit\"]\nsteps =");
+            .replace("steps =", "audio = [\"hit\", \"hit\"]\nsteps =");
         let all = expand(&text, Some(&d), "p", None).unwrap();
         assert!(all.contains("\"channels\":[\"music\",\"voice\"]"), "{all}");
+    }
+
+    #[test]
+    fn a_scene_speaks_its_steps_through_the_clips_that_dkt_recorded() {
+        let d = dir("spoken");
+        let text =
+            block("scene one\n  wait 1s\nend\n").replace("steps =", "narration = true\nsteps =");
+        let clip = |id: &str| (id == "one-1").then(|| format!("/p/narration/x-{id}.mp3?v=1"));
+        let html = expand_with(&text, Some(&d), "p", None, Some(&clip)).unwrap();
+        assert!(
+            html.contains("\"voice:one-1\":\"/p/narration/x-one-1.mp3?v=1\""),
+            "{html}"
+        );
+        assert!(
+            html.contains("\"narration\":[\"voice:one-1\",\"\"]"),
+            "{html}"
+        );
+        assert!(html.contains("\"channels\":[\"voice\"]"), "{html}");
+        let silent = expand(&text, Some(&d), "p", None).unwrap();
+        assert!(!silent.contains("\"narration\""), "{silent}");
+        assert!(!silent.contains("\"sound\""), "{silent}");
+        assert_eq!(
+            voices(&text).unwrap(),
+            vec![
+                ("one-1".to_string(), Speech::Text("First".into())),
+                ("one-2".to_string(), Speech::Text("Second".into())),
+            ]
+        );
+        let own = block("scene one\n  wait 1s\nend\n").replace(
+            "steps =",
+            "narration = [\"The first.\", \"The  second.\"]\nsteps =",
+        );
+        assert_eq!(
+            voices(&own).unwrap()[1].1,
+            Speech::Text("The second.".into())
+        );
+        let played = with_sound("scene one\n  wait 1s\nend\n", "hit.wav")
+            .replace("steps =", "audio = [\"hit\", \"hit\"]\nsteps =");
+        assert_eq!(
+            voices(&played).unwrap()[0].1,
+            Speech::File("hit.wav".into())
+        );
+    }
+
+    #[test]
+    fn a_scene_voice_that_does_not_hold_stops_the_build() {
+        let d = dir("badvoice");
+        std::fs::write(d.join("hit.wav"), b"RIFF").unwrap();
+        let cases = [
+            (
+                "narration = true\naudio = [\"hit\", \"hit\"]",
+                "a narration and an audio",
+            ),
+            (
+                "narration = [\"One.\"]",
+                "2 steps and 1 texts in its narration",
+            ),
+            ("audio = [\"hit\"]", "2 steps and 1 texts in its audio"),
+            (
+                "narration = [\"hit\", \"x\"]",
+                "which is a sound of [sounds]: write audio",
+            ),
+            ("narration = [\"a.mp3\", \"x\"]", "names an audio file"),
+            ("narration = \"yes\"", "is a list"),
+        ];
+        for (keys, word) in cases {
+            let text = with_sound("scene one\n  wait 1s\nend\n", "hit.wav")
+                .replace("steps =", &format!("{keys}\nsteps ="));
+            let err = expand(&text, Some(&d), "p", None).unwrap_err();
+            assert!(format!("{err:#}").contains(word), "{keys}: {err:#}");
+        }
     }
 
     #[test]
@@ -1085,9 +1331,12 @@ mod tests {
         let err = expand(&themed, Some(&d), "p", None).unwrap_err();
         assert!(format!("{err:#}").contains("sound theme loud"), "{err:#}");
         let narrated = block("scene one\n  wait 1s\nend\n")
-            .replace("steps =", "narration = [\"voice\"]\nsteps =");
+            .replace("steps =", "audio = [\"voice\", \"voice\"]\nsteps =");
         let err = expand(&narrated, Some(&d), "p", None).unwrap_err();
-        assert!(format!("{err:#}").contains("narrates voice"), "{err:#}");
+        assert!(
+            format!("{err:#}").contains("plays voice, which is not in [sounds]"),
+            "{err:#}"
+        );
     }
 
     #[test]

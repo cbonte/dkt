@@ -22,6 +22,7 @@ pub mod man;
 pub mod math;
 pub mod mermaid;
 pub mod model;
+pub mod narration;
 pub mod openapi;
 pub mod options;
 pub mod page;

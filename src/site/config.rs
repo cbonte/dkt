@@ -39,6 +39,9 @@ pub struct Config {
     /// Free data for the templates, read there as `data`.
     #[serde(default)]
     pub data: toml::Table,
+    /// How the clips of the slides and the scenes are recorded.
+    #[serde(default)]
+    pub narration: crate::narration::config::Settings,
 }
 
 /// The colours of a site, by the name of the variable of the theme.

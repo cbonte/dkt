@@ -4,7 +4,7 @@ use clap::{CommandFactory, Parser, Subcommand};
 use clap_complete::Shell;
 
 use dkt::cli_extras::{self, is_broken_pipe};
-use dkt::cmd::{cat, confluence, convert, fmt, html, lint, serve, site, toc};
+use dkt::cmd::{cat, confluence, convert, fmt, html, lint, narration, serve, site, toc};
 
 /// Document tools for the terminal.
 #[derive(Parser, Debug)]
@@ -36,6 +36,8 @@ enum Command {
     Html(html::Args),
     /// Check Markdown links, anchors and heading structure.
     Lint(lint::Args),
+    /// List and record the voice of slides and scenes.
+    Narration(narration::Args),
     /// Serve a site and build it again when a source changes.
     Serve(serve::Args),
     /// Build a static site from Markdown documents and a properties file.
@@ -52,6 +54,7 @@ fn dispatch(command: Command) -> (&'static str, anyhow::Result<ExitCode>) {
         Command::Fmt(args) => ("fmt", fmt::run(&args)),
         Command::Html(args) => ("html", html::run(&args)),
         Command::Lint(args) => ("lint", lint::run(&args)),
+        Command::Narration(args) => ("narration", narration::run(&args)),
         Command::Serve(args) => ("serve", serve::run(&args)),
         Command::Site(args) => ("site", site::run(&args)),
         Command::Toc(args) => ("toc", toc::run(&args)),

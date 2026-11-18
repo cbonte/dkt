@@ -81,6 +81,8 @@ pub struct Reply {
     pub request: String,
     pub status: u16,
     pub body: String,
+    /// The body as the server sent it, which an audio file needs.
+    pub bytes: Vec<u8>,
 }
 
 impl Reply {
@@ -118,11 +120,26 @@ impl Client {
     /// A client of the API at `origin`, such as `https://example.atlassian.net/wiki`.
     /// A connection in clear is refused unless it stays on the machine.
     pub fn new(origin: &str, auth: Option<Auth>) -> Result<Client> {
-        let origin = origin.trim_end_matches('/').to_string();
-        if !origin.starts_with("https://") && !(origin.starts_with("http://") && is_local(&origin))
+        let trimmed = origin.trim_end_matches('/');
+        if !trimmed.starts_with("https://")
+            && !(trimmed.starts_with("http://") && is_local(trimmed))
         {
-            bail!("{origin} is not an address in https");
+            bail!("{trimmed} is not an address in https");
         }
+        Client::build(origin, auth)
+    }
+
+    /// A client without credentials of the API at `origin`, which may be in clear on any host.
+    pub fn new_open(origin: &str) -> Result<Client> {
+        let trimmed = origin.trim_end_matches('/');
+        if !trimmed.starts_with("https://") && !trimmed.starts_with("http://") {
+            bail!("{trimmed} is not an address in http or https");
+        }
+        Client::build(origin, None)
+    }
+
+    fn build(origin: &str, auth: Option<Auth>) -> Result<Client> {
+        let origin = origin.trim_end_matches('/').to_string();
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .timeout_global(Some(TIMEOUT))
             .http_status_as_error(false)
@@ -247,15 +264,17 @@ impl Client {
                 .and_then(|v| v.trim().parse::<u64>().ok())
                 .map_or(WAIT, Duration::from_secs)
         });
-        let body = response
+        let bytes = response
             .body_mut()
-            .read_to_string()
+            .read_to_vec()
             .map_err(|e| failed(e.to_string()))?;
+        let body = String::from_utf8_lossy(&bytes).into_owned();
         Ok((
             Reply {
                 request: format!("{method} {path}"),
                 status,
                 body,
+                bytes,
             },
             wait,
         ))
@@ -370,6 +389,8 @@ mod tests {
         assert!(Client::new("https://example.org/wiki", None).is_ok());
         assert!(Client::new("http://127.0.0.1:8080", None).is_ok());
         assert!(Client::new("http://localhost.example.org", None).is_err());
+        assert!(Client::new_open("http://example.org/v1").is_ok());
+        assert!(Client::new_open("ftp://example.org").is_err());
     }
 
     #[test]

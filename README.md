@@ -12,6 +12,7 @@ Doc Optimized Components kit (dk:t) is a set of tools for documents, in one bina
 | [fmt](docs/site/01-commands/04-fmt.md)               | rewrap prose and normalise block syntax                     |
 | [html](docs/site/01-commands/05-html.md)             | render a document as HTML, in a template                    |
 | [lint](docs/site/01-commands/06-lint.md)             | check links, anchors and heading structure                  |
+| [narration](docs/site/01-commands/10-narration.md)   | record the voice of slides and scenes                       |
 | [serve](docs/site/01-commands/07-serve.md)           | serve a site and build it again when a source changes       |
 | [site](docs/site/01-commands/08-site.md)             | build a static site from documents and a properties file    |
 | [toc](docs/site/01-commands/09-toc.md)               | insert or refresh a table of contents                       |

@@ -57,6 +57,9 @@ pub fn run(args: &Args) -> Result<ExitCode> {
             "dkt site: i18n-missing: {line} has no translation, its page shows the default language"
         );
     }
+    for (rule, line) in &report.narration {
+        eprintln!("dkt site: {rule}: {line}");
+    }
     match report.versions {
         Some(count) => eprintln!(
             "dkt site: the root of {count} versions written to {}",

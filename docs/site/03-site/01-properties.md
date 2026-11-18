@@ -97,6 +97,7 @@ It is a TOML file.
 | `[[mirror]]`  | an address that the documents write for a file of another tree: `url`, and the `src` directory of the tree                                         |
 | `[colors]`    | `light` and `dark`, tables of colours that replace those of the theme                                                                              |
 | `[lint]`      | `disable` and `enable`, lists of rules for the check that runs first                                                                               |
+| `[narration]` | how the voice of slides and scenes is recorded, as [narration](../01-commands/10-narration.md) tells                                               |
 | `[data]`      | anything, read by the templates as `data`                                                                                                          |
 
 For a `glob`, `section` puts the pages in a section and in its address, and `order` lists the file stems that come first.  

@@ -47,7 +47,7 @@ note = [[620, 345, 992, 556]]
 
 [[scene]]
 key = "direct"
-narration = ["direct1", "direct2", "direct3", "direct4"]
+audio = ["direct1", "direct2", "direct3", "direct4"]
 name = "Direct path"
 title = "The direct path"
 about = "A packet goes from the laptop to the server. Each router reads where it must go and passes it to the next one."
@@ -63,7 +63,7 @@ done = "Delivered"
 
 [[scene]]
 key = "reroute"
-narration = ["reroute1", "reroute2", "reroute3", "reroute4", "reroute5"]
+audio = ["reroute1", "reroute2", "reroute3", "reroute4", "reroute5"]
 name = "A link fails"
 title = "A link fails"
 about = "The link between R3 and R5 fails while the packet is on its way. R3 sends the packet down to R4 and R6 instead."

@@ -23,34 +23,47 @@ use serde::de::{self, Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
 use super::{scene, snapshots, terminal};
 use crate::annotation::{self, Kind};
 
-/// Whether a line is a `page` or `slide` annotation, which may name an audio file.
-fn is_sound_note(line: &str) -> bool {
-    let rest = line.trim_start();
-    let Some(rest) = rest.strip_prefix("<!--") else {
-        return false;
-    };
-    let rest = rest.trim_start();
-    let Some(rest) = rest.strip_prefix("site:") else {
-        return false;
-    };
+/// The kind of a `page`, `slide` or `say` annotation that a line holds, which may name an audio file.
+fn sound_note(line: &str) -> Option<&str> {
+    let rest = line.trim_start().strip_prefix("<!--")?;
+    let rest = rest.trim_start().strip_prefix("site:")?;
     let kind = rest.split_whitespace().next().unwrap_or_default();
-    matches!(kind, "page" | "slide" | "say")
-        && (rest.contains("music=") || rest.contains("narration="))
+    matches!(kind, "page" | "slide" | "say").then_some(kind)
 }
 
-/// The annotation with the audio files of its `music` and `narration` keys written as the addresses
+/// Where ` key=` starts in a line, outside the quoted values.
+fn find_key(line: &str, key: &str) -> Option<usize> {
+    let marker = format!(" {key}=");
+    let mut quoted = false;
+    for (at, c) in line.char_indices() {
+        if c == '"' {
+            quoted = !quoted;
+        } else if !quoted && line[at..].starts_with(&marker) {
+            return Some(at);
+        }
+    }
+    None
+}
+
+/// The annotation with the audio files of its `music` and `audio` keys written as the addresses
 /// that the site serves them at.
 /// A file is looked for next to the page.
+/// A `slide` or a `say` that does not hold stops the build.
 fn embed_sounds(
     line: &str,
     dir: Option<&Path>,
     served: crate::scenes::figure::Served<'_>,
 ) -> Result<String> {
+    if sound_note(line).is_some_and(|kind| kind != "page")
+        && let Some(Err(why)) = annotation::from_html(line)
+    {
+        bail!("{why}");
+    }
     let in_dir = |name: &str| super::lang::file(dir.map_or_else(|| name.into(), |d| d.join(name)));
     let mut out = line.to_string();
-    for key in ["music", "narration"] {
+    for key in ["music", "audio"] {
         let marker = format!(" {key}=");
-        let Some(at) = out.find(&marker) else {
+        let Some(at) = find_key(&out, key) else {
             continue;
         };
         let start = at + marker.len();
@@ -74,10 +87,22 @@ fn embed_sounds(
 
 /// The document with the sessions of its `replay` widgets and the tables of its `table` widgets
 /// read from their files, and the figures of its `scene` widgets written in place.
+#[cfg(test)]
 pub fn expand(
     markdown: &str,
     dir: Option<&Path>,
     served: crate::scenes::figure::Served<'_>,
+) -> Result<String> {
+    expand_with(markdown, dir, served, None)
+}
+
+/// [`expand`], with the clips that dkt records for the `scenes` blocks at the addresses that `clip`
+/// gives their ids.
+pub fn expand_with(
+    markdown: &str,
+    dir: Option<&Path>,
+    served: crate::scenes::figure::Served<'_>,
+    clip: Option<crate::narration::ClipHook<'_>>,
 ) -> Result<String> {
     let mut out = String::with_capacity(markdown.len());
     let mut lines = markdown.split_inclusive('\n');
@@ -109,13 +134,13 @@ pub fn expand(
             }
             scenes += 1;
             let prefix = format!("dkt-f{:08x}-{scenes}", fnv(&held));
-            let html = crate::scenes::figure::expand(&held, dir, &prefix, served)
+            let html = crate::scenes::figure::expand_with(&held, dir, &prefix, served, clip)
                 .with_context(|| format!("in the scenes block of line {start}"))?;
             out.push_str(&html);
             out.push_str("\n\n");
             continue;
         }
-        if fence.is_none() && is_sound_note(line) {
+        if fence.is_none() && sound_note(line).is_some() {
             out.push_str(
                 &embed_sounds(line, dir, served)
                     .with_context(|| format!("in the annotation of line {line_no}"))?,
@@ -757,19 +782,23 @@ mod tests {
         let d = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/fromfile-sound");
         std::fs::create_dir_all(&d).unwrap();
         std::fs::write(d.join("a-1.mp3"), b"RIFF").unwrap();
-        let md = "<!-- site: slide narration=a-1.mp3 -->\n\n## One\n";
+        let md = "<!-- site: slide audio=a-1.mp3 -->\n\n## One\n";
         let out = expand(md, Some(&d), None).unwrap();
         assert!(
-            out.starts_with("<!-- site: slide narration=\"a-1.mp3\" -->"),
+            out.starts_with("<!-- site: slide audio=\"a-1.mp3\" -->"),
             "{out}"
         );
         let site = |file: &str| -> Result<String> { Ok(format!("/media/{file}")) };
         let both = "<!-- site: page slides music=\"a-1.mp3\" sound=soft -->\n";
         let out = expand(both, Some(&d), Some(&site)).unwrap();
         assert!(
-            out.contains("music=\"/media/a-1.mp3\" sound=soft -->"),
+            out.contains("music=\"/media/a-1.mp3?v=a40ff3d590\" sound=soft -->"),
             "{out}"
         );
+        let said = "<!-- site: say narration=\"Not audio=a-1.mp3 here.\" audio=a-1.mp3 -->\n";
+        assert!(format!("{:#}", expand(said, Some(&d), None).unwrap_err()).contains("not both"));
+        let text = "<!-- site: say narration=\"It says audio=x.\" caption=x -->\n";
+        assert_eq!(expand(text, Some(&d), None).unwrap(), text);
         let address = "<!-- site: page music=https://host/a.mp3 -->\n";
         assert!(
             expand(address, Some(&d), None)
@@ -778,7 +807,9 @@ mod tests {
         );
         let fenced = "```\n<!-- site: slide narration=a-1.mp3 -->\n```\n";
         assert_eq!(expand(fenced, Some(&d), None).unwrap(), fenced);
-        assert!(expand("<!-- site: slide narration=none.mp3 -->\n", Some(&d), None).is_err());
+        assert!(expand("<!-- site: slide audio=none.mp3 -->\n", Some(&d), None).is_err());
+        let named = expand("<!-- site: slide narration=a-1.mp3 -->\n", Some(&d), None);
+        assert!(format!("{:#}", named.unwrap_err()).contains("write audio=a-1.mp3"));
     }
 
     #[test]

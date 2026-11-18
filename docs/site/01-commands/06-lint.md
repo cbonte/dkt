@@ -22,7 +22,11 @@ Findings are printed as `file:line:column: rule: message` and the exit code is 1
 | `image-alt`         | on      | an image with no alt text                                                                                                                                                  |
 | `site-annotation`   | on      | a `<!-- site: ... -->` comment that does not hold, a `replace` or `widget` with no `end`, a widget file that does not read, a scene step that names an id its figure lacks |
 | `colors-contrast`   | on      | text colours of a site whose contrast is under 4.5 to 1, in `dkt site` only                                                                                                |
-| `i18n-missing`      | on      | a document whose twin, `NAME.CODE.md`, is missing in a language that other documents have a twin in                                                                          |
+| `i18n-missing`      | on      | a document whose twin, `NAME.CODE.md`, is missing in a language that other documents have a twin in                                                                        |
+| `narration-missing` | on      | a clip of a `narration` that `dkt narration record` has not recorded                                                                                                       |
+| `narration-stale`   | on      | a clip recorded from another text, voice, format or engine                                                                                                                 |
+| `narration-edited`  | on      | a clip whose file is not the one that `dkt narration record` wrote                                                                                                         |
+| `narration-signs`   | on      | a spoken text that holds a sign a voice reads aloud, such as `/`, `_` or `=`                                                                                               |
 | `page-stale`        | off     | a page overdue for a review, in `dkt site` only, with `stale_after`                                                                                                        |
 | `heading-single-h1` | off     | more than one level one heading                                                                                                                                            |
 | `fence-lang`        | off     | a fenced code block with no language                                                                                                                                       |
@@ -30,6 +34,10 @@ Findings are printed as `file:line:column: rule: message` and the exit code is 1
 | `line-length`       | off     | a line over `--line-length`, code and URLs excluded                                                                                                                        |
 
 Turn rules off with `--disable RULE` and on with `--enable RULE`, repeating either.
+
+The narration rules read the properties file `dkt.toml` of the working folder, for the format, the voices, the languages and `narration.lock`.  
+Without it, only `narration-signs` is checked.  
+See [narration](10-narration.md).
 
 A widget file is the file that a `table` or a `replay` widget names with `src`.
 The check reads it as the site reads it, so it finds what would stop the build.

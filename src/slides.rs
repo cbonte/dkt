@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 
 use pulldown_cmark::{CowStr, Event, Tag, TagEnd};
 
+use crate::narration::Speech;
+
 /// What a slide shows around its content.
 #[derive(Clone, Debug, Default)]
 pub struct Frame {
@@ -52,13 +54,53 @@ pub struct Context<'a> {
     pub music: Option<&'a str>,
     /// Whether the parts that a narration frames show only once it reaches them.
     pub reveal: bool,
+    /// Gives the address of a clip that dkt records, by its id on the page.
+    pub clip: Option<crate::narration::ClipHook<'a>>,
 }
 
-/// The audio file of a narration, and the text that the presentation shows while it plays.
+/// What a narration speaks, and the text that the presentation shows while it plays.
 #[derive(Clone, Debug)]
 pub struct Voice {
-    pub file: String,
+    pub speech: Speech,
     pub caption: Option<String>,
+}
+
+impl Voice {
+    /// The voice with the address of the file it plays, recorded as `id` in `voices`.
+    /// A clip that dkt records and that has no file gives no voice.
+    fn resolve(
+        self,
+        id: String,
+        clip: Option<crate::narration::ClipHook<'_>>,
+        voices: &mut Vec<(String, Speech)>,
+    ) -> Option<Voice> {
+        voices.push((id.clone(), self.speech.clone()));
+        let file = match &self.speech {
+            Speech::File(file) => file.clone(),
+            Speech::Text(_) => clip?(&id)?,
+        };
+        Some(Voice {
+            speech: Speech::File(file),
+            caption: self.caption,
+        })
+    }
+
+    /// The address of the file that the voice plays, once resolved.
+    fn file(&self) -> &str {
+        match &self.speech {
+            Speech::File(file) => file,
+            Speech::Text(_) => "",
+        }
+    }
+}
+
+/// The slides of a page: their events, what does not hold, and what each slide speaks.
+pub struct Cut<'a> {
+    pub events: Vec<Event<'a>>,
+    /// The words that no slide holds.
+    pub problems: Vec<String>,
+    /// What the slides speak, in order, each with the id of its clip.
+    pub voices: Vec<(String, Speech)>,
 }
 
 /// A narration that comes after the one of the slide, the parts of the slide that it speaks of, and
@@ -226,7 +268,8 @@ fn text(template: &str, context: &Context<'_>, number: usize, total: usize) -> S
 /// A block quote that starts with `Notes:` becomes the notes of its slide.
 /// `marks` give the frame of the slide that holds their place, and `narrations` its narration.
 /// `says` add narrations to the slide, each framing the parts that hold its words.
-/// The second value lists the words that no slide holds.
+/// A narration that dkt records takes the address that `context.clip` gives its id, and is left out
+/// when it has none.
 pub fn cut<'a>(
     body: Vec<Event<'a>>,
     cuts: &[(usize, bool)],
@@ -234,7 +277,7 @@ pub fn cut<'a>(
     narrations: &[(usize, Voice)],
     says: &[(usize, Say)],
     context: &Context<'_>,
-) -> (Vec<Event<'a>>, Vec<String>) {
+) -> Cut<'a> {
     let mut problems = Vec::new();
     let mut slides = vec![Slide {
         events: Vec::new(),
@@ -332,10 +375,25 @@ pub fn cut<'a>(
         slides.pop();
     }
     let total = slides.len();
+    let mut voices = Vec::new();
     for (at, slide) in slides.iter_mut().enumerate() {
+        let number = at + 1;
         let said = std::mem::take(&mut slide.says);
-        frame_says(&mut slide.events, &said, at + 1, &mut problems);
-        slide.says = said;
+        // The words of every say are looked for, whether its voice has a file or not.
+        frame_says(&mut slide.events.clone(), &said, number, &mut problems);
+        slide.narration = slide
+            .narration
+            .take()
+            .and_then(|voice| voice.resolve(format!("{number}-1"), context.clip, &mut voices));
+        let mut kept = Vec::new();
+        for (k, say) in said.into_iter().enumerate() {
+            let id = format!("{number}-{}", k + 2);
+            if let Some(voice) = say.voice.clone().resolve(id, context.clip, &mut voices) {
+                kept.push(Say { voice, ..say });
+            }
+        }
+        frame_says(&mut slide.events, &kept, number, &mut Vec::new());
+        slide.says = kept;
     }
     let mut open = String::from("<div class=\"dkt-slides\"");
     if let Some(theme) = context.sound {
@@ -363,7 +421,7 @@ pub fn cut<'a>(
         if let Some(voice) = &slide.narration {
             open.push_str(&format!(
                 " data-narration=\"{}\"",
-                crate::escape::html(&voice.file)
+                crate::escape::html(voice.file())
             ));
             if let Some(caption) = &voice.caption {
                 open.push_str(&format!(
@@ -394,14 +452,18 @@ pub fn cut<'a>(
             out.push(Event::Html(CowStr::from(format!(
                 "<span class=\"slide-voice\" data-voice=\"{}\" data-file=\"{}\"{caption} hidden></span>\n",
                 k + 1,
-                crate::escape::html(&say.voice.file)
+                crate::escape::html(say.voice.file())
             ))));
         }
         out.extend(part("footer", &frame.footer));
         out.push(html("</section>\n"));
     }
     out.push(html("</div>\n"));
-    (out, problems)
+    Cut {
+        events: out,
+        problems,
+        voices,
+    }
 }
 
 /// Wraps the first text of `events` that holds `word` in a `mark` that the narration `k` lights.

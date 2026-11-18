@@ -261,13 +261,13 @@ A name that nothing defines stops the build.
 `dkt lint` reads each `scenes` block of a page.  
 It reports the mistakes that stop the build, with the build's own message, and what the build lets through:
 
-| Report                                         | Meaning                                          |
-| ---------------------------------------------- | ------------------------------------------------ |
-| the story or the block does not read           | the same message as the build, found before it   |
-| a figure above 100 KiB                         | a page with several figures becomes slow to load |
-| a scene whose narrations differ from its steps | a step would have no voice, or a voice no step   |
-| a scene with no narration beside one that has  | the voice would stop between 2 scenes            |
-| a `deeper` link to a file that does not exist  | the link would lead nowhere                      |
+| Report                                        | Meaning                                                       |
+| --------------------------------------------- | ------------------------------------------------------------- |
+| the story or the block does not read          | the same message as the build, found before it                |
+| a figure above 100 KiB                        | a page with several figures becomes slow to load              |
+| a scene with no voice beside one that has one | the voice would stop between 2 scenes                         |
+| a spoken text with a sign that a voice reads  | `narration-signs`, as [lint](../01-commands/06-lint.md) tells |
+| a `deeper` link to a file that does not exist | the link would lead nowhere                                   |
 
 ## The controls
 
@@ -368,7 +368,8 @@ The sound is off until the reader presses the button, and the page [Sound](03-so
 | ------------------ | -------------- | ---------------------------------------------------------------------------- |
 | the block, a scene | `soundtheme`   | the theme that gives a cue to the events of the scenes, or `"none"`          |
 | the block          | `[sounds]`     | the audio files of the story, as `name = "file.ogg"`                         |
-| a scene            | `narration`    | the name of the sound to play at each step, as many as `steps`               |
+| a scene            | `narration`    | `true` speaks the `steps`, or a list gives the text of each step             |
+| a scene            | `audio`        | the name of the sound to play at each step, as many as `steps`               |
 | a scene            | `sound = true` | turns the sound on the first time the scene starts, until the reader chooses |
 
 | Function                      | Plays                                                                              |
@@ -404,5 +405,35 @@ voice1 = "step-1.mp3"
 
 [[scene]]
 key = "run"
-narration = ["voice1"]
+audio = ["voice1"]
+````
+
+## Voice
+
+A scene speaks its steps through clips that `dkt narration record` records, as [narration](../01-commands/10-narration.md) tells.
+
+| Written in a `[[scene]]`     | Spoken text                  | Files                                |
+| ---------------------------- | ---------------------------- | ------------------------------------ |
+| `narration = true`           | the texts of `steps`         | recorded by dkt                      |
+| `narration = ["...", "..."]` | 1 text for each step         | recorded by dkt                      |
+| `audio = ["voice1"]`         | none, the files are supplied | the names of `[sounds]`              |
+
+A step loses its backticks and its runs of white space when it is spoken.  
+`about`, `now` and the `say "text"` of a story are never spoken.  
+The clip of step N of the scene KEY lies at `narration/STEM-KEY-N.EXT` beside the page.  
+A step whose clip is not recorded yet has no voice, and the build reports it as `narration-missing`.
+
+| The build stops on                                                                 |
+| ---------------------------------------------------------------------------------- |
+| `narration` and `audio` in the same scene                                          |
+| a `narration` or `audio` list whose length differs from `steps`                    |
+| a `narration` text that names a sound of `[sounds]` or an audio file               |
+| an `audio` name that `[sounds]` does not hold                                      |
+| a `narration` in a scene whose `key` holds other than letters, digits, `-` and `_` |
+
+````markdown
+[[scene]]
+key = "run"
+steps = ["The order reaches the counter.", "The counter picks an oven."]
+narration = true
 ````

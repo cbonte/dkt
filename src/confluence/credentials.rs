@@ -99,7 +99,8 @@ pub fn netrc_entry(text: &str, host: &str) -> Option<(String, String)> {
     Some((login?, password?))
 }
 
-fn token_from_file(path: &Path) -> Result<String> {
+/// The token that the first line of a file holds.
+pub fn token_from_file(path: &Path) -> Result<String> {
     let text = std::fs::read_to_string(path)
         .with_context(|| format!("cannot read the token file {}", path.display()))?;
     let token = text.lines().next().unwrap_or_default().trim().to_string();

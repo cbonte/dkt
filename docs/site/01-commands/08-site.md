@@ -80,6 +80,7 @@ Where a tree lies is set in the declaration, and a person can set it elsewhere w
 
 A path is read from the folder of the properties file.
 `dkt.local.toml` can only move a tree that the properties file declares.
+It may also give the `url` of `[narration]`, for the speech server of one machine, as [narration](10-narration.md) tells.
 `dkt serve` watches the trees where they lie, so that a change in a working tree builds the site again.
 
 ```sh

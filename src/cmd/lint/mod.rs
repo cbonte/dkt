@@ -167,6 +167,25 @@ fn check_files(cli: &Args) -> Result<(usize, usize)> {
             }
         }
     }
+    if finding::NARRATION_RULES.iter().any(|r| enabled.contains(r)) {
+        for (path, rule, message) in crate::narration::clips::lint(&files) {
+            if !enabled.contains(&rule) {
+                continue;
+            }
+            findings += 1;
+            let finding = finding::Finding {
+                line: 1,
+                column: 1,
+                rule,
+                message,
+            };
+            let name = path.display().to_string();
+            match cli.format {
+                Format::Text => writeln!(out, "{}", finding.render(&name))?,
+                Format::Json => writeln!(out, "{}", finding.render_json(&name))?,
+            }
+        }
+    }
     for path in &files {
         let text = match read_input(path) {
             Ok(text) => text,

@@ -13,7 +13,7 @@ mod fresh;
 pub(crate) mod fromfile;
 mod include;
 pub(crate) mod lang;
-mod links;
+pub(crate) mod links;
 mod llms;
 pub(crate) mod scene;
 mod snapshots;
@@ -24,6 +24,7 @@ pub mod versions;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use anyhow::{Context, Result, anyhow, bail};
 use clap::ValueEnum;
@@ -36,6 +37,9 @@ use crate::page::{self, Hooks, Page};
 use crate::parallel;
 use config::Config;
 use links::{LinkMap, Mirrored, Served, normalize, normalize_outside};
+
+/// The properties file that a command reads when it is given none.
+pub const DEFAULT_CONFIG: &str = "dkt.toml";
 
 /// File that marks a directory this module wrote, so that a build only clears its own output.
 const MARKER: &str = ".dkt-site";
@@ -142,6 +146,8 @@ pub struct Report {
     pub versions: Option<usize>,
     /// The documents that have no twin in a language, as `CODE: SRC`, served from the default language there.
     pub missing: Vec<String>,
+    /// What the narration rules report of the clips of the pages, as `PAGE: message`.
+    pub narration: Vec<(Rule, String)>,
 }
 
 use crate::format::Format;
@@ -239,8 +245,9 @@ fn after_lede(content: &str) -> String {
     }
 }
 
-/// The Markdown of a document: the file itself, or the conversion of a text that is not Markdown.
-fn read_document(root: &Path, entry: &Entry, links: Option<&LinkMap>) -> Result<String> {
+/// The Markdown of a document before its files are read: the file itself, or the conversion of a
+/// text that is not Markdown.
+fn source_markdown(root: &Path, entry: &Entry) -> Result<String> {
     let path = root.join(&entry.src);
     // A document at an address has no folder of its own: the files it names are read from the site.
     let at_address = crate::fetch::is_url(&entry.src);
@@ -250,7 +257,21 @@ fn read_document(root: &Path, entry: &Entry, links: Option<&LinkMap>) -> Result<
         fs::read_to_string(&path).with_context(|| format!("cannot read {}", entry.src))?
     };
     let dir = if at_address { None } else { path.parent() };
-    let markdown = entry.format.markdown_in(&text, dir);
+    Ok(entry.format.markdown_in(&text, dir))
+}
+
+/// The Markdown of a document: the file itself, or the conversion of a text that is not Markdown.
+/// The clips that dkt records for its `scenes` blocks take the address that `clip` gives them.
+fn read_document(
+    root: &Path,
+    entry: &Entry,
+    links: Option<&LinkMap>,
+    clip: Option<crate::narration::ClipHook<'_>>,
+) -> Result<String> {
+    let path = root.join(&entry.src);
+    let at_address = crate::fetch::is_url(&entry.src);
+    let dir = if at_address { None } else { path.parent() };
+    let markdown = source_markdown(root, entry)?;
     // An audio file is played from the address that an asset directory serves it at.
     let served = |file: &str| -> Result<String> {
         links
@@ -259,10 +280,11 @@ fn read_document(root: &Path, entry: &Entry, links: Option<&LinkMap>) -> Result<
                 anyhow!("{file} is in no directory that the site serves, add it as an [[asset]]")
             })
     };
-    let markdown = fromfile::expand(
+    let markdown = fromfile::expand_with(
         &markdown,
         dir.or(Some(root)),
         links.map(|_| &served as &dyn Fn(&str) -> Result<String>),
+        clip,
     )
     .with_context(|| format!("in {}", entry.src))?;
     Ok(match &entry.title {
@@ -427,7 +449,7 @@ struct GroupView {
 }
 
 /// Whether the document `src` is named by `pattern`, an exact path or one with a single `*`.
-fn names(pattern: &str, src: &str) -> bool {
+pub(crate) fn names(pattern: &str, src: &str) -> bool {
     match pattern.split_once('*') {
         None => normalize_outside(pattern) == normalize_outside(src),
         Some((head, tail)) => {
@@ -989,6 +1011,75 @@ pub struct Layout {
     pub sources: Vec<Source>,
 }
 
+/// The properties of a site, with their includes, their data, their trees and their folders read,
+/// and the folder of the properties file.
+pub(crate) fn read_config(config: &Path, sources: &[String]) -> Result<(Config, PathBuf)> {
+    let text =
+        fs::read_to_string(config).with_context(|| format!("cannot read {}", config.display()))?;
+    let text = include::expand(text, config)?;
+    let text = data::expand(text, config)?;
+    let text = sources::resolve(&text, config, sources)?;
+    let text = dir::expand(text, config)?;
+    refuse_the_repository(&text, config)?;
+    let cfg: Config = toml::from_str(&text)
+        .with_context(|| format!("cannot read the properties in {}", config.display()))?;
+    let root = config
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."))
+        .to_path_buf();
+    Ok((cfg, root))
+}
+
+/// The documents of a site in each of its languages, with their Markdown before their files are
+/// read: each document in the default language, then each twin in another language.
+/// A document at an address has no folder for clips, and is left out.
+pub(crate) fn documents(
+    config: &Path,
+) -> Result<(Config, PathBuf, Vec<crate::narration::clips::Document>)> {
+    let (cfg, root) = read_config(config, &[])?;
+    let default = cfg
+        .site
+        .languages
+        .first()
+        .map_or(lang::DEFAULT, String::as_str)
+        .to_string();
+    let mut found = entries(&cfg, &root, "")?;
+    if let Some(home) = home_entry(&cfg, "")? {
+        found.insert(0, home);
+    }
+    found.retain(|e| !crate::fetch::is_url(&e.src));
+    let mut seen = HashSet::new();
+    found.retain(|e| seen.insert(e.src.clone()));
+    let mut out = Vec::new();
+    for entry in &found {
+        out.push(crate::narration::clips::Document {
+            src: entry.src.clone(),
+            origin: entry.origin.clone(),
+            language: default.clone(),
+            twin: false,
+            markdown: source_markdown(&root, entry)?,
+        });
+    }
+    for code in lang::others(&cfg.site.languages) {
+        for entry in &found {
+            let mut twin = entry.clone();
+            into_language(&mut twin, &root, code);
+            if twin.missing {
+                continue;
+            }
+            out.push(crate::narration::clips::Document {
+                markdown: source_markdown(&root, &twin)?,
+                src: twin.src,
+                origin: twin.origin,
+                language: code.clone(),
+                twin: true,
+            });
+        }
+    }
+    Ok((cfg, root, out))
+}
+
 /// The documents of the site that a reader sees, in the order of their weight.
 pub fn layout(config: &Path) -> Result<Layout> {
     let text =
@@ -1011,7 +1102,7 @@ pub fn layout(config: &Path) -> Result<Layout> {
     }
     let mut sources = Vec::new();
     for entry in &found {
-        let markdown = read_document(&root, entry, None)?;
+        let markdown = read_document(&root, entry, None, None)?;
         let meta = meta(entry, &page::render(&markdown, None));
         if meta.hidden {
             continue;
@@ -1141,6 +1232,7 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
                 dir: opts.out.clone(),
                 versions: Some(count),
                 missing: Vec::new(),
+                narration: Vec::new(),
             });
         }
     }
@@ -1202,11 +1294,37 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
             .collect()
     };
     let sound_links = LinkMap::new(&root, HashMap::new(), asset_dirs(&cfg), Vec::new());
+    let clip_ext = cfg.narration.format.name();
+    // The clips that the pages play, each with the address that serves it beside its page.
+    let clip_copies: Mutex<Vec<(PathBuf, String)>> = Mutex::new(Vec::new());
+    // The address of the clip `id` of a page, ending in the version of its file, or none without a file.
+    let clip_of = |entry: &Entry, id: &str| -> Option<String> {
+        if crate::fetch::is_url(&entry.src) {
+            return None;
+        }
+        let twin = (entry.src != entry.origin).then_some(code);
+        let rel = crate::narration::clips::clip_path(&entry.origin, id, twin, clip_ext);
+        let from = root.join(&rel);
+        let version = crate::narration::text::version(&from).ok()?;
+        let name = rel.rsplit('/').next().unwrap_or(&rel);
+        let dir = if entry.url.ends_with('/') {
+            entry.url.clone()
+        } else {
+            format!("{}/", entry.url)
+        };
+        let to = format!("{dir}narration/{name}");
+        clip_copies
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push((from, to.clone()));
+        Some(format!("{to}?v={version}"))
+    };
     // Each document is read and converted once, and the three passes below share the result.
     let documents = parallel::map(&entries, |entry| {
+        let hook = |id: &str| clip_of(entry, id);
         scope
             .covers(entry)
-            .then(|| read_document(&root, entry, Some(&sound_links)))
+            .then(|| read_document(&root, entry, Some(&sound_links), Some(&hook)))
             .transpose()
     })
     .into_iter()
@@ -1221,8 +1339,57 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
         });
     let home_md = home_doc
         .as_ref()
-        .map(|entry| read_document(&root, entry, Some(&sound_links)))
+        .map(|entry| {
+            let hook = |id: &str| clip_of(entry, id);
+            read_document(&root, entry, Some(&sound_links), Some(&hook))
+        })
         .transpose()?;
+    // What the narration rules report of the pages of the build, each page once in its language.
+    let narration_lock = crate::narration::lock::Lock::read(&root)?;
+    let voiced: Vec<&Entry> = entries
+        .iter()
+        .filter(|e| scope.covers(e))
+        .chain(home_doc.iter())
+        .filter(|e| !e.missing && !crate::fetch::is_url(&e.src))
+        .collect();
+    let mut narration: Vec<(Rule, String)> = parallel::map(&voiced, |entry| {
+        // A document that never writes `narration` names no clip that dkt records.
+        if !fs::read_to_string(root.join(&entry.src)).is_ok_and(|t| t.contains("narration")) {
+            return Ok(Vec::new());
+        }
+        let doc = crate::narration::clips::Document {
+            src: entry.src.clone(),
+            origin: entry.origin.clone(),
+            language: code.to_string(),
+            twin: entry.src != entry.origin,
+            markdown: source_markdown(&root, entry)?,
+        };
+        let clips =
+            crate::narration::clips::of_document(&root, &cfg.narration, &narration_lock, &doc);
+        Ok(crate::narration::clips::findings(&clips, true)
+            .into_iter()
+            .filter(|(rule, _)| !cfg.lint.disable.iter().any(|n| n == rule.name()))
+            .map(|(rule, why)| (rule, format!("{}: {why}", entry.src)))
+            .collect::<Vec<_>>())
+    })
+    .into_iter()
+    .collect::<Result<Vec<_>>>()?
+    .into_iter()
+    .flatten()
+    .collect();
+    if opts.lint {
+        let stops: Vec<String> = narration
+            .iter()
+            .filter(|(rule, _)| cfg.lint.enable.iter().any(|n| n == rule.name()))
+            .map(|(rule, why)| format!("{rule}: {why}"))
+            .collect();
+        if !stops.is_empty() {
+            bail!(
+                "the narration does not pass the check:\n{}",
+                stops.join("\n")
+            );
+        }
+    }
     if opts.lint {
         let mut checked: Vec<(&Entry, &str)> = entries
             .iter()
@@ -1616,10 +1783,12 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
         .collect();
     let pages = parallel::map(&jobs, |(entry, link, md)| -> Result<Searchable> {
         let rewrite = |target: &str| links.resolve(&entry.src, target);
+        let clip = |id: &str| clip_of(entry, id);
         let mut page = page::render_with(
             md,
             &Hooks {
                 rewrite: Some(&rewrite),
+                clip: Some(&clip),
             },
         );
         if let Some(problem) = page.problems.first() {
@@ -1742,10 +1911,12 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
         let doc = match (&home_doc, &home_md) {
             (Some(entry), Some(md)) => {
                 let rewrite = |target: &str| links.resolve(&entry.src, target);
+                let clip = |id: &str| clip_of(entry, id);
                 Some(page::render_with(
                     md,
                     &Hooks {
                         rewrite: Some(&rewrite),
+                        clip: Some(&clip),
                     },
                 ))
             }
@@ -1790,6 +1961,18 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
             doc.as_ref().map(|d| ids(&d.headings)).unwrap_or_default(),
         );
         written += 1;
+    }
+    // The clips that the pages play lie beside them.
+    let mut copies = std::mem::take(&mut *clip_copies.lock().unwrap_or_else(|e| e.into_inner()));
+    copies.sort();
+    copies.dedup();
+    for (from, url) in copies {
+        let rel = url.strip_prefix(base.as_str()).unwrap_or(&url);
+        let to = out.join(rel.trim_start_matches('/'));
+        if let Some(dir) = to.parent() {
+            fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
+        }
+        fs::copy(&from, &to).with_context(|| format!("cannot copy {}", from.display()))?;
     }
     if scope.builds_statics() {
         // Every theme gets the widgets, and its own files and the site's replace them.
@@ -1896,6 +2079,7 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
             )?;
             written += report.pages;
             missing.extend(report.missing);
+            narration.extend(report.narration);
         }
     }
     let Some(version) = version else {
@@ -1904,6 +2088,7 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
             dir: opts.out.clone(),
             versions: None,
             missing,
+            narration,
         });
     };
     for (link, page) in links_of_pages.iter().zip(&pages) {
@@ -1916,6 +2101,7 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
         dir,
         versions: None,
         missing,
+        narration,
     })
 }
 
