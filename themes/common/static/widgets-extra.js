@@ -3,8 +3,10 @@
 // Under node, the file gives the logic of the scenes and the terminal screen, which need no page.
 (function () {
   "use strict";
-  // The words of the interface in the language of the page, from the table that the site writes in it.
-  var tr = (function () { var t = {}; try { t = JSON.parse(document.getElementById("dkt-strings").textContent) || {}; } catch (e) { /* English */ } return function (s) { return t[s] || s; }; })();
+  // The words of the interface in the language of the page, which widgets.js reads.
+  function tr(s) {
+    return typeof window !== "undefined" && window.dkt && window.dkt.tr ? window.dkt.tr(s) : s;
+  }
 
   if (typeof module === "object" && module.exports) {
     module.exports = {
@@ -656,6 +658,7 @@
   }
 
   // The markup of a look: the classes and the colours that a run of cells carries.
+  // The colours are data attributes, which `paintColours` turns into styles, since a page with a strict policy refuses a style in markup.
   function lookAttributes(s, cursor) {
     var fg = s.fg;
     var bg = s.bg;
@@ -666,8 +669,8 @@
     }
     if (s.h) fg = bg === null ? GROUND : bg;
     var style = "";
-    if (fg !== null) style += "color:" + (typeof fg === "string" ? fg : cssColor(fg)) + ";";
-    if (bg !== null) style += "background-color:" + (typeof bg === "string" ? bg : cssColor(bg)) + ";";
+    if (fg !== null) style += ' data-dkt-fg="' + (typeof fg === "string" ? fg : cssColor(fg)) + '"';
+    if (bg !== null) style += ' data-dkt-bg="' + (typeof bg === "string" ? bg : cssColor(bg)) + '"';
     var classes = [];
     if (s.b) classes.push("dkt-tb");
     if (s.d) classes.push("dkt-td");
@@ -679,9 +682,17 @@
     return (
       "<span" +
       (classes.length ? ' class="' + classes.join(" ") + '"' : "") +
-      (style ? ' style="' + style + '"' : "") +
+      style +
       ">"
     );
+  }
+
+  // Gives the runs of `node` the colours that their data attributes hold.
+  function paintColours(node) {
+    Array.prototype.forEach.call(node.querySelectorAll("[data-dkt-fg], [data-dkt-bg]"), function (run) {
+      if (run.hasAttribute("data-dkt-fg")) run.style.color = run.getAttribute("data-dkt-fg");
+      if (run.hasAttribute("data-dkt-bg")) run.style.backgroundColor = run.getAttribute("data-dkt-bg");
+    });
   }
 
   // The markup of a screen: a row on each line, a run of cells of one look in a span.
@@ -1089,7 +1100,7 @@
       return { front: row.cells[0].innerHTML, back: row.cells[1] ? row.cells[1].innerHTML : "" };
     });
     if (!cards.length) return false;
-    var known = dkt.load(id) || [];
+    var known = dkt.load(id, root) || [];
     var order = cards.map(function (card, k) {
       return k;
     });
@@ -1108,7 +1119,7 @@
     });
     var reset = dkt.button(tr("Start again"), function () {
       known = [];
-      dkt.save(id, known);
+      dkt.save(id, known, root);
       order = cards.map(function (card, k) {
         return k;
       });
@@ -1139,7 +1150,7 @@
       var current = remaining()[0];
       if (knew) {
         known.push(current);
-        dkt.save(id, known);
+        dkt.save(id, known, root);
       } else {
         order.splice(order.indexOf(current), 1);
         order.push(current);
@@ -1256,7 +1267,7 @@
       };
     });
     var template = model.textContent.replace(/\n$/, "");
-    var saved = dkt.load(id) || {};
+    var saved = dkt.load(id, root) || {};
     var current = {};
     var form = make("form", "dkt-form");
     form.addEventListener("submit", function (event) {
@@ -1269,7 +1280,7 @@
       code.textContent = template.replace(/\{([A-Za-z0-9_-]+)\}/g, function (whole, name) {
         return current[name] !== undefined ? current[name] : whole;
       });
-      dkt.save(id, current);
+      dkt.save(id, current, root);
     }
     fields.forEach(function (field) {
       var label = make("label", "dkt-field");
@@ -1381,6 +1392,11 @@
       });
       seen.observe(box);
     }
+    // Unmount stops the player and its watch of the screen.
+    dkt.lifeOf(root).stop(function () {
+      stop();
+      if (seen) seen.disconnect();
+    });
     return true;
   }
 
@@ -1425,6 +1441,7 @@
     }
     function draw() {
       view.innerHTML = terminalMarkup(screen);
+      paintColours(view);
     }
     function apply(event) {
       if (event[1] === "r") {
@@ -1489,6 +1506,11 @@
       });
       seen.observe(box);
     }
+    // Unmount stops the player and its watch of the screen.
+    dkt.lifeOf(root).stop(function () {
+      stop();
+      if (seen) seen.disconnect();
+    });
     return true;
   }
 
@@ -1588,6 +1610,11 @@
       });
       seen.observe(screen);
     }
+    // Unmount stops the player and its watch of the screen.
+    dkt.lifeOf(root).stop(function () {
+      stop();
+      if (seen) seen.disconnect();
+    });
     return true;
   }
 
@@ -1652,9 +1679,9 @@
         if (keep) shown++;
       });
       count.textContent = mine ? shown + " newer version" + (shown === 1 ? "" : "s") : "";
-      dkt.save(id, select.value);
+      dkt.save(id, select.value, root);
     }
-    var saved = dkt.load(id);
+    var saved = dkt.load(id, root);
     if (typeof saved === "string") select.value = saved;
     select.addEventListener("change", apply);
     apply();
@@ -1690,7 +1717,10 @@
     var card = make("div", "dkt-preview");
     card.setAttribute("role", "tooltip");
     card.hidden = true;
-    document.body.appendChild(card);
+    // The card lies at the end of the body, in an element of its own that the style of the content applies to.
+    var holder = make("div", "dkt");
+    holder.appendChild(card);
+    document.body.appendChild(holder);
     var timer = null;
     var current = null;
     function hide() {
@@ -2115,9 +2145,14 @@
     stage.addEventListener("animationend", function (event) {
       if (event.animationName === "dkt-scene-draw") event.target.classList.remove("dkt-draw");
     });
-    document.addEventListener("visibilitychange", function () {
-      if (!document.hidden && player && player.playing && !timer) render(false);
-    });
+    var life = dkt.lifeOf(root);
+    document.addEventListener(
+      "visibilitychange",
+      function () {
+        if (!document.hidden && player && player.playing && !timer) render(false);
+      },
+      { signal: life.signal }
+    );
 
     if (reduced && svg && svg.pauseAnimations) svg.pauseAnimations();
     ready = true;
@@ -2132,6 +2167,13 @@
       });
       seen.observe(stage);
     }
+    // Unmount stops the scene and its watch of the screen.
+    life.stop(function () {
+      clearTimeout(timer);
+      timer = null;
+      player = null;
+      if (seen) seen.disconnect();
+    });
     return true;
   }
 

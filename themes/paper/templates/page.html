@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block main %}
 {% set sec = site.sections[page.section] if page.section else none %}
-<main class="prose">
+<main class="prose dkt">
 {% if sec %}<div class="kicker">{{ sec.title }}</div>{% endif %}
 {{ page.content }}
 {% if page.updated or page.reviewed %}<p class="dkt-fresh">{% if page.updated %}{{ t("Updated") }} {{ page.updated }}.{% endif %}{% if page.reviewed %} {{ t("Reviewed") }} {{ page.reviewed }}.{% endif %}</p>{% endif %}

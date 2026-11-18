@@ -15,6 +15,7 @@ A directory of that name wins when it holds `templates` or `static`, so the `doc
 | `docs`         | a documentation layout: the pages of a section on the left, the headings on the right, which fold and follow the scroll |
 | `paper`        | one column of text in a serif, with as little around it as possible                                                     |
 | `plain`        | the system fonts and colours, a few lines of style, and a script only for the search                                    |
+| `embed`        | the pages as fragments and a manifest, for an application that shows them in its own layout                             |
 
 A site that names no theme gets `docs`.  
 Its templates and files are looked up last, so a site that has all its own templates loses nothing, and the files of the theme are the only addition to its output.
@@ -22,8 +23,29 @@ Its templates and files are looked up last, so a site that has all its own templ
 In the `docs` theme, every heading below the title is a link to itself, with a button to copy its address when the pointer is over it.  
 A wide table scrolls in its own box, and a long entry of a menu ends with an ellipsis and shows its text as its title.
 
+`embed` writes no page: [Embed a site in an application](08-embed.md) tells what it writes.
+
 Every site, with any theme, styles the alerts and the footnotes of a document with `content.css`.  
 It carries [widgets](../04-widgets/01-widgets.md) and a copy button on the code blocks, with the files `widgets.css` and `widgets.js`. dkt adds them to the pages of a theme that does not load them.
+
+This style applies inside an element of the class `dkt`.  
+The built-in themes put it on the element that holds the content.  
+dkt puts it on the body of a page that has no such element.
+
+The content reads its colours from the variables `--dkt-*`, which [the style of an embedded site](08-embed.md#the-style) lists.  
+A site build loads `theme-vars.css`, which gives them the variables of the theme.
+
+| Variable of the theme | Gives           |
+| --------------------- | --------------- |
+| `--fg`                | `--dkt-fg`      |
+| `--bg`                | `--dkt-bg`      |
+| `--muted`             | `--dkt-muted`   |
+| `--line`              | `--dkt-line`    |
+| `--surface`           | `--dkt-surface` |
+| `--accent`            | `--dkt-accent`  |
+| `--mono`              | `--dkt-mono`    |
+
+A theme of your own keeps its look with these names, and a variable that it leaves out takes the system colour.
 
 `docs` and `paper` carry a switch between the light and the dark theme.  
 On a narrow screen, every built-in theme opens the links of its header from a button.  
@@ -36,7 +58,7 @@ The templates of the site are looked up first, then the ones of the theme.
 The files of the theme are copied first, then the `static` files of the site, which win.  
 A site can replace any template of a theme and keep the others.
 
-Every built-in theme has the same templates, so a site can change theme without changing anything else.
+Every built-in theme but `embed` has the same templates, so a site can change theme without changing anything else.
 
 | Template              | Use                                                                                |
 | --------------------- | ---------------------------------------------------------------------------------- |

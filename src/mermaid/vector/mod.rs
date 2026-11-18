@@ -6,6 +6,8 @@ pub(super) mod layered;
 mod sequence;
 mod text;
 
+pub(super) use text::STYLE;
+
 use chart::Kind;
 
 /// Draws `code` as an SVG element. `None` when the diagram type or its syntax is not drawn, or

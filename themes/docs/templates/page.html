@@ -12,7 +12,7 @@
 {% if sec.groups %}{% for g in sec.groups %}<b class="group">{{ g.title }}</b>{% for p in g.pages %}<a href="{{ p.url }}" title="{{ p.nav_title }}"{% if p.url == page.url %} aria-current="page"{% endif %}>{{ p.nav_title }}</a>{% endfor %}{% endfor %}
 {% else %}{% for p in sec.pages %}<a href="{{ p.url }}" title="{{ p.nav_title }}"{% if p.url == page.url %} aria-current="page"{% endif %}>{{ p.nav_title }}</a>{% endfor %}{% endif %}</aside>
 {% endif %}
-<main class="prose">
+<main class="prose dkt">
 {% if sec %}<div class="crumbs">{{ sec.title }} <span aria-hidden="true">/</span> {{ page.nav_title }}</div>{% endif %}
 {{ page.content }}
 {% if page.updated or page.reviewed %}<p class="dkt-fresh">{% if page.updated %}{{ t("Updated") }} {{ page.updated }}.{% endif %}{% if page.reviewed %} {{ t("Reviewed") }} {{ page.reviewed }}.{% endif %}</p>{% endif %}

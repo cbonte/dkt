@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ section.title }} - {{ site.title }}{% endblock %}
 {% block main %}
-<main class="prose">
+<main class="prose dkt">
 {% if page.content %}{{ page.content }}{% else %}<h1>{{ section.title }}</h1>
 {% if section.description %}<p>{{ section.description }}</p>{% endif %}{% endif %}
 <ul class="index">

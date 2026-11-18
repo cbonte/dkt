@@ -142,7 +142,7 @@ pub fn svg(code: &str) -> Option<String> {
             let (x2, y2) = point(angle + sweep);
             let large = u8::from(sweep > std::f64::consts::PI);
             shapes.push_str(&format!(
-                "<path d=\"M{cx} {}L{x1:.2} {y1:.2}A{radius} {radius} 0 {large} 1 {x2:.2} {y2:.2}Z\" fill=\"{color}\" stroke=\"var(--bg, #fff)\" stroke-width=\"1.5\"/>",
+                "<path d=\"M{cx} {}L{x1:.2} {y1:.2}A{radius} {radius} 0 {large} 1 {x2:.2} {y2:.2}Z\" fill=\"{color}\" stroke=\"var(--dkt-c-bg, var(--bg, #fff))\" stroke-width=\"1.5\"/>",
                 cy + title_height
             ));
         }

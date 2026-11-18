@@ -114,6 +114,19 @@ The ids of the figure take a prefix, so that 2 figures of a page never clash.
 A selector of the story names an id without it.  
 A `url(#id)` in the style of the figure or of the block names an id without it too.
 
+The player sets 6 colours on the figure, which its style reads.
+
+| Variable        | Colour                     |
+| --------------- | -------------------------- |
+| `--dkt-ground`  | the ground of the figure   |
+| `--dkt-surface` | the inside of a box        |
+| `--dkt-ink`     | the text and the outlines  |
+| `--dkt-muted`   | the secondary text         |
+| `--dkt-rule`    | the rules and the links    |
+| `--dkt-accent`  | what moves and what is lit |
+
+They come from the colours of the content, so a figure follows the theme of a site and the variables of an application.
+
 ## The language
 
 A file holds scenes and shared statements.  
@@ -299,6 +312,10 @@ Under reduced motion the figure plays no CSS animation, so an animation that bri
 The keys are read while the picture has the focus, which a click on it gives.  
 Once a story has read a key, the arrow keys and space steer the story and no longer step the scene.  
 Under reduced motion no wait is shorter than half a second.
+
+`widgets.js` loads the player, `scenes.js`, with `scenes-run.js`, `scenes-kit.js`, `sound.js` and `scenes.css`, for a page that holds a block.  
+The player starts the figures of each element that `dkt.mount` starts.  
+`dkt.unmount` stops the scene, its sound and its timers, and leaves full screen, as [Embed a site in an application](../03-site/08-embed.md#the-scripts) tells.
 
 ## The camera
 

@@ -171,3 +171,30 @@ fn the_stream_of_events_tells_a_page_to_reload() {
     }
     assert!(seen.contains("event: reload"), "{seen}");
 }
+
+#[test]
+fn the_theme_embed_shows_each_fragment_in_a_bare_page() {
+    let dir = TempDir::new("embed");
+    dir.file(
+        "dkt.toml",
+        "[site]\ntitle = \"T\"\ntheme = \"embed\"\n\n[[page]]\nsrc = \"a.md\"\n",
+    );
+    dir.file("a.md", "# Alpha\n\nText.\n");
+    let server = start(&dir);
+    let (head, body) = get(&server, "/a/");
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    assert!(head.contains("text/html"));
+    assert!(
+        body.contains("<link rel=\"stylesheet\" href=\"/dkt.css\">"),
+        "{body}"
+    );
+    assert!(body.contains("<script src=\"/widgets.js\" defer></script>"));
+    assert!(body.contains("<div class=\"dkt\" lang=\"en\" data-dkt-page=\"/a/\">"));
+    assert!(body.contains("Alpha"));
+    assert!(body.contains("/__dkt/events"));
+    let (head, body) = get(&server, "/a/fragment.html");
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    assert!(body.starts_with("<div class=\"dkt\""));
+    let (head, _) = get(&server, "/manifest.json");
+    assert!(head.contains("application/json"), "{head}");
+}

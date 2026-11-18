@@ -256,15 +256,17 @@ fn a_theme_supplies_templates_and_files_and_the_site_wins() {
     dir.file("own/both.css", "from the site");
     let out = build(&dir, &[]);
     assert!(out.status.success(), "{}", stderr(&out));
-    let widgets = "<link rel=\"stylesheet\" href=\"/content.css\">\n<link rel=\"stylesheet\" href=\"/widgets.css\">\n";
+    let widgets = "<link rel=\"stylesheet\" href=\"/theme-vars.css\">\n<link rel=\"stylesheet\" href=\"/content.css\">\n<link rel=\"stylesheet\" href=\"/widgets.css\">\n";
     let script = "<script src=\"/widgets.js\" defer></script>\n";
     assert_eq!(
         dir.read("public/a/index.html"),
-        format!("{widgets}<body>own page: <h1 id=\"a\">A</h1>\n<p>text</p>\n{script}</body>")
+        format!(
+            "{widgets}<body class=\"dkt\">own page: <h1 id=\"a\">A</h1>\n<p>text</p>\n{script}</body>"
+        )
     );
     assert_eq!(
         dir.read("public/index.html"),
-        format!("{widgets}<body>shared home{script}</body>")
+        format!("{widgets}<body class=\"dkt\">shared home{script}</body>")
     );
     assert_eq!(dir.read("public/theme.css"), "shared css");
     assert_eq!(dir.read("public/both.css"), "from the site");

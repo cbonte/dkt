@@ -7,7 +7,9 @@ A page can be presented as slides, one at a time on the whole screen.
 ```
 
 The flag `slides` cuts the page into slides.  
-Without script the page reads as usual.
+Without script the page reads as usual.  
+`widgets.js` starts the first deck of each element that `dkt.mount` starts, and loads `slides-core.js` for it.  
+`dkt.unmount` leaves the presentation and stops its voice, its music and its timers, as [Embed a site in an application](../03-site/08-embed.md#the-scripts) tells.
 
 | Cut               | Starts a slide   |
 | ----------------- | ---------------- |

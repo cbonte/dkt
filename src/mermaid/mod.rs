@@ -384,6 +384,9 @@ impl Tally {
     }
 }
 
+/// The style element that an SVG diagram carries, which an embed build moves to its style sheet.
+pub const DIAGRAM_STYLE: &str = vector::STYLE;
+
 /// Draws `code` as an SVG element for a page. `None` when the diagram type or syntax is not drawn.
 /// A pie chart is a pie. Another diagram is drawn as vector graphics, or with the layout it has
 /// in the terminal when the vector drawing does not handle it.

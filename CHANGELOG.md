@@ -2,6 +2,7 @@
 
 ## Added
 
+- site: write a site as fragments and a manifest for an application, with embed.
 - narration: record the voice of slides and scenes, and report the stale clips.
 - convert: write a diagram or the diagrams of a document as SVG files.
 - site: end the address of an audio file with the version of the file.

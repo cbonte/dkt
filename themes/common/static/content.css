@@ -1,117 +1,131 @@
-/* What a document holds that the themes do not style on their own: the alerts, the footnotes and the drawings. */
+/* What a document holds that the themes do not style on their own: the alerts, the footnotes and the drawings.
+   Every rule applies inside an element `.dkt`, and `:where` keeps the weight that each selector has without it. */
+
+/* The colours and the fonts of the content.
+   A theme or a host sets `--dkt-*` on `.dkt` or above it, and the system colours stand for the ones it leaves out.
+   The rules of the content read the `--dkt-c-*` that these give. */
+.dkt {
+  --dkt-c-fg: var(--dkt-fg, CanvasText);
+  --dkt-c-bg: var(--dkt-bg, Canvas);
+  --dkt-c-muted: var(--dkt-muted, GrayText);
+  --dkt-c-line: var(--dkt-line, color-mix(in srgb, CanvasText 20%, Canvas));
+  --dkt-c-surface: var(--dkt-surface, color-mix(in srgb, CanvasText 6%, Canvas));
+  --dkt-c-accent: var(--dkt-accent, LinkText);
+  --dkt-c-mono: var(--dkt-mono, ui-monospace, monospace);
+}
 
 /* An alert is a quote that starts with a kind, such as a note or a warning. */
-blockquote[class*="markdown-alert-"] { --alert: var(--accent, #c2410c); margin: 1em 0; padding: 8px 16px; font-style: normal; color: var(--fg, inherit); border: 0; border-left: 4px solid var(--alert); border-radius: 0 6px 6px 0; background: color-mix(in srgb, var(--alert) 9%, transparent); }
-blockquote[class*="markdown-alert-"] > :first-child { margin-top: 0; }
-blockquote[class*="markdown-alert-"] > :last-child { margin-bottom: 0; }
-blockquote[class*="markdown-alert-"]::before { display: block; margin-bottom: 4px; font-weight: 700; color: var(--alert); }
-blockquote.markdown-alert-note { --alert: #2563eb; }
-blockquote.markdown-alert-tip { --alert: #15803d; }
-blockquote.markdown-alert-important { --alert: #7c3aed; }
-blockquote.markdown-alert-warning { --alert: #b45309; }
-blockquote.markdown-alert-caution { --alert: #b91c1c; }
-blockquote.markdown-alert-note::before { content: "Note"; }
-blockquote.markdown-alert-tip::before { content: "Tip"; }
-blockquote.markdown-alert-important::before { content: "Important"; }
-blockquote.markdown-alert-warning::before { content: "Warning"; }
-blockquote.markdown-alert-caution::before { content: "Caution"; }
+:where(.dkt) blockquote[class*="markdown-alert-"] { --dkt-alert: var(--dkt-c-accent); margin: 1em 0; padding: 8px 16px; font-style: normal; color: var(--dkt-c-fg); border: 0; border-left: 4px solid var(--dkt-alert); border-radius: 0 6px 6px 0; background: color-mix(in srgb, var(--dkt-alert) 9%, transparent); }
+:where(.dkt) blockquote[class*="markdown-alert-"] > :first-child { margin-top: 0; }
+:where(.dkt) blockquote[class*="markdown-alert-"] > :last-child { margin-bottom: 0; }
+:where(.dkt) blockquote[class*="markdown-alert-"]::before { display: block; margin-bottom: 4px; font-weight: 700; color: var(--dkt-alert); }
+:where(.dkt) blockquote.markdown-alert-note { --dkt-alert: #2563eb; }
+:where(.dkt) blockquote.markdown-alert-tip { --dkt-alert: #15803d; }
+:where(.dkt) blockquote.markdown-alert-important { --dkt-alert: #7c3aed; }
+:where(.dkt) blockquote.markdown-alert-warning { --dkt-alert: #b45309; }
+:where(.dkt) blockquote.markdown-alert-caution { --dkt-alert: #b91c1c; }
+:where(.dkt) blockquote.markdown-alert-note::before { content: "Note"; }
+:where(.dkt) blockquote.markdown-alert-tip::before { content: "Tip"; }
+:where(.dkt) blockquote.markdown-alert-important::before { content: "Important"; }
+:where(.dkt) blockquote.markdown-alert-warning::before { content: "Warning"; }
+:where(.dkt) blockquote.markdown-alert-caution::before { content: "Caution"; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) blockquote.markdown-alert-note { --alert: #60a5fa; }
-  :root:not([data-theme="light"]) blockquote.markdown-alert-tip { --alert: #4ade80; }
-  :root:not([data-theme="light"]) blockquote.markdown-alert-important { --alert: #a78bfa; }
-  :root:not([data-theme="light"]) blockquote.markdown-alert-warning { --alert: #fbbf24; }
-  :root:not([data-theme="light"]) blockquote.markdown-alert-caution { --alert: #f87171; }
+  .dkt:not([data-theme="light"], [data-theme="light"] *) blockquote.markdown-alert-note { --dkt-alert: #60a5fa; }
+  .dkt:not([data-theme="light"], [data-theme="light"] *) blockquote.markdown-alert-tip { --dkt-alert: #4ade80; }
+  .dkt:not([data-theme="light"], [data-theme="light"] *) blockquote.markdown-alert-important { --dkt-alert: #a78bfa; }
+  .dkt:not([data-theme="light"], [data-theme="light"] *) blockquote.markdown-alert-warning { --dkt-alert: #fbbf24; }
+  .dkt:not([data-theme="light"], [data-theme="light"] *) blockquote.markdown-alert-caution { --dkt-alert: #f87171; }
 }
-:root[data-theme="dark"] blockquote.markdown-alert-note { --alert: #60a5fa; }
-:root[data-theme="dark"] blockquote.markdown-alert-tip { --alert: #4ade80; }
-:root[data-theme="dark"] blockquote.markdown-alert-important { --alert: #a78bfa; }
-:root[data-theme="dark"] blockquote.markdown-alert-warning { --alert: #fbbf24; }
-:root[data-theme="dark"] blockquote.markdown-alert-caution { --alert: #f87171; }
+.dkt:is([data-theme="dark"], [data-theme="dark"] *) blockquote.markdown-alert-note { --dkt-alert: #60a5fa; }
+.dkt:is([data-theme="dark"], [data-theme="dark"] *) blockquote.markdown-alert-tip { --dkt-alert: #4ade80; }
+.dkt:is([data-theme="dark"], [data-theme="dark"] *) blockquote.markdown-alert-important { --dkt-alert: #a78bfa; }
+.dkt:is([data-theme="dark"], [data-theme="dark"] *) blockquote.markdown-alert-warning { --dkt-alert: #fbbf24; }
+.dkt:is([data-theme="dark"], [data-theme="dark"] *) blockquote.markdown-alert-caution { --dkt-alert: #f87171; }
 
 /* A footnote is written under the text, with its number on the same line. */
-.footnote-definition { display: flex; gap: 8px; align-items: baseline; margin: 4px 0; font-size: .9em; color: var(--soft, inherit); }
-.footnote-definition > .footnote-definition-label { flex: none; font-size: .85em; vertical-align: baseline; color: var(--muted, inherit); }
-.footnote-definition > p { margin: 0; }
+:where(.dkt) .footnote-definition { display: flex; gap: 8px; align-items: baseline; margin: 4px 0; font-size: .9em; color: var(--dkt-soft, inherit); }
+:where(.dkt) .footnote-definition > .footnote-definition-label { flex: none; font-size: .85em; vertical-align: baseline; color: var(--dkt-c-muted); }
+:where(.dkt) .footnote-definition > p { margin: 0; }
 
 /* A code block that draws with box characters, whose lines have to touch. */
-html pre.box, html pre.box code { line-height: 1.15; font-variant-ligatures: none; }
+html :where(.dkt) pre.box, html :where(.dkt) pre.box code { line-height: 1.15; font-variant-ligatures: none; }
 
 /* Text with the colours of a terminal, on the dark ground of a terminal in both appearances. */
-html pre.ansi { --a0: #8b93a1; --a1: #f87171; --a2: #4ade80; --a3: #fbbf24; --a4: #60a5fa; --a5: #c084fc; --a6: #22d3ee; --a7: #cbd5e1;
+html :where(.dkt) pre.ansi { --a0: #8b93a1; --a1: #f87171; --a2: #4ade80; --a3: #fbbf24; --a4: #60a5fa; --a5: #c084fc; --a6: #22d3ee; --a7: #cbd5e1;
   --a8: #9aa3b2; --a9: #fca5a5; --a10: #86efac; --a11: #fde68a; --a12: #93c5fd; --a13: #d8b4fe; --a14: #67e8f9; --a15: #f8fafc;
   color: #e8ecf6; background: #0b1020; border-color: transparent; }
-html pre.ansi code { color: inherit; background: none; }
-.a-b { font-weight: 700; }
-.a-d { opacity: .7; }
-.a-i { font-style: italic; }
-.a-u { text-decoration: underline; }
-.a-s { text-decoration: line-through; }
-.a-r { color: #0b1020; background: #e8ecf6; }
-.a-fg0 { color: var(--a0); }
-.a-bg0 { background: var(--a0); }
-.a-fg1 { color: var(--a1); }
-.a-bg1 { background: var(--a1); }
-.a-fg2 { color: var(--a2); }
-.a-bg2 { background: var(--a2); }
-.a-fg3 { color: var(--a3); }
-.a-bg3 { background: var(--a3); }
-.a-fg4 { color: var(--a4); }
-.a-bg4 { background: var(--a4); }
-.a-fg5 { color: var(--a5); }
-.a-bg5 { background: var(--a5); }
-.a-fg6 { color: var(--a6); }
-.a-bg6 { background: var(--a6); }
-.a-fg7 { color: var(--a7); }
-.a-bg7 { background: var(--a7); }
-.a-fg8 { color: var(--a8); }
-.a-bg8 { background: var(--a8); }
-.a-fg9 { color: var(--a9); }
-.a-bg9 { background: var(--a9); }
-.a-fg10 { color: var(--a10); }
-.a-bg10 { background: var(--a10); }
-.a-fg11 { color: var(--a11); }
-.a-bg11 { background: var(--a11); }
-.a-fg12 { color: var(--a12); }
-.a-bg12 { background: var(--a12); }
-.a-fg13 { color: var(--a13); }
-.a-bg13 { background: var(--a13); }
-.a-fg14 { color: var(--a14); }
-.a-bg14 { background: var(--a14); }
-.a-fg15 { color: var(--a15); }
-.a-bg15 { background: var(--a15); }
+html :where(.dkt) pre.ansi code { color: inherit; background: none; }
+:where(.dkt) .a-b { font-weight: 700; }
+:where(.dkt) .a-d { opacity: .7; }
+:where(.dkt) .a-i { font-style: italic; }
+:where(.dkt) .a-u { text-decoration: underline; }
+:where(.dkt) .a-s { text-decoration: line-through; }
+:where(.dkt) .a-r { color: #0b1020; background: #e8ecf6; }
+:where(.dkt) .a-fg0 { color: var(--a0); }
+:where(.dkt) .a-bg0 { background: var(--a0); }
+:where(.dkt) .a-fg1 { color: var(--a1); }
+:where(.dkt) .a-bg1 { background: var(--a1); }
+:where(.dkt) .a-fg2 { color: var(--a2); }
+:where(.dkt) .a-bg2 { background: var(--a2); }
+:where(.dkt) .a-fg3 { color: var(--a3); }
+:where(.dkt) .a-bg3 { background: var(--a3); }
+:where(.dkt) .a-fg4 { color: var(--a4); }
+:where(.dkt) .a-bg4 { background: var(--a4); }
+:where(.dkt) .a-fg5 { color: var(--a5); }
+:where(.dkt) .a-bg5 { background: var(--a5); }
+:where(.dkt) .a-fg6 { color: var(--a6); }
+:where(.dkt) .a-bg6 { background: var(--a6); }
+:where(.dkt) .a-fg7 { color: var(--a7); }
+:where(.dkt) .a-bg7 { background: var(--a7); }
+:where(.dkt) .a-fg8 { color: var(--a8); }
+:where(.dkt) .a-bg8 { background: var(--a8); }
+:where(.dkt) .a-fg9 { color: var(--a9); }
+:where(.dkt) .a-bg9 { background: var(--a9); }
+:where(.dkt) .a-fg10 { color: var(--a10); }
+:where(.dkt) .a-bg10 { background: var(--a10); }
+:where(.dkt) .a-fg11 { color: var(--a11); }
+:where(.dkt) .a-bg11 { background: var(--a11); }
+:where(.dkt) .a-fg12 { color: var(--a12); }
+:where(.dkt) .a-bg12 { background: var(--a12); }
+:where(.dkt) .a-fg13 { color: var(--a13); }
+:where(.dkt) .a-bg13 { background: var(--a13); }
+:where(.dkt) .a-fg14 { color: var(--a14); }
+:where(.dkt) .a-bg14 { background: var(--a14); }
+:where(.dkt) .a-fg15 { color: var(--a15); }
+:where(.dkt) .a-bg15 { background: var(--a15); }
 
 /* The links to the previous and to the next page of a section */
-.pager { display: flex; justify-content: space-between; gap: 12px; margin-top: 2.5em; padding-top: 1em; border-top: 1px solid var(--line, #e3e6eb); }
-.pager a { display: grid; gap: 2px; max-width: 48%; padding: 8px 14px; color: var(--fg, inherit); border: 1px solid var(--line, #e3e6eb); border-radius: 10px; text-decoration: none; }
-.pager a:hover { border-color: var(--accent, #c2410c); text-decoration: none; }
-.pager small { color: var(--muted, #5b6370); font-size: 12px; }
-.pager .next { margin-left: auto; text-align: right; }
+:where(.dkt) .pager { display: flex; justify-content: space-between; gap: 12px; margin-top: 2.5em; padding-top: 1em; border-top: 1px solid var(--dkt-c-line); }
+:where(.dkt) .pager a { display: grid; gap: 2px; max-width: 48%; padding: 8px 14px; color: var(--dkt-c-fg); border: 1px solid var(--dkt-c-line); border-radius: 10px; text-decoration: none; }
+:where(.dkt) .pager a:hover { border-color: var(--dkt-c-accent); text-decoration: none; }
+:where(.dkt) .pager small { color: var(--dkt-c-muted); font-size: 12px; }
+:where(.dkt) .pager .next { margin-left: auto; text-align: right; }
 /* A formula is MathML, drawn by the browser. */
-math { font-size: 1.1em; }
-math[display="block"] { display: block; margin: 1em 0; overflow-x: auto; }
+:where(.dkt) math { font-size: 1.1em; }
+:where(.dkt) math[display="block"] { display: block; margin: 1em 0; overflow-x: auto; }
 
 /* The code blocks of the documentation of HAProxy */
-:root { --hl-optional: #1d4ed8; --hl-choice: #b91c1c; --hl-argument: #15803d; --hl-comment: #6b7280; --hl-deprecated: #b45309; }
+.dkt { --hl-optional: #1d4ed8; --hl-choice: #b91c1c; --hl-argument: #15803d; --hl-comment: #6b7280; --hl-deprecated: #b45309; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) { --hl-optional: #7aa7ff; --hl-choice: #f58a8a; --hl-argument: #6fd58c; --hl-comment: #9aa3b2; --hl-deprecated: #f0a050; }
+  .dkt:not([data-theme="light"], [data-theme="light"] *) { --hl-optional: #7aa7ff; --hl-choice: #f58a8a; --hl-argument: #6fd58c; --hl-comment: #9aa3b2; --hl-deprecated: #f0a050; }
 }
-:root[data-theme="dark"] { --hl-optional: #7aa7ff; --hl-choice: #f58a8a; --hl-argument: #6fd58c; --hl-comment: #9aa3b2; --hl-deprecated: #f0a050; }
-.hl-optional { color: var(--hl-optional); }
-.hl-choice { color: var(--hl-choice); }
-.hl-argument { color: var(--hl-argument); }
-.hl-comment { color: var(--hl-comment); font-style: italic; }
-.hl-deprecated { color: var(--hl-deprecated); font-style: italic; }
+.dkt:is([data-theme="dark"], [data-theme="dark"] *) { --hl-optional: #7aa7ff; --hl-choice: #f58a8a; --hl-argument: #6fd58c; --hl-comment: #9aa3b2; --hl-deprecated: #f0a050; }
+:where(.dkt) .hl-optional { color: var(--hl-optional); }
+:where(.dkt) .hl-choice { color: var(--hl-choice); }
+:where(.dkt) .hl-argument { color: var(--hl-argument); }
+:where(.dkt) .hl-comment { color: var(--hl-comment); font-style: italic; }
+:where(.dkt) .hl-deprecated { color: var(--hl-deprecated); font-style: italic; }
 
 /* The words that open a block of the documentation of HAProxy */
-.dkt-label { font-size: .75em; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--label, inherit); }
-p:has(.dkt-label-arguments), p:has(.dkt-label-arguments) + :is(ul, pre) { --label: #0284c7; }
-p:has(.dkt-label-example), p:has(.dkt-label-example) + :is(ul, pre) { --label: #15803d; }
-p:has(.dkt-label-arguments, .dkt-label-example) { border-left: 3px solid var(--label); padding-left: 12px; }
-p:has(.dkt-label-arguments, .dkt-label-example) + ul { border-left: 3px solid var(--label); padding-left: calc(12px + 1.2em); }
-p:has(.dkt-label-arguments, .dkt-label-example) + pre { border-left: 3px solid var(--label); border-radius: 0 6px 6px 0; }
-p:has(.dkt-label-arguments, .dkt-label-example) { margin-bottom: 0; }
-p:has(.dkt-label-arguments, .dkt-label-example) + :is(ul, pre) { margin-top: 0; }
-.dkt-label-seealso { font-size: inherit; font-weight: inherit; letter-spacing: normal; text-transform: none; }
+:where(.dkt) .dkt-label { font-size: .75em; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--dkt-label, inherit); }
+:where(.dkt) p:has(.dkt-label-arguments), :where(.dkt) p:has(.dkt-label-arguments) + :is(ul, pre) { --dkt-label: #0284c7; }
+:where(.dkt) p:has(.dkt-label-example), :where(.dkt) p:has(.dkt-label-example) + :is(ul, pre) { --dkt-label: #15803d; }
+:where(.dkt) p:has(.dkt-label-arguments, .dkt-label-example) { border-left: 3px solid var(--dkt-label); padding-left: 12px; }
+:where(.dkt) p:has(.dkt-label-arguments, .dkt-label-example) + ul { border-left: 3px solid var(--dkt-label); padding-left: calc(12px + 1.2em); }
+:where(.dkt) p:has(.dkt-label-arguments, .dkt-label-example) + pre { border-left: 3px solid var(--dkt-label); border-radius: 0 6px 6px 0; }
+:where(.dkt) p:has(.dkt-label-arguments, .dkt-label-example) { margin-bottom: 0; }
+:where(.dkt) p:has(.dkt-label-arguments, .dkt-label-example) + :is(ul, pre) { margin-top: 0; }
+:where(.dkt) .dkt-label-seealso { font-size: inherit; font-weight: inherit; letter-spacing: normal; text-transform: none; }
 
 /* The days a page was changed and read */
-.dkt-fresh { margin-top: 2em; font-size: .85em; color: var(--muted, inherit); }
+:where(.dkt) .dkt-fresh { margin-top: 2em; font-size: .85em; color: var(--dkt-c-muted); }

@@ -43,8 +43,8 @@ const SCALE: usize = 14;
 ///
 /// The 16 colours come from the custom properties of an `ansi` block, with the same fallbacks.
 /// A page that loads no script shows the last snapshot alone.
-const STYLE: &str = "<style>\
-.dkt-snap{display:block;max-width:100%;height:auto;margin:0 0 8px;border-radius:10px;background:#0b1020;fill:#e8ecf6;font-family:var(--mono,ui-monospace,monospace);font-size:10px}\
+pub(crate) const STYLE: &str = "<style>\
+.dkt-snap{display:block;max-width:100%;height:auto;margin:0 0 8px;border-radius:10px;background:#0b1020;fill:#e8ecf6;font-family:var(--dkt-c-mono,var(--mono,ui-monospace,monospace));font-size:10px}\
 .dkt-snaps:not(.dkt-live)>.dkt-snap:not(:last-child),.dkt-snaps.dkt-live>.dkt-snap:not(.dkt-on){display:none}\
 .dkt-s0{fill:var(--a0,#8b93a1)}.dkt-s1{fill:var(--a1,#f87171)}.dkt-s2{fill:var(--a2,#4ade80)}.dkt-s3{fill:var(--a3,#fbbf24)}\
 .dkt-s4{fill:var(--a4,#60a5fa)}.dkt-s5{fill:var(--a5,#c084fc)}.dkt-s6{fill:var(--a6,#22d3ee)}.dkt-s7{fill:var(--a7,#cbd5e1)}\

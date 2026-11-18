@@ -47,6 +47,7 @@
 | `site`       | Write `llms.txt`, `llms-full.txt` and the Markdown of each page for agents.                                                                    | 1        | Done  |
 | `narration`  | Record the narration of slides and scenes through a command or a speech server, keep the supplied files, and report the stale clips.           | 1        | Done  |
 | `convert`    | Write a Mermaid or Graphviz diagram, or every diagram of a document, as an SVG file that an `<img>` shows in the colour of text of the reader. | 2        | Done  |
+| `site`       | Write a site as fragments, a manifest, a scoped CSS and mountable scripts, for an application to show inside its own layout.                   | 1        | Done  |
 
 ## 0.5.0 Playground and print
 

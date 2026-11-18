@@ -9,8 +9,10 @@
 //
 // The sound stays silent until `enable(true)` is called from a gesture of the person.
 (() => {
-  // The words of the interface in the language of the page, from the table that the site writes in it.
-  var tr = (function () { var t = {}; try { t = JSON.parse(document.getElementById("dkt-strings").textContent) || {}; } catch (e) { /* English */ } return function (s) { return t[s] || s; }; })();
+  // The words of the interface in the language of the page, which widgets.js reads.
+  var tr = s => (typeof window !== "undefined" && window.dkt && window.dkt.tr ? window.dkt.tr(s) : s);
+  // A promise of the audio context whose failure is not an error of the page, such as a resume after a close.
+  const quiet = p => { if (p && p.catch) p.catch(() => {}); };
   const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
   const level = (v, least) => clamp(Number.isFinite(+v) ? +v : least, 0, 1);
   // A shift of `semitones` as a ratio of frequencies.
@@ -70,7 +72,7 @@
         A.bus[c].gain.value = A.chan[c] ? 1 : 0;
         A.bus[c].connect(A.master);
       });
-      A.ctx.resume();
+      quiet(A.ctx.resume());
       // A file written into the page is decoded now, and an address when it is first played.
       // A narration plays from an element and is never decoded.
       Object.entries(files || {}).filter(([, src]) => typeof src === "string" && src.startsWith("data:")).forEach(([n]) => load(n).catch(() => {}));
@@ -175,20 +177,29 @@
         if (on && !supported()) return false;
         A.on = on;
         if (!on) self.stop();
-        else if (A.ctx) A.ctx.resume();
+        else if (A.ctx) quiet(A.ctx.resume());
         return true;
       },
       get enabled() { return A.on; },
       // Follows the pause of the page.
       pause(on) {
         if (!A.ctx) return;
-        if (on) A.ctx.suspend(); else if (A.on) A.ctx.resume();
+        if (on) quiet(A.ctx.suspend()); else if (A.on) quiet(A.ctx.resume());
       },
       // Silences every sound that is still playing.
       stop() {
         A.voices.forEach(v => { try { v.end(); } catch (e) { /* already stopped */ } });
         A.voices.clear();
         hush();
+      },
+      // Silences the sound for good and lets the browser free it: the page is leaving the element that played it.
+      close() {
+        A.on = false;
+        self.stop();
+        A.warm.forEach(el => { el.removeAttribute("src"); el.load(); });
+        A.warm.clear();
+        if (A.ctx && A.ctx.close) quiet(A.ctx.close());
+        A.ctx = null;
       },
       // The volume, from 0 to 1.
       volume(v) {
@@ -444,12 +455,14 @@
 
   // Joins the sound to its controls.
   // `ui.button` turns it on and off, `ui.slider` sets the volume, and `ui.root` is where the first gesture of a visit lands.
+  // `ui.signal`, when given, ends the listeners that it adds to the document.
   // The choice and the volume are kept in the browser, and a sound that was on starts again at the first gesture.
   // `auto()` turns the sound on once, as long as the person has not chosen.
   function bind(sound, ui) {
     const SOUND_KEY = "dkt-sound", VOLUME_KEY = "dkt-sound-volume", RATE_KEY = "dkt-sound-rate";
     const read = key => { try { return localStorage.getItem(key); } catch (e) { return null; } };
     const keep = (key, value) => { try { localStorage.setItem(key, value); } catch (e) { /* kept for this visit only */ } };
+    const listen = {signal: ui.signal};
     let want = read(SOUND_KEY) === "on";
     const press = on => ui.button.setAttribute("aria-pressed", String(on));
     const catchUp = () => { if (want && !sound.enabled) sound.enable(true); };
@@ -473,7 +486,7 @@
         keep(key, on ? "on" : "off");
         document.dispatchEvent(new CustomEvent("dkt-sound-channel", {detail: {name, on, from: ui.button}}));
       });
-      document.addEventListener("dkt-sound-channel", e => { if (e.detail.from !== ui.button && e.detail.name === name) set(e.detail.on); });
+      document.addEventListener("dkt-sound-channel", e => { if (e.detail.from !== ui.button && e.detail.name === name) set(e.detail.on); }, listen);
     });
     // The speed of the voices goes through 1, 1.25 and 1.5 at each press of the button.
     if (ui.rate) {
@@ -487,7 +500,7 @@
         keep(RATE_KEY, String(r));
         document.dispatchEvent(new CustomEvent("dkt-sound-rate", {detail: {value: r, from: ui.button}}));
       });
-      document.addEventListener("dkt-sound-rate", e => { if (e.detail.from !== ui.button) show(e.detail.value); });
+      document.addEventListener("dkt-sound-rate", e => { if (e.detail.from !== ui.button) show(e.detail.value); }, listen);
     }
     // The sounds of a page follow 1 choice: a button that is pressed tells the others.
     const tell = (name, detail) => document.dispatchEvent(new CustomEvent(name, {detail: {...detail, from: ui.button}}));
@@ -496,12 +509,12 @@
       want = e.detail.on;
       sound.enable(want);
       press(want);
-    });
+    }, listen);
     document.addEventListener("dkt-sound-volume", e => {
       if (e.detail.from === ui.button) return;
       sound.volume(e.detail.value);
       if (ui.slider) ui.slider.value = String(sound.level);
-    });
+    }, listen);
     ui.button.addEventListener("click", () => {
       want = !want;
       if (sound.enable(want)) { keep(SOUND_KEY, want ? "on" : "off"); press(want); tell("dkt-sound", {on: want}); } else want = false;

@@ -210,6 +210,8 @@ pub fn text(lines: &[String], x: f64, cy: f64, size: f64, anchor: Anchor, extra:
 /// | `dkt-group` | `--muted`, slate |
 /// | `dkt-accent` | `--accent`, orange |
 ///
+/// Inside an element `.dkt`, the last 2 read the muted and the accent colours of the content first.
+///
 /// `dkt-fill` tints a shape with its colour, `dkt-tint` tints it lightly, `dkt-line` strokes a
 /// line with it, `dkt-head` fills a head with it, and `dkt-pill` lays it under a label.
 pub const STYLE: &str = "<style>\
@@ -217,8 +219,8 @@ pub const STYLE: &str = "<style>\
 .dkt-terminal{--dkt-c:var(--dkt-diagram-terminal,#16a34a)}\
 .dkt-decision{--dkt-c:var(--dkt-diagram-decision,#d97706)}\
 .dkt-store{--dkt-c:var(--dkt-diagram-store,#8b5cf6)}\
-.dkt-group{--dkt-c:var(--muted,#64748b)}\
-.dkt-accent{--dkt-c:var(--accent,#d9622b)}\
+.dkt-group{--dkt-c:var(--dkt-c-muted,var(--muted,#64748b))}\
+.dkt-accent{--dkt-c:var(--dkt-c-accent,var(--accent,#d9622b))}\
 .dkt-fill{fill:var(--dkt-c);fill-opacity:.14;stroke:var(--dkt-c)}\
 .dkt-tint{fill:var(--dkt-c);fill-opacity:.07;stroke:var(--dkt-c);stroke-opacity:.7}\
 .dkt-line{stroke:var(--dkt-c)}\

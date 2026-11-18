@@ -132,6 +132,30 @@ fn with_script(html: &[u8]) -> Vec<u8> {
     }
 }
 
+/// The page that shows the fragment of an embed build in the folder `dir`, as a host would:
+/// the style and the script of the build, and the fragment as the body.
+/// A folder with an `index.html`, or with no fragment, gets none.
+fn bare_page(root: &Path, dir: &Path) -> Option<String> {
+    if dir.join("index.html").exists() {
+        return None;
+    }
+    let fragment = fs::read_to_string(dir.join(crate::site::embed::FRAGMENT)).ok()?;
+    // The style and the scripts lie beside the manifest of the language of the page.
+    let home = dir
+        .ancestors()
+        .take_while(|d| d.starts_with(root))
+        .find(|d| d.join(crate::site::embed::MANIFEST).is_file())?;
+    let rel = home.strip_prefix(root).ok()?;
+    let mut base = String::new();
+    for part in rel.components() {
+        base.push('/');
+        base.push_str(&part.as_os_str().to_string_lossy());
+    }
+    Some(format!(
+        "<!doctype html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>dkt serve</title>\n<link rel=\"stylesheet\" href=\"{base}/dkt.css\">\n<style>:root {{ color-scheme: light dark; }} body {{ max-width: 860px; margin: 24px auto; padding: 0 16px; }}</style>\n<script src=\"{base}/widgets.js\" defer></script>\n</head>\n<body>\n{fragment}</body>\n</html>\n"
+    ))
+}
+
 fn failure_page(why: &str) -> Vec<u8> {
     format!(
         "<!doctype html><meta charset=\"utf-8\"><title>dkt serve</title><body><h1>The site does not build</h1><pre>{}</pre></body>",
@@ -212,6 +236,15 @@ fn handle(mut stream: TcpStream, shared: &Shared) {
             );
             let _ = stream.write_all(head.as_bytes());
             return;
+        }
+        if let Some(page) = bare_page(&shared.root, &file) {
+            return reply(
+                &mut stream,
+                "200 OK",
+                "text/html; charset=utf-8",
+                &with_script(page.as_bytes()),
+                head_only,
+            );
         }
         file.push("index.html");
     }
@@ -400,5 +433,37 @@ pub fn run(options: &Serve, ready: impl FnOnce(&str)) -> Result<()> {
         }
         // The build writes inside the watched directory when the output is.
         seen = stamp(&watched, &out);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_with_a_fragment_shows_it_in_a_bare_page() {
+        let root = std::env::temp_dir().join(format!("dkt-serve-bare-{}", std::process::id()));
+        let page = root.join("fr/install");
+        fs::create_dir_all(&page).unwrap();
+        fs::write(root.join("manifest.json"), "{}").unwrap();
+        fs::write(root.join("fr/manifest.json"), "{}").unwrap();
+        fs::write(page.join("fragment.html"), "<div class=\"dkt\">x</div>\n").unwrap();
+        let html = bare_page(&root, &page).expect("a page");
+        assert!(html.contains("<link rel=\"stylesheet\" href=\"/fr/dkt.css\">"));
+        assert!(html.contains("<script src=\"/fr/widgets.js\" defer></script>"));
+        assert!(html.contains("<body>\n<div class=\"dkt\">x</div>\n</body>"));
+        let home = bare_page(&root, &root).is_none();
+        fs::write(
+            root.join("fragment.html"),
+            "<div class=\"dkt\">home</div>\n",
+        )
+        .unwrap();
+        let at_root = bare_page(&root, &root).expect("the home page");
+        assert!(at_root.contains("href=\"/dkt.css\""));
+        fs::write(page.join("index.html"), "<p>page</p>").unwrap();
+        let site_page = bare_page(&root, &page);
+        let _ = fs::remove_dir_all(&root);
+        assert!(home, "a folder without a fragment has no page");
+        assert!(site_page.is_none(), "an index.html wins");
     }
 }

@@ -8,6 +8,7 @@ pub mod config;
 mod contrast;
 mod data;
 mod dir;
+pub(crate) mod embed;
 pub mod exclude;
 mod fresh;
 pub(crate) mod fromfile;
@@ -410,6 +411,8 @@ struct Searchable {
     aliases: Vec<crate::page::Alias>,
     no_search: bool,
     widgets: Vec<crate::page::WidgetInfo>,
+    /// The path of the page and what the manifest says of it, in an embed build.
+    embedded: Option<(String, embed::PageInfo)>,
 }
 
 #[derive(Clone, Serialize)]
@@ -835,10 +838,13 @@ fn copy_dir(from: &Path, to: &Path) -> Result<()> {
 }
 
 /// Empties the output directory, but only one this module made.
-fn prepare_out(out: &Path) -> Result<()> {
+///
+/// A site build marks its directory with a file of its own.
+/// An embed build writes no name that starts with `.`, and its manifest marks the directory.
+fn prepare_out(out: &Path, embed: bool) -> Result<()> {
     if out.exists() {
         let empty = fs::read_dir(out)?.next().is_none();
-        if !empty && !out.join(MARKER).exists() {
+        if !empty && !out.join(MARKER).exists() && !embed::is_output(out) {
             bail!(
                 "{} is not empty and was not made by dkt site, so it is not cleared",
                 out.display()
@@ -847,7 +853,9 @@ fn prepare_out(out: &Path) -> Result<()> {
         fs::remove_dir_all(out)?;
     }
     fs::create_dir_all(out)?;
-    fs::write(out.join(MARKER), "")?;
+    if !embed {
+        fs::write(out.join(MARKER), "")?;
+    }
     Ok(())
 }
 
@@ -1180,6 +1188,120 @@ fn with_alternates(html: &str, links: &[LanguageLink]) -> String {
     out
 }
 
+/// The path of the same page in each other language, below the base path of the default language.
+fn alternate_paths(links: &[LanguageLink], root_base: &str) -> BTreeMap<String, String> {
+    links
+        .iter()
+        .filter(|l| !l.current)
+        .map(|l| {
+            let path = l.url.strip_prefix(root_base).unwrap_or(&l.url);
+            (l.code.clone(), path.to_string())
+        })
+        .collect()
+}
+
+/// The menu of an embed build: the entries of `nav` in their order, a section with its groups and
+/// its pages as children, then the sections that no entry names.
+/// The addresses are paths below the base path of the site.
+fn embed_nav(
+    cfg: &Config,
+    sections: &BTreeMap<String, SectionView>,
+    base: &str,
+) -> Vec<embed::NavEntry> {
+    let page = |p: &PageLink| embed::NavEntry {
+        title: p.nav_title.clone(),
+        url: Some(embed::page_path(base, &p.url)),
+        children: Vec::new(),
+    };
+    let section = |view: &SectionView, title: &str| embed::NavEntry {
+        title: title.to_string(),
+        url: Some(embed::page_path(base, &view.url)),
+        children: if view.groups.is_empty() {
+            view.pages.iter().map(page).collect()
+        } else {
+            view.groups
+                .iter()
+                .map(|g| embed::NavEntry {
+                    title: g.title.clone(),
+                    url: None,
+                    children: g.pages.iter().map(page).collect(),
+                })
+                .collect()
+        },
+    };
+    let mut named = HashSet::new();
+    let mut out = Vec::new();
+    for n in &cfg.nav {
+        match n.section.as_ref().and_then(|s| sections.get(s)) {
+            Some(view) => {
+                named.insert(view.name.clone());
+                out.push(section(view, &n.name));
+            }
+            None => out.push(embed::NavEntry {
+                title: n.name.clone(),
+                url: Some(n.url.clone()),
+                children: Vec::new(),
+            }),
+        }
+    }
+    for s in &cfg.section {
+        if let Some(view) = sections.get(&s.name).filter(|v| !named.contains(&v.name)) {
+            out.push(section(view, &view.title));
+        }
+    }
+    out
+}
+
+/// Writes the style and the scripts of an embed build, then the static files of the site and its assets.
+///
+/// `dkt.css` joins the style of the theme and of the content inside the cascade layer `dkt`, with the
+/// rules of the style elements that dkt writes into a page, which a fragment leaves out.
+/// The style of the scenes and of the sound stays apart, in the same layer, for the pages that load it.
+/// A file of the `static` folder of the site with the name of one of them replaces it.
+fn write_embed_statics(out: &Path, root: &Path, cfg: &Config, assets: bool) -> Result<()> {
+    let own = |name: &str| -> Option<String> {
+        let dir = cfg.site.static_dir.as_ref()?;
+        fs::read_to_string(root.join(dir).join(name)).ok()
+    };
+    let text = |name: &str| -> String {
+        own(name).unwrap_or_else(|| {
+            crate::theme::widget_file(name)
+                .or_else(|| {
+                    crate::theme::builtin(crate::theme::EMBED)
+                        .and_then(|t| t.static_files().find(|(p, _)| *p == name).map(|(_, t)| t))
+                })
+                .unwrap_or_default()
+                .to_string()
+        })
+    };
+    if let Some(dir) = &cfg.site.static_dir {
+        embed::copy_dir(&root.join(dir), out, &[])?;
+    }
+    if assets {
+        for asset in &cfg.asset {
+            let to = asset.url.trim_matches('/');
+            embed::copy_dir(&root.join(&asset.src), &out.join(to), &asset.exclude)?;
+        }
+    }
+    let mut sheets: Vec<String> = crate::theme::EMBED_CSS.iter().map(|n| text(n)).collect();
+    sheets.push(embed::known_css());
+    let sheets: Vec<&str> = sheets.iter().map(String::as_str).collect();
+    let css = format!("{}{}", embed::LAYERS, crate::theme::layered(&sheets));
+    write_file(&out.join("dkt.css"), &css)?;
+    for name in crate::theme::EMBED_LATER_CSS {
+        let css = format!("{}{}", embed::LAYERS, crate::theme::layered(&[&text(name)]));
+        write_file(&out.join(name), &css)?;
+    }
+    for name in crate::theme::EMBED_SCRIPTS {
+        write_file(&out.join(name), &text(name))?;
+    }
+    // The files of the content alone, which `dkt.css` already holds, are not written apart.
+    for name in crate::theme::EMBED_CSS {
+        let _ = fs::remove_file(out.join(name));
+    }
+    Ok(())
+}
+
 /// Builds the site described by the properties file and returns what it wrote.
 pub fn build(opts: &Options) -> Result<Report> {
     build_in(opts, None)
@@ -1206,6 +1328,18 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
         .unwrap_or(Path::new("."))
         .to_path_buf();
     let codes = cfg.site.languages.clone();
+    // The theme `embed` writes fragments and a manifest instead of pages.
+    let embed = resolve_theme(&root, cfg.site.theme.as_deref())?
+        .1
+        .is_some_and(|b| b.name == crate::theme::EMBED);
+    if embed && opts.docs_version.is_some() {
+        bail!(
+            "the theme embed builds no version: build each version of the documentation with its own base_url"
+        );
+    }
+    if embed && !opts.only.is_empty() {
+        bail!("--only does not go with the theme embed, whose manifest lists the whole site");
+    }
     let code: &str = match other {
         Some(o) => o.code,
         None => codes.first().map_or(lang::DEFAULT, String::as_str),
@@ -1738,7 +1872,7 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
             fs::write(marker, "")?;
         }
     } else {
-        prepare_out(&opts.out)?;
+        prepare_out(&opts.out, embed)?;
     }
     let version = version;
     // The path of a page inside the version, such as `guide/x/`.
@@ -1802,13 +1936,39 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
         };
         let rest = format!("{note}{}", after_lede(&page.content));
         let content = format!("{note}{}", std::mem::take(&mut page.content));
+        let lang = if entry.missing {
+            codes.first().map_or(code, String::as_str)
+        } else {
+            code
+        };
+        let languages = alternates(&entry.url, Some(&entry.origin));
+        if embed {
+            let path = embed::page_path(&base, &entry.url);
+            let sheet = embed::write_fragment(&out, lang, &path, &content, &strings_json)?;
+            let info = embed::PageInfo {
+                title: link.title.clone(),
+                description: link.description.clone(),
+                fragment: embed::fragment_path(&path),
+                lang: lang.to_string(),
+                toc: embed::toc(&page.headings),
+                alternates: alternate_paths(&languages, &root_base),
+                assets: embed::page_assets(&content, sheet),
+            };
+            return Ok(Searchable {
+                headings: page.headings,
+                aliases: page.aliases,
+                no_search: page.no_search,
+                widgets: page.widgets,
+                embedded: Some((path, info)),
+            });
+        }
         let view = context! {
             title => &link.title,
             description => &link.description,
             headings => Value::from_serialize(headings(&page)),
             rest => Value::from_safe_string(rest),
             content => Value::from_safe_string(content),
-            lang => if entry.missing { codes.first().map_or(code, String::as_str) } else { code },
+            lang => lang,
             missing => entry.missing,
             path => &entry.src,
             url => &entry.url,
@@ -1826,7 +1986,6 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
             .filter(|section| section.url == entry.url);
         let mut data = inherited_data(&folder_data, &entry.origin);
         data.extend(page.data.clone());
-        let languages = alternates(&entry.url, Some(&entry.origin));
         let html = render(
             page.template
                 .as_deref()
@@ -1845,6 +2004,7 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
             aliases: page.aliases,
             no_search: page.no_search,
             widgets: page.widgets,
+            embedded: None,
         })
     })
     .into_iter()
@@ -1883,12 +2043,42 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
     }
     drop(kept_md);
     let mut written = pages.len();
+    // The pages of an embed build that no document gives: the sections without an index, the home page.
+    let mut embedded: Vec<(String, embed::PageInfo)> = Vec::new();
     for s in cfg
         .section
         .iter()
         .filter(|s| s.index.is_none() && scope.builds_section(&s.name))
     {
         let view = &site.sections[&s.name];
+        if embed {
+            let path = embed::page_path(&base, &view.url);
+            let listed: Vec<&PageLink> = if view.groups.is_empty() {
+                view.pages.iter().collect()
+            } else {
+                view.groups.iter().flat_map(|g| &g.pages).collect()
+            };
+            let listed: Vec<(String, String, String)> = listed
+                .into_iter()
+                .map(|p| (p.url.clone(), p.title.clone(), p.description.clone()))
+                .collect();
+            let content = embed::section_content(&view.title, &view.description, &listed);
+            let sheet = embed::write_fragment(&out, code, &path, &content, &strings_json)?;
+            embedded.push((
+                path.clone(),
+                embed::PageInfo {
+                    title: view.title.clone(),
+                    description: view.description.clone(),
+                    fragment: embed::fragment_path(&path),
+                    lang: code.to_string(),
+                    toc: Vec::new(),
+                    alternates: alternate_paths(&alternates(&view.url, None), &root_base),
+                    assets: embed::page_assets(&content, sheet),
+                },
+            ));
+            written += 1;
+            continue;
+        }
         let page =
             context! { title => &view.title, description => &view.description, url => &view.url };
         let nav = nav_for(&view.url, Some(&s.name));
@@ -1928,6 +2118,41 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
         } else {
             ""
         };
+        if embed {
+            let path = embed::page_path(&base, &home_url);
+            let lang = if home_missing {
+                codes.first().map_or(code, String::as_str)
+            } else {
+                code
+            };
+            let content = match &doc {
+                Some(d) => format!("{note}{}", d.content),
+                None => embed::section_content(&cfg.site.title, &cfg.site.description, &[]),
+            };
+            let sheet = embed::write_fragment(&out, lang, &path, &content, &strings_json)?;
+            let languages = alternates(&home_url, home_doc.as_ref().map(|e| e.origin.as_str()));
+            embedded.push((
+                path.clone(),
+                embed::PageInfo {
+                    title: doc
+                        .as_ref()
+                        .and_then(|d| d.title.clone())
+                        .unwrap_or_else(|| cfg.site.title.clone()),
+                    description: doc
+                        .as_ref()
+                        .and_then(|d| d.description.clone())
+                        .unwrap_or_else(|| cfg.site.description.clone()),
+                    fragment: embed::fragment_path(&path),
+                    lang: lang.to_string(),
+                    toc: doc
+                        .as_ref()
+                        .map(|d| embed::toc(&d.headings))
+                        .unwrap_or_default(),
+                    alternates: alternate_paths(&languages, &root_base),
+                    assets: embed::page_assets(&content, sheet),
+                },
+            ));
+        }
         let page = context! {
             title => doc.as_ref().and_then(|d| d.title.clone()).unwrap_or_else(|| cfg.site.title.clone()),
             description => doc.as_ref().and_then(|d| d.description.clone()).unwrap_or_else(|| cfg.site.description.clone()),
@@ -1946,16 +2171,18 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
         let mut data = inherited_data(&folder_data, &home.src.clone().unwrap_or_default());
         data.extend(doc.as_ref().map(|d| d.data.clone()).unwrap_or_default());
         let languages = alternates(&home_url, home_doc.as_ref().map(|e| e.origin.as_str()));
-        let html = render(
-            template,
-            &data,
-            page,
-            Value::UNDEFINED,
-            nav,
-            versions_of(&home_url),
-            &languages,
-        )?;
-        write_page(&out, &base, &home_url, &with_versions(html, &languages))?;
+        if !embed {
+            let html = render(
+                template,
+                &data,
+                page,
+                Value::UNDEFINED,
+                nav,
+                versions_of(&home_url),
+                &languages,
+            )?;
+            write_page(&out, &base, &home_url, &with_versions(html, &languages))?;
+        }
         anchors.insert(
             inside(&home_url),
             doc.as_ref().map(|d| ids(&d.headings)).unwrap_or_default(),
@@ -1974,7 +2201,9 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
         }
         fs::copy(&from, &to).with_context(|| format!("cannot copy {}", from.display()))?;
     }
-    if scope.builds_statics() {
+    if embed {
+        write_embed_statics(&out, &root, &cfg, !root_mode && other.is_none())?;
+    } else if scope.builds_statics() {
         // Every theme gets the widgets, and its own files and the site's replace them.
         for (path, text) in crate::theme::WIDGET_FILES {
             write_file(&out.join(path), text)?;
@@ -2049,6 +2278,25 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
         write_widgets(&out, &links_of_pages, &pages, Some(&order))?;
     } else {
         write_widgets(&out, &links_of_pages, &pages, None)?;
+    }
+    if embed {
+        embedded.extend(pages.iter().filter_map(|p| p.embedded.clone()));
+        let nav = embed_nav(&cfg, &site.sections, &base);
+        // A site with 1 language names none, and its manifest gives the language of the build.
+        let languages = if codes.is_empty() {
+            vec![code.to_string()]
+        } else {
+            codes.clone()
+        };
+        embed::write_manifest(
+            &out,
+            &cfg.site.title,
+            code,
+            &languages,
+            &base_url,
+            &nav,
+            &embedded.into_iter().collect(),
+        )?;
     }
     let mut missing: Vec<String> = entries
         .iter()

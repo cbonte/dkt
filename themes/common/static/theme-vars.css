@@ -1,0 +1,11 @@
+/* The variables of the theme of a site, given to the content as `--dkt-*`.
+   A site build loads this file, and the embed build does not, so a host gives its colours only through `--dkt-*`.
+   A variable that the theme leaves out stays unset, and the content takes the system colour instead.
+   The last 2 lines give their own colour to a theme that sets none. */
+.dkt {
+  --dkt-fg: var(--fg); --dkt-bg: var(--bg); --dkt-muted: var(--muted); --dkt-line: var(--line);
+  --dkt-surface: var(--surface); --dkt-accent: var(--accent); --dkt-mono: var(--mono);
+  --dkt-soft: var(--soft); --dkt-link: var(--link); --dkt-accent-fg: var(--accent-fg);
+  --dkt-surface2: var(--surface2, #f3f4f7);
+  --dkt-accent-bg: var(--accent-bg, #fff1e8);
+}

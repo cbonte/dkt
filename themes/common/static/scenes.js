@@ -15,10 +15,10 @@
 //   [data-source="key"]    a set of the figure that the person can choose
 //   [data-target="key"]    an end that sources link to
 (() => {
-  // The words of the interface in the language of the page, from the table that the site writes in it.
-  var tr = (function () { var t = {}; try { t = JSON.parse(document.getElementById("dkt-strings").textContent) || {}; } catch (e) { /* English */ } return function (s) { return t[s] || s; }; })();
+  // The words of the interface in the language of the page, which widgets.js reads.
+  var tr = s => (window.dkt && window.dkt.tr ? window.dkt.tr(s) : s);
   const Run = window.DktScenes, Kit = window.DktScenesKit, Snd = window.DktSound;
-  if (!Run || !Kit || !Snd) return;
+  if (!Run || !Kit || !Snd || !window.dkt) return;
 
   const DEFAULT_LABELS = {
     now: tr("Now"), play: tr("Play"), pause: tr("Pause"), resume: tr("Resume"), again: tr("Play again"),
@@ -43,7 +43,8 @@
   const fmt = s => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>");
   const fill = (text, vars) => text.replace(/\{(\w+)\}/g, (_, k) => vars[k]);
 
-  function init(ROOT, first) {
+  // `life` holds what `dkt.unmount` stops: `signal` ends the listeners and `stop` adds a step.
+  function init(ROOT, first, life) {
     const D = JSON.parse(ROOT.querySelector("script.dkt-scenes-data").textContent);
     const FIGURE = ROOT.querySelector("figure.dkt-stage");
     const SVG = FIGURE && FIGURE.querySelector("svg");
@@ -82,8 +83,10 @@
     const key = document.createElement("nav");
     key.className = "dkt-key";
     key.setAttribute("aria-label", L.parts);
-    key.innerHTML = sources.filter(s => s.button !== false).map(s => `<button type="button" data-source="${esc(s.key)}" aria-pressed="false"` +
-      ` style="--c:${esc(s.color || "var(--dkt-accent)")}"><i></i>${esc(s.name)}</button>`).join("");
+    // The colour of each button is set through its style object, which a strict policy of the page allows.
+    const keyed = sources.filter(s => s.button !== false);
+    key.innerHTML = keyed.map(s => `<button type="button" data-source="${esc(s.key)}" aria-pressed="false"><i></i>${esc(s.name)}</button>`).join("");
+    [...key.children].forEach((b, i) => b.style.setProperty("--dkt-hue", keyed[i].color || "var(--dkt-accent)"));
     key.hidden = !sources.some(s => s.button !== false);
     // The marks of the transport buttons, which carry no text.
     const MARKS = {
@@ -543,7 +546,7 @@
       const to = (g.to || []).map(targetOf).filter(Boolean);
       to.forEach(t => nerve(g.origin, t.at));
       const names = to.map(t => t.name).join(", ");
-      BOX.group.style.setProperty("--c", g.color || "var(--dkt-accent)");
+      BOX.group.style.setProperty("--dkt-hue", g.color || "var(--dkt-accent)");
       BOX.group.innerHTML = `<span class="e">${esc(L.source)}</span><span class="t">${esc(g.name)}</span><span>${fmt(g.text || "")}</span>` +
         (names ? `<span class="r">${esc(L.to)}: ${esc(names)}.</span>` : "");
       live.textContent = `${g.name}. ${g.text || ""}${names ? ` ${L.to}: ${names}.` : ""}`;
@@ -558,7 +561,7 @@
       light(readers.map(g => g.key), null, k);
       readers.forEach(g => nerve(g.origin, t.at));
       const names = readers.map(g => g.name).join(", ");
-      BOX.group.style.setProperty("--c", t.color || "var(--dkt-accent)");
+      BOX.group.style.setProperty("--dkt-hue", t.color || "var(--dkt-accent)");
       BOX.group.innerHTML = `<span class="e">${esc(L.target)}</span><span class="t">${esc(t.name)}</span>` +
         `<span>${fmt(t.text || "")}</span><span class="r">${esc(L.from)}: ${esc(names)}.</span>`;
       live.textContent = `${t.name}. ${t.text || ""} ${L.from}: ${names}.`;
@@ -643,9 +646,11 @@
         if (on) tighten(e);
       }
     }
-    new MutationObserver(layout).observe(BOX.now, {subtree: true, childList: true, characterData: true});
+    const typed = new MutationObserver(layout);
+    typed.observe(BOX.now, {subtree: true, childList: true, characterData: true});
     // The figure changes size when the page gains a scroll bar or enters full screen.
-    new ResizeObserver(layout).observe(SVG);
+    const sized = new ResizeObserver(layout);
+    sized.observe(SVG);
 
     // ---- Full screen --------------------------------------------------------------------------
     const fsOn = () => document.fullscreenElement === ROOT || ROOT.classList.contains("fs-css");
@@ -669,11 +674,11 @@
     }
     // The sound is off until the person turns it on, which is the gesture that lets the page make noise.
     // A scene with `sound = true` turns it on the first time it starts, until the person has chosen.
-    const SOUND = SOUNDBAR ? Snd.bind(AUDIO, {button: SOUNDBAR.snd, slider: SOUNDBAR.vol, channels: SOUNDBAR.buttons, rate: SOUNDBAR.rate, root: ROOT}) : {auto() {}};
+    const SOUND = SOUNDBAR ? Snd.bind(AUDIO, {button: SOUNDBAR.snd, slider: SOUNDBAR.vol, channels: SOUNDBAR.buttons, rate: SOUNDBAR.rate, root: ROOT, signal: life.signal}) : {auto() {}};
     function autoSound(k) { if (sceneOf(k).sound) SOUND.auto(); }
     fsBtn.hidden = false;
     fsBtn.addEventListener("click", fsToggle);
-    document.addEventListener("fullscreenchange", fsSync);
+    document.addEventListener("fullscreenchange", fsSync, {signal: life.signal});
 
     // ---- Events -------------------------------------------------------------------------------
     const chosen = el => el.closest("[data-source],[data-target]");
@@ -761,12 +766,25 @@
       addEventListener("hashchange", () => {
         const k = location.hash.slice(1);
         if (order.includes(k)) { CTL.key = k; rest(); ROOT.scrollIntoView(); }
-      });
+      }, {signal: life.signal});
       if (order.includes(asked)) ROOT.scrollIntoView();
     }
+    // Unmount stops the scene, its sound and its watches, and leaves full screen.
+    life.stop(() => {
+      stopAnim();
+      AUDIO.close();
+      typed.disconnect();
+      sized.disconnect();
+      if (document.fullscreenElement === ROOT && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      if (ROOT.classList.contains("fs-css")) document.documentElement.style.overflow = "";
+    });
   }
 
-  const start = () => document.querySelectorAll(".dkt-scenes").forEach((root, i) => init(root, i === 0));
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
-  else start();
+  // Each mounted element starts its figures, and the first figure of the page answers to the address.
+  let anyFirst = true;
+  window.dkt.use((root, life) => root.querySelectorAll(".dkt-scenes").forEach(node => {
+    if (node.classList.contains("js")) return;
+    init(node, anyFirst, life);
+    anyFirst = false;
+  }));
 })();

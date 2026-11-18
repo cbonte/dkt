@@ -67,13 +67,18 @@ The carousel is the exception that is better than plain: its slides are a row th
 | `widgets-extra.js` | the other widgets, which a page loads only when it holds one                  |
 | `widgets.css`      | the style of the widgets                                                      |
 | `content.css`      | the style of the alerts, the footnotes, the pager and the drawings            |
+| `theme-vars.css`   | the colours of the theme, given to the content as `--dkt-*`                   |
 
-`dkt site` writes these 4 files to every site, whatever its theme.  
-It adds the 2 style sheets to the head and the script to the end of each page that does not load them, so a theme of your own needs nothing.  
+`dkt site` writes these 5 files to every site, whatever its theme.  
+It adds the 3 style sheets to the head and the script to the end of each page that does not load them, so a theme of your own needs nothing.  
+The theme `embed` joins the style sheets into `dkt.css`, as [Embed a site in an application](../03-site/08-embed.md#the-output) tells.  
 A theme that loads them itself is left as it is, and a file of the same name in the `static` folder of a theme or of the site replaces the one of dkt.
 
 `widgets.js` loads `widgets-extra.js` from the same folder.  
-The style reads the variables `--bg`, `--surface`, `--line`, `--fg`, `--muted`, `--accent` and `--accent-bg`, and has a fallback for each.  
+At load, it starts the widgets of every element `.dkt` of the page.  
+`dkt.mount` starts the widgets of an element that a page inserts later, and `dkt.unmount` stops them, as [Embed a site in an application](../03-site/08-embed.md#the-scripts) tells.  
+The style applies inside `.dkt` and reads the variables `--dkt-*`, which `theme-vars.css` takes from `--bg`, `--surface`, `--line`, `--fg`, `--muted`, `--accent` and `--accent-bg` of the theme.  
+A variable that the theme leaves out takes the system colour.  
 Every widget works with the appearance of the system and with the switch of the theme.
 
 ## What stays in the browser
@@ -214,7 +219,7 @@ A picture that comes from a `figure` annotation and lies after the slides that t
 With `layout=tabs`, each slide is a tab and the pictures cross-fade in a window.  
 The tab shows the `title` of the `figure` of its slide, or the `alt` of its picture, and its `caption` when it is the chosen one.  
 The tabs move on by themselves with `autoplay`, and a bar fills in the chosen tab until the next one.  
-The styles read the variables `--accent`, `--line`, `--muted`, `--fg`, `--surface`, `--surface2` and `--mono`, so a theme sets the look with them.
+The styles read the colours of the content, which a theme sets with `--accent`, `--line`, `--muted`, `--fg`, `--surface`, `--surface2` and `--mono`.
 
 ## Table
 
@@ -423,7 +428,7 @@ The site reads the figure when it builds the page, and writes it in the page, so
 
 The figure has no limit of size, but the page carries it whole, once for each widget that shows it.
 
-The glow takes the colour `--dkt-scene-lit`, or `--accent` when the theme sets no such variable.  
+The glow takes the colour `--dkt-scene-lit`, or the accent of the content when the theme sets no such variable.  
 The parts that fade take the opacity `--dkt-scene-dim`, 0.25 by default.  
 A figure that draws its regions with the variables of the theme, such as `--surface`, `--line` and `--fg`, reads in both appearances.
 

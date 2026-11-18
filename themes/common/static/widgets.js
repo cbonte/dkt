@@ -2,23 +2,45 @@
 // Without this script the blocks stay as they are written and the page reads the same.
 (function () {
   "use strict";
-  // The words of the interface in the language of the page, from the table that the site writes in it.
-  var tr = (function () { var t = {}; try { t = JSON.parse(document.getElementById("dkt-strings").textContent) || {}; } catch (e) { /* English */ } return function (s) { return t[s] || s; }; })();
-
-  var prefix = "dkt:" + location.pathname + ":";
-  var script = document.currentScript && document.currentScript.src;
-
-  function load(id) {
+  // The words of the interface in the language of the page.
+  // A site writes their table in the head of the page, and an embed build in each fragment.
+  // The table of the last fragment mounted wins, and the one of the page stands until then.
+  var words = {};
+  function readWords(node) {
     try {
-      return JSON.parse(localStorage.getItem(prefix + id));
+      words = JSON.parse(node.textContent) || {};
+    } catch (e) {
+      words = {};
+    }
+  }
+  var pageWords = document.getElementById("dkt-strings");
+  if (pageWords) readWords(pageWords);
+  function tr(s) {
+    return words[s] || s;
+  }
+
+  var script = document.currentScript && document.currentScript.src;
+  // The path of the folder of the scripts, which is the path of `base_url` in an embed build.
+  var basePath = script ? new URL(script, location.href).pathname.replace(/\/[^\/]*$/, "") : "";
+
+  // The address of the page that holds `node`: the page of its fragment, else the page of the browser.
+  function pageOf(node) {
+    var fragment = node && node.closest && node.closest("[data-dkt-page]");
+    return fragment ? basePath + fragment.getAttribute("data-dkt-page") : location.pathname;
+  }
+
+  // The state of a widget is kept by the address of its page and its id.
+  function load(id, node) {
+    try {
+      return JSON.parse(localStorage.getItem("dkt:" + pageOf(node) + ":" + id));
     } catch (e) {
       return null;
     }
   }
 
-  function save(id, value) {
+  function save(id, value, node) {
     try {
-      localStorage.setItem(prefix + id, JSON.stringify(value));
+      localStorage.setItem("dkt:" + pageOf(node) + ":" + id, JSON.stringify(value));
     } catch (e) {}
   }
 
@@ -54,8 +76,8 @@
   }
 
   // The button that copies a code block.
-  function copyButtons() {
-    var blocks = document.querySelectorAll("pre");
+  function copyButtons(root) {
+    var blocks = (root || document).querySelectorAll("pre");
     Array.prototype.forEach.call(blocks, function (pre) {
       var code = pre.querySelector("code");
       if (!code || pre.querySelector(".dkt-copy") || pre.classList.contains("dkt-screen")) return;
@@ -185,11 +207,11 @@
         tabsList[i].tabIndex = on ? 0 : -1;
       });
       if (focus) tabsList[index].focus();
-      save(id, index);
+      save(id, index, root);
       if (onselect) onselect(index);
       if (group && !quiet) chooseInGroup(group, labels[index], select);
     }
-    var start = load(id);
+    var start = load(id, root);
     var chosen = group ? labels.indexOf(readGroup(group)) : -1;
     if (chosen >= 0) start = chosen;
     var target = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
@@ -207,7 +229,7 @@
     if (!boxes.length) return false;
     var bar = progress();
     root.insertBefore(bar.node, root.firstChild);
-    var saved = load(id) || [];
+    var saved = load(id, root) || [];
     function update() {
       var done = boxes.filter(function (box) {
         return box.checked;
@@ -217,7 +239,8 @@
         id,
         boxes.map(function (box) {
           return box.checked;
-        })
+        }),
+        root
       );
     }
     boxes.forEach(function (box, i) {
@@ -238,7 +261,7 @@
     });
     var bar = progress();
     root.insertBefore(bar.node, list);
-    var done = load(id) || [];
+    var done = load(id, root) || [];
     var buttons = items.map(function (item, i) {
       var toggle = button("", function () {
         done[i] = !done[i];
@@ -264,7 +287,7 @@
         buttons[i].textContent = done[i] ? tr("Undo") : tr("Mark as done");
       });
       bar.set(count, items.length);
-      save(id, done);
+      save(id, done, root);
     }
     update();
     return true;
@@ -290,7 +313,7 @@
     result.setAttribute("role", "status");
     var again = button(tr("Try again"), function () {
       show(null);
-      save(id, null);
+      save(id, null, root);
     });
     block.parentNode.insertBefore(result, block.nextSibling);
     block.parentNode.insertBefore(again, result.nextSibling);
@@ -314,7 +337,7 @@
       function pick() {
         if (choice.getAttribute("aria-disabled") === "true") return;
         show(i);
-        save(id, i);
+        save(id, i, root);
       }
       choice.addEventListener("click", pick);
       choice.addEventListener("keydown", function (event) {
@@ -324,7 +347,7 @@
         }
       });
     });
-    var chosen = load(id);
+    var chosen = load(id, root);
     show(typeof chosen === "number" && chosen < choices.length ? chosen : null);
     return true;
   }
@@ -355,10 +378,10 @@
     return node;
   }
 
-  var lightbox = null;
-
-  // The dialog that shows a picture larger, made once for the page.
+  // The dialog that shows a picture larger, made once in the element `.dkt` that holds the picture.
   function showLarger(image) {
+    var holder = image.closest(".dkt") || document.body;
+    var lightbox = holder.querySelector(":scope > dialog.dkt-lightbox");
     if (!lightbox) {
       lightbox = make("dialog", "dkt-lightbox");
       lightbox.setAttribute("aria-label", tr("Enlarged picture"));
@@ -366,7 +389,7 @@
       lightbox.addEventListener("click", function () {
         lightbox.close();
       });
-      document.body.appendChild(lightbox);
+      holder.appendChild(lightbox);
     }
     var big = lightbox.querySelector("img");
     big.src = image.currentSrc || image.src;
@@ -711,9 +734,18 @@
       halt();
       showLarger(zoom.querySelector("img"));
     });
-    window.addEventListener("resize", function () {
-      jump(pad + current());
-      mark();
+    var life = lifeOf(root);
+    window.addEventListener(
+      "resize",
+      function () {
+        jump(pad + current());
+        mark();
+      },
+      { signal: life.signal }
+    );
+    life.stop(function () {
+      clearInterval(timer);
+      clearTimeout(settling);
     });
 
     root.classList.add("dkt-ready");
@@ -726,19 +758,43 @@
 
   var builders = { tabs: tabs, checklist: checklist, steps: steps, quiz: quiz, carousel: carousel };
 
-  // The widgets that another file builds, which a page loads only when it holds one.
-  window.dkt = {
-    builders: builders,
-    make: make,
-    button: button,
-    load: load,
-    save: save,
-    progress: progress,
-    icon: icon,
-    iconButton: iconButton,
-    script: script,
-    copyButtons: copyButtons,
-  };
+  // The elements that are mounted, each with what `unmount` stops.
+  var mounted = new Map();
+  // What other scripts start on each element that is mounted, in the order they were added.
+  var uses = [];
+
+  // What a mount holds: `signal` ends its listeners, and `stop` adds what `unmount` runs.
+  function makeLife() {
+    var controller = typeof AbortController === "function" ? new AbortController() : null;
+    var stops = [];
+    return {
+      signal: controller ? controller.signal : undefined,
+      stop: function (fn) {
+        stops.push(fn);
+      },
+      end: function () {
+        stops.splice(0).reverse().forEach(function (fn) {
+          try {
+            fn();
+          } catch (e) {
+            if (window.console) console.error(e);
+          }
+        });
+        if (controller) controller.abort();
+      },
+    };
+  }
+
+  // The life of the mounted element that holds `node`.
+  // A node outside every mounted element gets a life that never ends.
+  var forever = makeLife();
+  function lifeOf(node) {
+    var found = forever;
+    mounted.forEach(function (life, root) {
+      if (root.contains(node)) found = life;
+    });
+    return found;
+  }
 
   function build(root) {
     var build = builders[root.getAttribute("data-widget")];
@@ -751,7 +807,7 @@
 
   // A name that is defined in several places is written `<span data-choice>` around a link and the
   // links of the places. The first link becomes a button that opens the others as a menu.
-  function choices() {
+  function choices(root, life) {
     var open = null;
     function close() {
       if (!open) return;
@@ -759,13 +815,23 @@
       open.toggle.setAttribute("aria-expanded", "false");
       open = null;
     }
-    document.addEventListener("click", function (event) {
-      if (open && !open.node.contains(event.target)) close();
-    });
-    document.addEventListener("keydown", function (event) {
-      if (event.key === "Escape") close();
-    });
-    Array.prototype.forEach.call(document.querySelectorAll("span[data-choice]"), function (node) {
+    var nodes = root.querySelectorAll("span[data-choice]");
+    if (!nodes.length) return;
+    document.addEventListener(
+      "click",
+      function (event) {
+        if (open && !open.node.contains(event.target)) close();
+      },
+      { signal: life.signal }
+    );
+    document.addEventListener(
+      "keydown",
+      function (event) {
+        if (event.key === "Escape") close();
+      },
+      { signal: life.signal }
+    );
+    Array.prototype.forEach.call(nodes, function (node) {
       var links = node.querySelectorAll("a");
       if (links.length < 3) return;
       var toggle = make("button", "dkt-choice-toggle");
@@ -796,29 +862,43 @@
     });
   }
 
+  // Each file is loaded once for the page, and a file that the page already loads is not loaded again.
+  var loading = {};
+  function loadFile(name) {
+    if (!loading[name]) {
+      var dir = script.replace(/[^\/]*$/, "");
+      var css = /\.css$/.test(name);
+      var there = document.querySelector(css ? 'link[rel="stylesheet"][href$="/' + name + '"]' : 'script[src$="/' + name + '"]');
+      loading[name] = there && !css ? Promise.resolve() : new Promise(function (done) {
+        if (there) return done();
+        var node = document.createElement(css ? "link" : "script");
+        if (css) {
+          node.rel = "stylesheet";
+          node.href = dir + name;
+          done();
+        } else {
+          node.src = dir + name;
+          node.onload = done;
+          node.onerror = done;
+        }
+        document.head.appendChild(node);
+      });
+    }
+    return loading[name];
+  }
+
   // Loads styles, then scripts one after the other, and calls `then` when they are all there.
   function loadAssets(sheets, scripts, then) {
-    var dir = script.replace(/[^\/]*$/, "");
-    sheets.forEach(function (name) {
-      var sheet = document.createElement("link");
-      sheet.rel = "stylesheet";
-      sheet.href = dir + name;
-      document.head.appendChild(sheet);
-    });
+    sheets.forEach(loadFile);
     scripts.reduce(function (before, file) {
       return before.then(function () {
-        return new Promise(function (done) {
-          var one = document.createElement("script");
-          one.src = dir + file;
-          one.onload = done;
-          one.onerror = done;
-          document.head.appendChild(one);
-        });
+        return loadFile(file);
       });
     }, Promise.resolve()).then(then);
   }
 
   // The animated scenes: their style, then their scripts in the order they need one another.
+  // `scenes.js` starts the scenes of every mounted element once it is there.
   function loadScenes() {
     loadAssets(["scenes.css", "sound.css"], ["sound.js", "scenes-run.js", "scenes-kit.js", "scenes.js"]);
   }
@@ -828,8 +908,8 @@
   // The sequence is the machine of `slides-core.js`.
   // Every key, click, end of a voice and timer becomes an event, the machine gives the next state and its effects,
   // and the page runs the effects, then draws the state.
-  function slides() {
-    var root = document.querySelector(".dkt-slides");
+  function slides(within, life) {
+    var root = within.querySelector(".dkt-slides");
     if (!root) return;
     var list = Array.prototype.slice.call(root.querySelectorAll(":scope > .slide"));
     // The volume of the music under the voice, from 0 to 1.
@@ -1123,8 +1203,11 @@
       var watch = new ResizeObserver(placeCaption);
       watch.observe(bar);
       watch.observe(progress);
+      life.stop(function () {
+        watch.disconnect();
+      });
     }
-    window.addEventListener("resize", placeCaption);
+    window.addEventListener("resize", placeCaption, { signal: life.signal });
 
     function opened() {
       root.classList.add("dkt-presenting");
@@ -1153,8 +1236,8 @@
       root.removeAttribute("aria-label");
       root.removeAttribute("tabindex");
       if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(function () {});
-      history.replaceState(null, "", location.pathname + location.search);
-      open.focus();
+      if (/^#slide-\d+$/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
+      if (!leaving) open.focus();
     }
 
     // The transport: back to the start of the slide, the step before, play or pause, the step after.
@@ -1252,6 +1335,11 @@
     // The presenter window: the slide, its notes, the next slide and the time, kept in step with this page.
     // The 2 pages talk over a channel named by the address of the deck, so that nothing leaves the browser.
     var channel = typeof BroadcastChannel === "function" ? new BroadcastChannel("dkt-slides:" + location.pathname) : null;
+    if (channel) {
+      life.stop(function () {
+        channel.close();
+      });
+    }
     function announce(full) {
       if (!channel || !state) return;
       var message = { kind: "state", slide: state.slide, count: list.length };
@@ -1312,6 +1400,7 @@
       ArrowLeft: "PREV", PageUp: "PREV", ArrowUp: "PREV",
       k: "PLAY", p: "PLAY", Escape: "LEAVE"
     };
+    var listen = { signal: life.signal };
     document.addEventListener("keydown", function (event) {
       if (!state || !state.presenting) return;
       if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -1332,7 +1421,7 @@
       else if (KEYS[event.key]) dispatch({ type: KEYS[event.key] });
       else return;
       event.preventDefault();
-    });
+    }, listen);
     // The touches of the presentation: a swipe or a tap on a half of the slide moves as the arrows do.
     // A touch that starts on a control, on a link or in a box that scrolls to the side stays theirs.
     var OWN_TOUCH = "a[href], button, input, select, textarea, summary, label, video, audio, [role=\"button\"], [contenteditable]";
@@ -1371,22 +1460,22 @@
     });
     document.addEventListener("fullscreenchange", function () {
       if (!document.fullscreenElement && state && state.presenting) dispatch({ type: "LEAVE" });
-    });
+    }, listen);
     // Print gives the page as it reads outside the presentation, every slide with every part.
     window.addEventListener("beforeprint", function () {
       if (!state || !state.presenting) return;
       root.classList.remove("dkt-presenting");
       document.documentElement.classList.remove("dkt-presenting");
-    });
+    }, listen);
     window.addEventListener("afterprint", function () {
       if (!state || !state.presenting) return;
       root.classList.add("dkt-presenting");
       document.documentElement.classList.add("dkt-presenting");
-    });
+    }, listen);
     // A presentation in a tab that hides is paused, and waits for Play.
     document.addEventListener("visibilitychange", function () {
       if (document.hidden) dispatch({ type: "HIDE" });
-    });
+    }, listen);
 
     // The sound: a Sound button and a volume in the bar, and the buttons of its channels once it is on.
     function addSound() {
@@ -1403,7 +1492,7 @@
       });
       soundButton = ctl.snd;
       voiceButton = ctl.buttons.voice || null;
-      window.DktSound.bind(audio, { button: ctl.snd, slider: ctl.vol, channels: ctl.buttons, rate: ctl.rate, root: document });
+      window.DktSound.bind(audio, { button: ctl.snd, slider: ctl.vol, channels: ctl.buttons, rate: ctl.rate, root: document, signal: life.signal });
       sound = audio;
       // The handlers of `bind` run first, so the sound is already on or off when the machine hears of it.
       ctl.snd.addEventListener("click", function () {
@@ -1416,13 +1505,25 @@
       }
       document.addEventListener("dkt-sound", function (event) {
         if (event.detail.from !== ctl.snd) dispatch({ type: "SOUND", on: audio.enabled });
-      });
+      }, listen);
       document.addEventListener("dkt-sound-channel", function (event) {
         if (event.detail.from !== ctl.snd && event.detail.name === "voice") dispatch({ type: "VOICE", on: audio.channelOn("voice") });
-      });
+      }, listen);
     }
+    // Unmount leaves the presentation, and stops its voice, its timer and its sound.
+    var leaving = false;
+    life.stop(function () {
+      leaving = true;
+      Core = null;
+      queue.length = 0;
+      clearTimeout(timer);
+      if (voice) voice.stop();
+      voice = null;
+      if (state && state.presenting) closed();
+      if (sound) sound.close();
+    });
     function ready() {
-      if (!window.DktSlides) return;
+      if (!window.DktSlides || leaving) return;
       Core = window.DktSlides;
       state = Core.initial({ auto: autoOn });
       addSound();
@@ -1436,28 +1537,100 @@
     loadAssets(audible ? ["sound.css"] : [], audible ? ["slides-core.js", "sound.js"] : ["slides-core.js"], ready);
   }
 
-  function start() {
-    copyButtons();
-    choices();
-    slides();
+  // Starts the content of `root`: the copy buttons, the menus of names, the slides and the widgets,
+  // then what the other scripts add, which are loaded when the content needs them.
+  function start(root, life) {
+    copyButtons(root);
+    choices(root, life);
+    slides(root, life);
     var later = [];
-    Array.prototype.forEach.call(document.querySelectorAll(".dkt-widget"), function (root) {
-      if (builders[root.getAttribute("data-widget")]) build(root);
-      else later.push(root);
+    Array.prototype.forEach.call(root.querySelectorAll(".dkt-widget"), function (node) {
+      if (builders[node.getAttribute("data-widget")]) build(node);
+      else later.push(node);
     });
-    if (document.querySelector(".dkt-scenes") && script) loadScenes();
-    var previews = !!document.querySelector('meta[name="dkt-previews"]');
-    if ((!later.length && !previews) || !script) return;
-    var extra = document.createElement("script");
-    extra.src = script.replace(/widgets\.js(\?.*)?$/, "widgets-extra.js");
-    extra.onload = function () {
+    uses.forEach(function (use) {
+      use(root, life);
+    });
+    if (!script) return;
+    if (root.querySelector(".dkt-scenes")) loadScenes();
+    if (!later.length) return;
+    loadFile("widgets-extra.js").then(function () {
+      if (mounted.get(root) !== life) return;
       later.forEach(build);
-      copyButtons();
-      if (previews && dkt.startPreviews) dkt.startPreviews();
-    };
-    document.head.appendChild(extra);
+      copyButtons(root);
+    });
   }
 
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
-  else start();
+  // Starts the content of an element that a page holds or that an application inserts.
+  // An element mounted already, or inside one, is left as it is.
+  function mount(root) {
+    if (!root || !root.querySelectorAll) return;
+    var inside = false;
+    mounted.forEach(function (life, other) {
+      if (other.contains(root)) inside = true;
+    });
+    if (inside) return;
+    var life = makeLife();
+    mounted.set(root, life);
+    var table = root.querySelector("script.dkt-strings");
+    if (table) readWords(table);
+    // The style sheet of a fragment holds the styles that its markup leaves out for a strict policy.
+    var sheet = root.getAttribute("data-dkt-css");
+    if (sheet && script) loadFile(sheet);
+    start(root, life);
+  }
+
+  // Stops the sounds, the timers and the listeners of an element that `mount` started, and leaves full screen.
+  // An application calls it before it removes the element.
+  function unmount(root) {
+    var life = mounted.get(root);
+    if (!life) return;
+    mounted.delete(root);
+    life.end();
+  }
+
+  // Runs `fn(root, life)` on every element mounted and on each one mounted later.
+  // A script that the content loads adds itself with it.
+  function use(fn) {
+    uses.push(fn);
+    mounted.forEach(function (life, root) {
+      fn(root, life);
+    });
+  }
+
+  // The widgets that another file builds, which a page loads only when it holds one.
+  window.dkt = {
+    builders: builders,
+    make: make,
+    button: button,
+    load: load,
+    save: save,
+    progress: progress,
+    icon: icon,
+    iconButton: iconButton,
+    script: script,
+    copyButtons: copyButtons,
+    tr: tr,
+    lifeOf: lifeOf,
+    use: use,
+    mount: mount,
+    unmount: unmount,
+  };
+
+  // At load, every element `.dkt` of the page is mounted, the outer one of 2 nested.
+  // A page of an application that holds none yet mounts its fragments when it inserts them.
+  function startPage() {
+    var roots = Array.prototype.filter.call(document.querySelectorAll(".dkt"), function (node) {
+      return !(node.parentElement && node.parentElement.closest(".dkt"));
+    });
+    roots.forEach(mount);
+    if (script && document.querySelector('meta[name="dkt-previews"]')) {
+      loadFile("widgets-extra.js").then(function () {
+        if (dkt.startPreviews) dkt.startPreviews();
+      });
+    }
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", startPage);
+  else startPage();
 })();
