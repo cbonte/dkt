@@ -97,7 +97,6 @@ pub(super) fn head_marks(head: Head, e: P, d: P) -> String {
     }
 }
 
-/// The outline of a node centred on `c`.
 /// The colour class of a node by its role.
 pub(super) fn role(shape: Shape) -> &'static str {
     match shape.role() {
@@ -108,6 +107,28 @@ pub(super) fn role(shape: Shape) -> &'static str {
     }
 }
 
+/// The colour classes that the ranks of the marks of `classDef` take in turn.
+pub(super) const MARKS: [&str; 5] = [
+    "dkt-accent",
+    "dkt-step",
+    "dkt-terminal",
+    "dkt-decision",
+    "dkt-store",
+];
+
+/// The classes of the shape of `node`: its role, or the colour of its mark and a stronger tint.
+pub(super) fn node_classes(node: &Node) -> String {
+    match node.mark {
+        None => format!("dkt-fill {}", role(node.shape)),
+        Some(mark) => format!(
+            "dkt-fill dkt-mark{} {}",
+            if mark.strong { " dkt-strong" } else { "" },
+            MARKS[mark.rank % MARKS.len()]
+        ),
+    }
+}
+
+/// The outline of a node centred on `c`.
 pub(super) fn shape_svg(s: &Shaped, c: P, dx: f64, dy: f64, kind: Kind) -> String {
     let (cx, cy) = (c.0 + dx, c.1 + dy);
     let (x0, y0, x1, y1) = (

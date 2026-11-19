@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use super::canvas::Weight;
+use super::classes::Classes;
 use super::graph::{Builder, Direction, Edge, Flow, Group, Head, Node, Shape, label_lines};
 
 /// Opening and closing delimiters of the node shapes, longest opening first.
@@ -50,14 +51,26 @@ pub fn parse(src: &str) -> Option<Flow> {
     let mut builder = Builder::new(direction);
     let mut open: Vec<Open> = Vec::new();
     let mut group_ids: HashMap<String, usize> = HashMap::new();
+    let mut classes = Classes::default();
     for line in lines {
         for statement in line.split(';').map(str::trim).filter(|s| !s.is_empty()) {
             let (word, rest) = statement
                 .split_once(char::is_whitespace)
                 .unwrap_or((statement, ""));
             match word {
-                "style" | "classDef" | "class" | "linkStyle" | "click" | "accTitle"
-                | "accDescr" | "direction" => continue,
+                "classDef" => {
+                    classes.define(rest);
+                    continue;
+                }
+                "class" => {
+                    classes.assign(rest);
+                    continue;
+                }
+                "style" => {
+                    classes.style(rest);
+                    continue;
+                }
+                "linkStyle" | "click" | "accTitle" | "accDescr" | "direction" => continue,
                 "subgraph" => {
                     let (id, title) = subgraph_header(rest)?;
                     if builder.has(&id) || group_ids.contains_key(&id) {
@@ -87,13 +100,19 @@ pub fn parse(src: &str) -> Option<Flow> {
                 continue;
             }
             builder.named.clear();
-            parse_statement(statement, &mut builder, &group_ids)?;
+            parse_statement(statement, &mut builder, &group_ids, &mut classes)?;
             if let Some(innermost) = open.last_mut() {
                 innermost.named.append(&mut builder.named);
             }
         }
     }
-    open.is_empty().then_some(builder.flow)
+    if !open.is_empty() {
+        return None;
+    }
+    let ids = builder.ids();
+    let mut flow = builder.flow;
+    classes.apply(&mut flow, |id| ids.get(id).copied());
+    Some(flow)
 }
 
 /// The nodes named inside a subgraph that no subgraph inside it holds become its own.
@@ -132,13 +151,18 @@ fn subgraph_header(rest: &str) -> Option<(String, Vec<String>)> {
 }
 
 /// One chain such as `A[Start] --> B & C --> D`.
-fn parse_statement(s: &str, b: &mut Builder, groups: &HashMap<String, usize>) -> Option<()> {
+fn parse_statement(
+    s: &str,
+    b: &mut Builder,
+    groups: &HashMap<String, usize>,
+    classes: &mut Classes,
+) -> Option<()> {
     let mut rest = s;
     let mut pending: Option<(Vec<usize>, Link)> = None;
     loop {
         let mut nodes = Vec::new();
         loop {
-            let (node, after) = parse_node(rest, b, groups)?;
+            let (node, after) = parse_node(rest, b, groups, classes)?;
             nodes.push(node);
             rest = after.trim_start();
             match rest.strip_prefix('&') {
@@ -175,6 +199,7 @@ fn parse_node<'a>(
     s: &'a str,
     b: &mut Builder,
     groups: &HashMap<String, usize>,
+    classes: &mut Classes,
 ) -> Option<(usize, &'a str)> {
     let (id, mut rest) = s.split_at(id_end(s));
     if id.is_empty() || groups.contains_key(id) {
@@ -194,7 +219,9 @@ fn parse_node<'a>(
         return None;
     }
     if let Some(after) = rest.strip_prefix(":::") {
-        rest = &after[id_end(after)..];
+        let end = id_end(after);
+        classes.tag(id, &after[..end]);
+        rest = &after[end..];
     }
     let index = b.node(id);
     if let Some((lines, shape)) = shaped.filter(|(lines, _)| !lines.is_empty()) {
@@ -202,6 +229,7 @@ fn parse_node<'a>(
             lines,
             dividers: Vec::new(),
             shape,
+            mark: None,
         };
     }
     Some((index, rest))
@@ -385,6 +413,7 @@ fn single_line(text: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mermaid::graph::Mark;
 
     #[test]
     fn parses_a_chain() {
@@ -488,5 +517,11 @@ mod tests {
         assert_eq!(flow.edges[0].text().as_deref(), Some("one two"));
         assert_eq!(flow.edges[1].label.as_deref(), Some("q"));
         assert_eq!(flow.edges[1].weight, Weight::Dotted);
+    }
+
+    #[test]
+    fn a_flow_without_classes_has_no_mark() {
+        let flow = parse("graph TD\n A --> B\n classDef default fill:#f00\n").unwrap();
+        assert!(flow.nodes.iter().all(|n| n.mark.is_none()));
     }
 }

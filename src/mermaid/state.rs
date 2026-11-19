@@ -1,6 +1,7 @@
 //! State diagrams: parsed into the graph drawn by the flowchart layout.
 
 use super::canvas::Weight;
+use super::classes::Classes;
 use super::graph::{Builder, Direction, Edge, Flow, Head, Shape};
 
 /// The pseudo-state name used for the initial and the final state.
@@ -10,10 +11,19 @@ struct Parser {
     b: Builder,
     start: Option<usize>,
     end: Option<usize>,
+    classes: Classes,
 }
 
 impl Parser {
+    /// The node of the state `id`, or of `id:::class` which puts it in a class.
     fn state(&mut self, id: &str) -> Option<usize> {
+        let id = match id.split_once(":::") {
+            Some((id, class)) => {
+                self.classes.tag(id.trim(), class.trim());
+                id.trim()
+            }
+            None => id,
+        };
         if id.is_empty() || id.contains(char::is_whitespace) {
             return None;
         }
@@ -43,8 +53,8 @@ impl Parser {
     }
 
     fn transition(&mut self, from: &str, rest: &str) -> Option<()> {
-        let (to, label) = match rest.split_once(':') {
-            Some((to, label)) => (to.trim(), Some(label.trim().to_string())),
+        let (to, label) = match colon(rest) {
+            Some(at) => (rest[..at].trim(), Some(rest[at + 1..].trim().to_string())),
             None => (rest.trim(), None),
         };
         let (from, to) = (self.source(from.trim())?, self.target(to)?);
@@ -94,6 +104,7 @@ pub fn parse(src: &str) -> Option<Flow> {
         b: Builder::new(Direction::TopDown),
         start: None,
         end: None,
+        classes: Classes::default(),
     };
     for line in lines {
         let (word, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
@@ -103,23 +114,40 @@ pub fn parse(src: &str) -> Option<Flow> {
             parser.b.flow.direction = Direction::parse(rest.trim())?;
         } else if word == "state" {
             parser.rename(rest.trim())?;
-        } else if matches!(
-            word,
-            "classDef" | "class" | "style" | "accTitle" | "accDescr"
-        ) {
+        } else if word == "classDef" {
+            parser.classes.define(rest);
+        } else if word == "class" {
+            parser.classes.assign(rest);
+        } else if matches!(word, "style" | "accTitle" | "accDescr") {
             continue;
-        } else if let Some((id, text)) = line.split_once(':') {
-            parser.describe(id, text)?;
         } else {
-            return None;
+            let at = colon(line)?;
+            parser.describe(&line[..at], &line[at + 1..])?;
         }
     }
-    (!parser.b.flow.nodes.is_empty()).then_some(parser.b.flow)
+    let ids = parser.b.ids();
+    let mut flow = parser.b.flow;
+    parser.classes.apply(&mut flow, |id| ids.get(id).copied());
+    (!flow.nodes.is_empty()).then_some(flow)
+}
+
+/// The colon that starts the text of a line, past the `:::` of a class.
+fn colon(line: &str) -> Option<usize> {
+    let mut from = 0;
+    while let Some(at) = line[from..].find(':').map(|a| a + from) {
+        if line[at..].starts_with(":::") {
+            from = at + 3;
+            continue;
+        }
+        return Some(at);
+    }
+    None
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mermaid::graph::Mark;
 
     #[test]
     fn parses_transitions_and_pseudo_states() {
@@ -146,5 +174,31 @@ mod tests {
         assert!(parse("stateDiagram-v2\n state f <<fork>>\n").is_none());
         assert!(parse("stateDiagram-v2\n note right of A: x\n").is_none());
         assert!(parse("graph TD\n A --> B").is_none());
+    }
+
+    #[test]
+    fn classes_mark_their_states() {
+        let flow = parse(
+            "stateDiagram-v2\n A --> B:::hot\n B --> C : go\n classDef hot fill:#f00,stroke-width:2px\n \
+             classDef cold fill:#00f\n class C cold\n",
+        )
+        .unwrap();
+        let marks: Vec<_> = flow.nodes.iter().map(|n| n.mark).collect();
+        assert_eq!(marks[0], None);
+        assert_eq!(
+            marks[1],
+            Some(Mark {
+                rank: 0,
+                strong: true
+            })
+        );
+        assert_eq!(
+            marks[2],
+            Some(Mark {
+                rank: 1,
+                strong: false
+            })
+        );
+        assert_eq!(flow.edges[1].label.as_deref(), Some("go"));
     }
 }

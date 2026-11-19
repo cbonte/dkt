@@ -609,10 +609,38 @@ fn node_text(node: &Node, opts: &RenderOptions) -> Vec<String> {
     }
 }
 
+/// The colours that the ranks of the marks of `classDef` take in turn: the accent, then the roles.
+const MARK_TINTS: [u8; 5] = [
+    tint::MAIN,
+    tint::STEP,
+    tint::END,
+    tint::DECISION,
+    tint::STORE,
+];
+
 /// Draws a node: its border, whose corners depend on the shape, and its text.
+///
+/// A node with a mark takes the colour of its rank on its border and its text.
+/// A strong mark draws its border with thick lines.
 fn draw_node(canvas: &mut Canvas, node: &Node, text: &[String], p: &Placed, opts: &RenderOptions) {
     draw_shape(canvas, node, text, p, opts);
-    canvas.tint_lines(p.x, p.y, p.w, p.h, node_tint(node.shape.role()));
+    let Some(mark) = node.mark else {
+        canvas.tint_lines(p.x, p.y, p.w, p.h, node_tint(node.shape.role()));
+        return;
+    };
+    if mark.strong {
+        for y in p.y..p.y + p.h {
+            for x in p.x..p.x + p.w {
+                if canvas.lines(x, y) != 0 {
+                    canvas.add_lines(x, y, 0, Weight::Thick);
+                }
+            }
+        }
+    }
+    let cells: Vec<(usize, usize)> = (p.y..p.y + p.h)
+        .flat_map(|y| (p.x..p.x + p.w).map(move |x| (x, y)))
+        .collect();
+    canvas.tint(&cells, MARK_TINTS[mark.rank % MARK_TINTS.len()]);
 }
 
 /// Draws the outline of a node and its text.
@@ -621,15 +649,19 @@ fn draw_shape(canvas: &mut Canvas, node: &Node, text: &[String], p: &Placed, opt
         return draw_diamond(canvas, text, p, opts);
     }
     canvas.draw_box(p.x, p.y, p.w, p.h);
-    if matches!(
-        node.shape,
-        Shape::Round
-            | Shape::Stadium
-            | Shape::Circle
-            | Shape::DoubleCircle
-            | Shape::Start
-            | Shape::End
-    ) {
+    // Thick lines have no rounded corners.
+    let strong = node.mark.is_some_and(|m| m.strong);
+    if !strong
+        && matches!(
+            node.shape,
+            Shape::Round
+                | Shape::Stadium
+                | Shape::Circle
+                | Shape::DoubleCircle
+                | Shape::Start
+                | Shape::End
+        )
+    {
         let [tl, tr, bl, br] = opts.glyphs.rounded;
         canvas.set_glyph(p.x, p.y, tl);
         canvas.set_glyph(p.x + p.w - 1, p.y, tr);
@@ -1311,5 +1343,17 @@ mod tests {
         let cells = slots(&p, Dir::S, 3).unwrap();
         assert_eq!(cells[1], middle);
         assert_eq!(middle - cells[0], cells[2] - middle);
+    }
+
+    #[test]
+    fn a_strong_mark_draws_thick_lines() {
+        let art = draw_plain(
+            "graph TD\n A --> B\n classDef k stroke:#f00,stroke-width:4px\n class A k\n",
+            40,
+        )
+        .unwrap();
+        let plain = draw_plain("graph TD\n A --> B\n", 40).unwrap();
+        assert_ne!(art, plain);
+        assert!(art.lines().next().unwrap().contains('='), "{art}");
     }
 }

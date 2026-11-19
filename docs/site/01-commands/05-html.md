@@ -178,6 +178,22 @@ Text between brackets in a `dateFormat` is read as written.
 A date that does not follow the `dateFormat` is read as an ISO date, such as `2024-03-01` or `2024-03-01T09:30`.  
 The names of the days and the months are in English.
 
+`classDef`, `class`, `:::name` and `style` mark the nodes of a flowchart and the states of a state diagram.  
+A marked node stands out in the colours of the theme, never in the colours of the source.
+
+| In the class                   | In the figure                                           |
+| ------------------------------ | ------------------------------------------------------- |
+| `fill` or `stroke`             | a stronger tint, in the colour of the rank of the class |
+| `stroke-width` above `1px`     | a wider border                                          |
+| `color` and any other property | nothing                                                 |
+
+Each distinct pair of `fill` and `stroke` takes a rank, in the order of the source.  
+The ranks take the accent, then the colours of a step, an end, a decision and a store, then the accent again.  
+2 classes with the same colours share a rank.  
+A class without `fill` or `stroke` leaves its nodes as they are.  
+The class `default` is left out, since it would mark every node.  
+The last class of a node with colours gives its rank.
+
 The figure holds the source in its description, and its labels are text that a search finds.  
 The same source gives the same figure.
 
@@ -207,7 +223,7 @@ A gantt chart takes the same properties:
 A task with several tags takes the first of `crit`, `done`, `active` and `milestone`.
 A `crit` task is red and a `done` task is grey, as Mermaid draws them, so a failure never takes the colour of a link.
 
-A node is tinted by its shape, never by its text.  
+A node is tinted by its shape or by its class, never by its text.  
 The shapes and the labels carry the meaning, and the colours only repeat it.  
 The text keeps the colour of the text of the page.
 

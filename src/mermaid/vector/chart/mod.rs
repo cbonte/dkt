@@ -10,7 +10,7 @@ mod measure;
 mod paint;
 
 pub use measure::{Counted, measure};
-use paint::{head_marks, node_text, path, role, shape_svg};
+use paint::{head_marks, node_classes, node_text, path, shape_svg};
 
 /// The diagram a graph comes from, which sets how its nodes are drawn.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -877,10 +877,10 @@ fn draw(flow: &Flow, kind: Kind, style: &Style, direction: Direction) -> Option<
     body.push_str("<g fill=\"currentColor\" fill-opacity=\"0.08\" stroke-width=\"1.3\">");
     let mut words = String::new();
     let mut rules = String::new();
-    for (c, s) in centres.iter().zip(&shapes) {
+    for ((c, s), node) in centres.iter().zip(&shapes).zip(&flow.nodes) {
         body.push_str(&format!(
-            "<g class=\"dkt-fill {}\">{}</g>",
-            role(s.shape),
+            "<g class=\"{}\">{}</g>",
+            node_classes(node),
             shape_svg(s, *c, dx, dy, kind)
         ));
         let (t, r) = node_text(s, *c, dx, dy);

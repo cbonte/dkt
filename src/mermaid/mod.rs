@@ -2,6 +2,7 @@
 
 mod canvas;
 mod class;
+mod classes;
 mod dot;
 mod er;
 mod flow;
@@ -525,6 +526,11 @@ mod tests {
             let _ = render_dot(src, 400, &opts);
             let _ = render_dot(src, 20, &opts);
         }
+    }
+
+    /// The text of an SVG after its description, which holds the source.
+    fn drawn(svg: &str) -> &str {
+        svg.split("</desc>").nth(1).unwrap_or(svg)
     }
 
     #[test]

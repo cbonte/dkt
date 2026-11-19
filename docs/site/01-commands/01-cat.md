@@ -57,14 +57,16 @@ Edges of one line style that reach the same node join into one last line, with o
 In a sequence diagram, the participants take the colour of a step and the notes the colour of a decision.  
 A call takes the colour of the main path, a return a softer one, and the text of a message the colour of a label.  
 The bars of a pie chart take the colours in turn.  
-The bars of a gantt chart take the colours of their tags, as a page gives them.
+The bars of a gantt chart take the colours of their tags, as a page gives them.  
+A node marked by a class takes the colour of the rank of its class on its border and its text, and a class with a `stroke-width` above `1px` draws its border with thick lines.
 
 Flowcharts: nodes may be rectangles `[text]`, rounded `(text)`, `([text])`, `((text))` or diamonds `{text}`.  
 The other shapes of a page, such as `{{text}}` or `[(text)]`, are drawn as rectangles.  
 `<br/>` in a label starts a new line.  
 Edges may be `-->`, `---`, dotted `-.->`, `-.-` or thick `==>`, `===`, longer or with a head at both ends, with a label as `-->|text|` or `-- text -->`.  
 `A & B --> C` links each node on one side to each node on the other.  
-Styling lines (`style`, `classDef`, `class`, `linkStyle`, `click`) are ignored.  
+`classDef`, `class`, `:::name` and `style` mark nodes as [dkt html](05-html.md#diagrams) describes.  
+`linkStyle` and `click` are ignored.  
 The nodes of a subgraph are drawn without its box.  
 A node linked to itself and a link to a subgraph are not drawn.
 
@@ -73,7 +75,7 @@ The bars of `activate` are left out.
 A diagram with a block (`loop`, `alt`, `opt`, `par`, `critical`, `break`, `rect`), a message to oneself, a cross arrow `-x` or a message with 2 heads is not drawn in the terminal.  
 A page draws all of them.
 
-State diagrams: transitions `A --> B` with an optional `: label`, the pseudo-state `[*]` as start and end, `state "Name" as id`, `id : description` and `direction`.  
+State diagrams: transitions `A --> B` with an optional `: label`, the pseudo-state `[*]` as start and end, `state "Name" as id`, `id : description`, `direction`, and the classes `classDef`, `class` and `id:::name`.  
 Composite states, forks, choices, notes and concurrency are not drawn.
 
 Class diagrams: `class Name { ... }` blocks, `Name : member` lines, `<<annotation>>` lines, and relations with the heads `<|`, `*`, `o`, `<` and `>` on `--` or `..` lines, with an optional `: label`.  

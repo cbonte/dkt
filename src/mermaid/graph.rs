@@ -125,6 +125,18 @@ pub struct Node {
     /// Indices in `lines` before which a divider row is drawn.
     pub dividers: Vec<usize>,
     pub shape: Shape,
+    /// The emphasis that a `classDef` gives the node.
+    pub mark: Option<Mark>,
+}
+
+/// The emphasis of a node in a class that sets a fill or a stroke.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Mark {
+    /// The place of its colours among the distinct colours of the classes, in the order of
+    /// their definitions.
+    pub rank: usize,
+    /// Whether the class sets a stroke wider than the default.
+    pub strong: bool,
 }
 
 /// An edge laid out from `from` to `to`. The ends may carry a head each.
@@ -224,6 +236,11 @@ impl Builder {
         self.ids.contains_key(id)
     }
 
+    /// The index of each node by its name.
+    pub fn ids(&self) -> HashMap<String, usize> {
+        self.ids.clone()
+    }
+
     /// Index of the node named `id`, created as a rectangle labelled `id` when new.
     pub fn node(&mut self, id: &str) -> usize {
         let index = *self.ids.entry(id.to_string()).or_insert_with(|| {
@@ -231,6 +248,7 @@ impl Builder {
                 lines: vec![id.to_string()],
                 dividers: Vec::new(),
                 shape: Shape::Rect,
+                mark: None,
             });
             self.flow.nodes.len() - 1
         });
@@ -244,6 +262,7 @@ impl Builder {
             lines: Vec::new(),
             dividers: Vec::new(),
             shape,
+            mark: None,
         });
         self.flow.nodes.len() - 1
     }

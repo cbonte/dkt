@@ -215,6 +215,7 @@ pub fn text(lines: &[String], x: f64, cy: f64, size: f64, anchor: Anchor, extra:
 /// `dkt-fill` tints a shape with its colour, `dkt-tint` tints it lightly, `dkt-line` strokes a
 /// line with it, `dkt-head` fills a head with it, and `dkt-pill` lays it under a label.
 ///
+/// `dkt-mark` tints a node of a `classDef` more strongly, and `dkt-strong` widens its border.
 /// `dkt-bar` fills a bar of a gantt chart, and `dkt-grid` draws its time grid faintly.
 pub const STYLE: &str = "<style>\
 .dkt-step{--dkt-c:var(--dkt-diagram-step,#3b82f6)}\
@@ -225,6 +226,8 @@ pub const STYLE: &str = "<style>\
 .dkt-accent{--dkt-c:var(--dkt-c-accent,var(--accent,#d9622b))}\
 .dkt-danger{--dkt-c:var(--dkt-diagram-danger,var(--dkt-danger,#dc2626))}\
 .dkt-fill{fill:var(--dkt-c);fill-opacity:.14;stroke:var(--dkt-c)}\
+.dkt-mark{fill-opacity:.3}\
+.dkt-strong{stroke-width:2.6}\
 .dkt-bar{fill:var(--dkt-c);fill-opacity:.55;stroke:var(--dkt-c)}\
 .dkt-grid{stroke-opacity:.18}\
 .dkt-tint{fill:var(--dkt-c);fill-opacity:.07;stroke:var(--dkt-c);stroke-opacity:.7}\
