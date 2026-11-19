@@ -9,10 +9,10 @@ use crate::wrap::{display_width, segments_width};
 
 /// Border plus one blank cell on each side of a name or note text.
 const BOX_PAD: usize = 4;
-/// Rows of a participant box.
-const HEADER_ROWS: usize = 3;
-/// Rows of a message: its label, its line and a blank row.
-const MESSAGE_ROWS: usize = 3;
+/// Rows of a participant box around its name.
+const HEADER_FRAME: usize = 2;
+/// Rows of a message around its label: its line and a blank row.
+const MESSAGE_FRAME: usize = 2;
 /// Blank cells kept between two participant boxes.
 const BOX_GAP: usize = 2;
 /// Cells a message line needs on top of its label.
@@ -135,15 +135,11 @@ struct Parser {
     depth: usize,
 }
 
-/// The lines of a text, `<br>` starting a new one.
-fn split_lines(text: &str) -> Vec<String> {
-    text.replace("<br/>", "\n")
-        .replace("<br />", "\n")
-        .replace("<br>", "\n")
-        .lines()
-        .map(|l| l.trim().to_string())
-        .filter(|l| !l.is_empty())
-        .collect()
+use super::graph::label_lines as split_lines;
+
+/// A text with a `\n` at each `<br>`, the empty lines left out.
+fn broken(text: &str) -> String {
+    split_lines(text).join("\n")
 }
 
 impl Parser {
@@ -161,7 +157,7 @@ impl Parser {
             None => (rest.trim(), rest.trim()),
         };
         let index = self.participant(id);
-        self.seq.names[index] = name.to_string();
+        self.seq.names[index] = broken(name);
         self.seq.actors[index] = actor;
     }
 
@@ -244,7 +240,7 @@ impl Parser {
         let label = if frame == Frame::Rect {
             String::new()
         } else {
-            rest.trim().to_string()
+            broken(rest)
         };
         self.seq.events.push(Event::Open { frame, label });
     }
@@ -283,7 +279,7 @@ pub(super) fn parse(src: &str) -> Option<Sequence> {
             _ if frame.is_some() => parser.open(frame?, rest),
             "else" | "and" | "option" if parser.depth > 0 => {
                 parser.seq.events.push(Event::Section {
-                    label: rest.trim().to_string(),
+                    label: broken(rest),
                 });
             }
             "end" if parser.depth > 0 => {
@@ -330,9 +326,9 @@ fn grid_draws(seq: &Sequence) -> bool {
     })
 }
 
-/// A message text on one line, as the grid drawing writes it.
-fn one_line(text: &str) -> String {
-    text.replace('\n', " ")
+/// The lines of a text whose line breaks are `\n`.
+fn text_rows(text: &str) -> Vec<String> {
+    text.split('\n').map(str::to_string).collect()
 }
 
 fn text_width(lines: &[String]) -> usize {
@@ -366,11 +362,9 @@ fn draw(seq: &Sequence, width: usize, opts: &RenderOptions) -> Option<Drawing> {
         return None;
     }
     let n = seq.names.len();
-    let boxes: Vec<usize> = seq
-        .names
-        .iter()
-        .map(|s| display_width(s) + BOX_PAD)
-        .collect();
+    let names: Vec<Vec<String>> = seq.names.iter().map(|s| text_rows(s)).collect();
+    let boxes: Vec<usize> = names.iter().map(|l| text_width(l) + BOX_PAD).collect();
+    let header = names.iter().map(Vec::len).max().unwrap_or(1) + HEADER_FRAME;
     let mut dist: Vec<usize> = (1..n)
         .map(|i| (boxes[i - 1] + boxes[i]).div_ceil(2) + BOX_GAP)
         .collect();
@@ -378,12 +372,7 @@ fn draw(seq: &Sequence, width: usize, opts: &RenderOptions) -> Option<Drawing> {
         match event {
             Event::Message { from, to, text, .. } => {
                 let (lo, hi) = (*from.min(to), *from.max(to));
-                widen(
-                    &mut dist,
-                    lo,
-                    hi,
-                    display_width(&one_line(text)) + LABEL_ROOM,
-                );
+                widen(&mut dist, lo, hi, text_width(&text_rows(text)) + LABEL_ROOM);
             }
             Event::Note { place, lines } => {
                 let need = text_width(lines) + BOX_PAD + 3;
@@ -426,28 +415,34 @@ fn draw(seq: &Sequence, width: usize, opts: &RenderOptions) -> Option<Drawing> {
         .events
         .iter()
         .map(|e| match e {
-            Event::Message { .. } => MESSAGE_ROWS,
+            Event::Message { text, .. } => text_rows(text).len() + MESSAGE_FRAME,
             Event::Note { lines, .. } => lines.len() + 3,
             _ => 0,
         })
         .sum();
-    let end = HEADER_ROWS + 1 + rows;
-    let mut canvas = Canvas::new(usize::try_from(right - left).ok()?, end + HEADER_ROWS);
+    let end = header + 1 + rows;
+    let mut canvas = Canvas::new(usize::try_from(right - left).ok()?, end + header);
     let columns: Vec<usize> = centers.iter().map(|&c| shift(c)).collect::<Option<_>>()?;
-    for (i, name) in seq.names.iter().enumerate() {
+    for (i, name) in names.iter().enumerate() {
         let x = columns[i] - boxes[i] / 2;
+        // The lines of a name are centred on each other, the block on the box.
+        let top = (header - HEADER_FRAME - name.len()) / 2;
+        let inner = boxes[i] - BOX_PAD;
         for y in [0, end] {
-            canvas.draw_box(x, y, boxes[i], HEADER_ROWS);
-            canvas.text(x + BOX_PAD / 2, y + 1, name);
-            canvas.tint_lines(x, y, boxes[i], HEADER_ROWS, tint::STEP);
+            canvas.draw_box(x, y, boxes[i], header);
+            for (k, line) in name.iter().enumerate() {
+                let pad = (inner - display_width(line)) / 2;
+                canvas.text(x + BOX_PAD / 2 + pad, y + 1 + top + k, line);
+            }
+            canvas.tint_lines(x, y, boxes[i], header, tint::STEP);
         }
-        canvas.add_lines(columns[i], HEADER_ROWS - 1, S, Weight::Normal);
-        for y in HEADER_ROWS..end {
+        canvas.add_lines(columns[i], header - 1, S, Weight::Normal);
+        for y in header..end {
             canvas.add_lines(columns[i], y, N | S, Weight::Dotted);
         }
         canvas.add_lines(columns[i], end, N, Weight::Normal);
     }
-    let mut y = HEADER_ROWS + 1;
+    let mut y = header + 1;
     for event in &seq.events {
         match event {
             Event::Message {
@@ -458,7 +453,6 @@ fn draw(seq: &Sequence, width: usize, opts: &RenderOptions) -> Option<Drawing> {
                 tip: head,
                 ..
             } => {
-                let text = &one_line(text);
                 let weight = if *dashed {
                     Weight::Dotted
                 } else {
@@ -466,11 +460,18 @@ fn draw(seq: &Sequence, width: usize, opts: &RenderOptions) -> Option<Drawing> {
                 };
                 let (a, b) = (columns[*from], columns[*to]);
                 let (lo, hi) = (a.min(b), a.max(b));
-                let label = display_width(text);
-                let start = lo + 1 + (hi - lo - 1 - label) / 2;
-                canvas.text(start, y, text);
-                let cells: Vec<(usize, usize)> = (start..start + label).map(|x| (x, y)).collect();
-                canvas.tint(&cells, tint::LABEL);
+                // Each line of the label is centred over the line of the message.
+                let lines = text_rows(text);
+                for line in &lines {
+                    let label = display_width(line);
+                    let start = lo + 1 + (hi - lo - 1 - label) / 2;
+                    canvas.text(start, y, line);
+                    let cells: Vec<(usize, usize)> =
+                        (start..start + label).map(|x| (x, y)).collect();
+                    canvas.tint(&cells, tint::LABEL);
+                    y += 1;
+                }
+                y -= 1;
                 let (dir, near) = if a < b { (Dir::E, a) } else { (Dir::W, a) };
                 let far = b;
                 canvas.add_lines(near, y + 1, dir.bit(), Weight::Normal);
@@ -486,7 +487,7 @@ fn draw(seq: &Sequence, width: usize, opts: &RenderOptions) -> Option<Drawing> {
                 // A call takes the colour of the main path, a return a softer one.
                 let line: Vec<(usize, usize)> = (lo + 1..hi).map(|x| (x, y + 1)).collect();
                 canvas.tint(&line, if *dashed { tint::RETURN } else { tint::MAIN });
-                y += MESSAGE_ROWS;
+                y += 1 + MESSAGE_FRAME;
             }
             Event::Note { place, lines } => {
                 let (x, w) = note_box(place, lines, &centers);
@@ -634,5 +635,43 @@ mod tests {
     #[test]
     fn too_wide_falls_back() {
         assert!(draw_plain("sequenceDiagram\n A->>B: a long message here\n", 10).is_none());
+    }
+
+    #[test]
+    fn names_messages_and_frames_break_at_br() {
+        let seq = parse(
+            "sequenceDiagram\n participant C as Client<br/>web\n C->>B: a<br>b\n loop x<br/>y\n B->>C: z\n \
+             else u<br />v\n end\n",
+        )
+        .unwrap();
+        assert_eq!(seq.names[0], "Client\nweb");
+        assert!(matches!(&seq.events[0], Event::Message { text, .. } if text == "a\nb"));
+        assert!(matches!(&seq.events[1], Event::Open { label, .. } if label == "x\ny"));
+        assert!(matches!(&seq.events[3], Event::Section { label } if label == "u\nv"));
+    }
+
+    #[test]
+    fn the_grid_writes_each_line_of_a_name_and_a_message() {
+        let art = draw_plain(
+            "sequenceDiagram\n participant A as Client<br/>web\n A->>B: one<br/>two\n",
+            40,
+        )
+        .unwrap();
+        let expected = "\
++--------+   +---+
+| Client |   | B |
+|  web   |   |   |
++----+---+   +-+-+
+     :         :
+     :   one   :
+     :   two   :
+     +-------->:
+     :         :
++----+---+   +-+-+
+| Client |   | B |
+|  web   |   |   |
++--------+   +---+
+";
+        assert_eq!(art, expected);
     }
 }

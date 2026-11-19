@@ -119,7 +119,7 @@ impl Head {
     }
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Node {
     pub lines: Vec<String>,
     /// Indices in `lines` before which a divider row is drawn.
@@ -140,7 +140,7 @@ pub struct Mark {
 }
 
 /// An edge laid out from `from` to `to`. The ends may carry a head each.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Edge {
     pub from: usize,
     pub to: usize,
@@ -177,21 +177,26 @@ impl Edge {
             .unwrap_or(0)
     }
 
-    /// The label on one line, with the cardinalities of an entity relation after it.
-    pub fn text(&self) -> Option<String> {
-        let label = self.label.as_ref().map(|l| l.replace('\n', " "));
-        match (self.from_end.count(), self.to_end.count()) {
-            (Some(a), Some(b)) => {
-                let counts = format!("({a} to {b})");
-                Some(label.map_or(counts.clone(), |l| format!("{l} {counts}")))
+    /// The lines of the label, with the cardinalities of an entity relation after the last one.
+    pub fn text(&self) -> Option<Vec<String>> {
+        let mut lines: Vec<String> = self
+            .label
+            .as_ref()
+            .map(|l| l.split('\n').map(str::to_string).collect())
+            .unwrap_or_default();
+        if let (Some(a), Some(b)) = (self.from_end.count(), self.to_end.count()) {
+            let counts = format!("({a} to {b})");
+            match lines.last_mut() {
+                Some(last) => *last = format!("{last} {counts}"),
+                None => lines.push(counts),
             }
-            _ => label,
         }
+        (!lines.is_empty()).then_some(lines)
     }
 }
 
 /// A subgraph: a titled box around its nodes and the subgraphs inside it.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Group {
     pub title: Vec<String>,
     /// The subgraph that holds this one.
@@ -200,7 +205,7 @@ pub struct Group {
     pub nodes: Vec<usize>,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Flow {
     pub direction: Direction,
     pub nodes: Vec<Node>,
@@ -311,6 +316,12 @@ pub fn label_lines(text: &str) -> Vec<String> {
         .collect()
 }
 
+/// The text of a label with a `\n` at each `<br>`. `None` when it is empty.
+pub fn label_text(text: &str) -> Option<String> {
+    let lines = label_lines(text);
+    (!lines.is_empty()).then(|| lines.join("\n"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -323,5 +334,20 @@ mod tests {
         );
         assert_eq!(breaks("a <b>c</b> <bra> x<y"), "a <b>c</b> <bra> x<y");
         assert_eq!(label_lines(" one <br/> two <br/><br/>"), ["one", "two"]);
+        assert_eq!(label_text("é<br/>à").as_deref(), Some("é\nà"));
+        assert_eq!(label_text(" <br/> "), None);
+    }
+
+    #[test]
+    fn an_entity_relation_puts_its_counts_after_the_last_line() {
+        let edge = Edge {
+            from: 0,
+            to: 1,
+            from_end: Head::One,
+            to_end: Head::ZeroMany,
+            weight: Weight::Normal,
+            label: Some("a\nb".into()),
+        };
+        assert_eq!(edge.text().unwrap(), ["a", "b (1 to 0..*)"]);
     }
 }

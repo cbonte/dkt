@@ -71,14 +71,45 @@ fn draw(code: &str, width: usize, opts: &RenderOptions) -> Option<Drawn> {
 }
 
 /// Draws `flow` on a grid within `width` columns.
+///
+/// A left-to-right layout too wide for the terminal is stacked top-down instead.
+/// In each direction, edge labels of several lines that find no room are tried on one line.
 fn draw_flow(mut flow: graph::Flow, width: usize, opts: &RenderOptions) -> Option<Drawn> {
-    let drawn = flow::draw(&flow, width, opts);
-    if drawn.is_none() && flow.direction.horizontal() {
-        // A left-to-right layout too wide for the terminal is stacked top-down instead.
-        flow.direction = graph::Direction::TopDown;
-        return flow::draw(&flow, width, opts).map(Drawn::Grid);
+    let mut joined = None;
+    let mut directions = vec![flow.direction];
+    if flow.direction.horizontal() {
+        directions.push(graph::Direction::TopDown);
     }
-    drawn.map(Drawn::Grid)
+    for direction in directions {
+        flow.direction = direction;
+        if let Some(drawing) = flow::draw(&flow, width, opts) {
+            return Some(Drawn::Grid(drawing));
+        }
+        let one = joined.get_or_insert_with(|| one_line_labels(&flow));
+        if let Some(one) = one {
+            one.direction = direction;
+            if let Some(drawing) = flow::draw(one, width, opts) {
+                return Some(Drawn::Grid(drawing));
+            }
+        }
+    }
+    None
+}
+
+/// A copy of `flow` with each edge label on one line. `None` when no label has several lines.
+fn one_line_labels(flow: &graph::Flow) -> Option<graph::Flow> {
+    if !flow
+        .edges
+        .iter()
+        .any(|e| e.label.as_ref().is_some_and(|l| l.contains('\n')))
+    {
+        return None;
+    }
+    let mut one = flow.clone();
+    for edge in &mut one.edges {
+        edge.label = edge.label.as_ref().map(|l| l.replace('\n', " "));
+    }
+    Some(one)
 }
 
 /// Draws `code` within `width` columns. `None` when the diagram type or syntax is not drawn, or
@@ -531,6 +562,48 @@ mod tests {
     /// The text of an SVG after its description, which holds the source.
     fn drawn(svg: &str) -> &str {
         svg.split("</desc>").nth(1).unwrap_or(svg)
+    }
+
+    /// The text of the terminal drawing of `code`.
+    fn grid(code: &str) -> String {
+        let opts = RenderOptions {
+            glyphs: Glyphs::unicode(),
+            ..RenderOptions::plain(200)
+        };
+        render(code, 200, &opts)
+            .unwrap_or_else(|| panic!("not drawn: {code}"))
+            .iter()
+            .map(|l| l.iter().map(|s| s.text.as_str()).collect::<String>() + "\n")
+            .collect()
+    }
+
+    #[test]
+    fn every_label_breaks_at_br_in_both_drawings() {
+        let sources = [
+            "flowchart LR\n A[node<br/>one] -->|edge<br>two| B\n subgraph g [group<br />three]\n B\n end\n",
+            "stateDiagram-v2\n direction LR\n ON --> OFF : edge<br/>two\n state \"node<br/>one\" as ON\n OFF : desc<br/>three\n",
+            "classDiagram\n A --> B : edge<br/>two\n",
+            "erDiagram\n \"node<br/>one\" ||--o{ B : \"edge<br/>two\"\n",
+            "sequenceDiagram\n participant A as node<br/>one\n A->>B: edge<br/>two\n Note over A,B: note<br/>three\n",
+            "gantt\n dateFormat HH:mm\n title title<br/>one\n section group<br/>two\n task<br/>three :00:00, 1h\n",
+        ];
+        for code in sources {
+            let svg = svg(code).unwrap();
+            assert!(!drawn(&svg).contains("&lt;br"), "{svg}");
+            assert!(drawn(&svg).contains("<tspan"), "{svg}");
+            let art = grid(code);
+            assert!(!art.contains("<br"), "{art}");
+        }
+        // The grid writes each line of a node, of an edge label and of a note on its own row.
+        for code in [sources[0], sources[2], sources[4]] {
+            let art = grid(code);
+            let row = |word: &str| art.lines().position(|l| l.contains(word));
+            for (a, b) in [("node", "one"), ("edge", "two"), ("note", "three")] {
+                if let (Some(x), Some(y)) = (row(a), row(b)) {
+                    assert_eq!(x + 1, y, "{a} {b}: {art}");
+                }
+            }
+        }
     }
 
     #[test]

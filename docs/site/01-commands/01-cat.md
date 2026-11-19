@@ -62,7 +62,8 @@ A node marked by a class takes the colour of the rank of its class on its border
 
 Flowcharts: nodes may be rectangles `[text]`, rounded `(text)`, `([text])`, `((text))` or diamonds `{text}`.  
 The other shapes of a page, such as `{{text}}` or `[(text)]`, are drawn as rectangles.  
-`<br/>` in a label starts a new line.  
+`<br>`, `<br/>` or `<br />` in a label starts a new line, in every diagram type.  
+The lines of an edge label that find no room between the edges are joined on one line.  
 Edges may be `-->`, `---`, dotted `-.->`, `-.-` or thick `==>`, `===`, longer or with a head at both ends, with a label as `-->|text|` or `-- text -->`.  
 `A & B --> C` links each node on one side to each node on the other.  
 `classDef`, `class`, `:::name` and `style` mark nodes as [dkt html](05-html.md#diagrams) describes.  

@@ -177,8 +177,13 @@ type Tried = (
 );
 
 /// A label that waits for every route: the path of its edge, the cells of the path shared with
-/// other edges, and the text.
-type Waiting = (Vec<(usize, usize)>, Vec<bool>, String);
+/// other edges, and the lines of the text.
+type Waiting = (Vec<(usize, usize)>, Vec<bool>, Vec<String>);
+
+/// The width of the widest of `lines`.
+fn lines_width(lines: &[String]) -> usize {
+    lines.iter().map(|l| display_width(l)).max().unwrap_or(0)
+}
 
 /// An edge end on a side of a node: where the other end lies, the edge, and whether it leaves.
 type End = (usize, usize, bool);
@@ -365,10 +370,10 @@ fn plan(flow: &Flow, sizes: &[(usize, usize)]) -> Option<Plan> {
         .map(|e| EdgeIn {
             from: e.from,
             to: e.to,
-            // A label is written beside its edge, on one row.
+            // A label is written beside its edge, one row per line.
             label: e.text().map(|t| {
-                let w = (display_width(&t) + 2) as f64;
-                if horizontal { (1.0, w) } else { (w, 1.0) }
+                let (w, rows) = ((lines_width(&t) + 2) as f64, t.len() as f64);
+                if horizontal { (rows, w) } else { (w, rows) }
             }),
             heads: (0.0, 0.0),
             look: e.look(&flow.edges),
@@ -406,7 +411,8 @@ fn layers(rank: &[usize], across: &[f64]) -> Vec<Vec<usize>> {
 }
 
 /// Blank cells after each layer. A gap holds the label of an edge to the next layer: horizontal
-/// flows widen it by the label width, vertical flows by `LABEL_ROWS` rows.
+/// flows widen it by the label width, vertical flows by `LABEL_ROWS` rows and a row for each line
+/// after the first.
 fn gaps(flow: &Flow, back: &[bool], rank: &[usize], depth: usize) -> Vec<usize> {
     let horizontal = flow.direction.horizontal();
     let base = if horizontal {
@@ -419,19 +425,26 @@ fn gaps(flow: &Flow, back: &[bool], rank: &[usize], depth: usize) -> Vec<usize> 
         if let (Some(label), false) = (&edge.text(), back[e]) {
             let r = rank[edge.from];
             gaps[r] = gaps[r].max(if horizontal {
-                display_width(label) + LABEL_ROOM
+                lines_width(label) + LABEL_ROOM
             } else {
-                base + LABEL_ROWS
+                base + LABEL_ROWS + label.len() - 1
             });
         }
     }
     gaps
 }
 
-/// Writes `label` beside a straight run of `path`, the longest first, away from the cells that
-/// `joined` marks as shared with other edges while a run without them has room.
-fn place_label(canvas: &mut Canvas, path: &[(usize, usize)], joined: &[bool], label: &str) -> bool {
-    let width = display_width(label);
+/// Writes the lines of `label` beside a straight run of `path`, the longest first, away from the
+/// cells that `joined` marks as shared with other edges while a run without them has room.
+/// The lines are centred on each other, one per row.
+fn place_label(
+    canvas: &mut Canvas,
+    path: &[(usize, usize)],
+    joined: &[bool],
+    label: &[String],
+) -> bool {
+    let width = lines_width(label);
+    let rows = label.len();
     // The straight runs of the path, as ranges of its cells, and whether they hold shared cells.
     let mut spans: Vec<(std::ops::RangeInclusive<usize>, bool)> = Vec::new();
     let mut start = 0;
@@ -457,7 +470,7 @@ fn place_label(canvas: &mut Canvas, path: &[(usize, usize)], joined: &[bool], la
                 let middle = (lo + hi) / 2;
                 for x in lo..=hi {
                     let distance = (x + width / 2).abs_diff(middle);
-                    candidates.push((distance, x, first.1.wrapping_sub(1)));
+                    candidates.push((distance, x, first.1.wrapping_sub(rows)));
                     candidates.push((distance, x, first.1 + 1));
                 }
             } else {
@@ -465,8 +478,9 @@ fn place_label(canvas: &mut Canvas, path: &[(usize, usize)], joined: &[bool], la
                 let middle = (lo + hi) / 2;
                 for y in lo..=hi {
                     let distance = y.abs_diff(middle);
-                    candidates.push((distance, first.0 + 1 + margin, y));
-                    candidates.push((distance, first.0.wrapping_sub(width + margin), y));
+                    let top = y.wrapping_sub((rows - 1) / 2);
+                    candidates.push((distance, first.0 + 1 + margin, top));
+                    candidates.push((distance, first.0.wrapping_sub(width + margin), top));
                 }
             }
             candidates.sort_by_key(|&(distance, ..)| distance);
@@ -474,12 +488,19 @@ fn place_label(canvas: &mut Canvas, path: &[(usize, usize)], joined: &[bool], la
                 let fits = x >= margin
                     && x.checked_add(width + margin)
                         .is_some_and(|end| end < canvas.width())
-                    && y < canvas.height()
-                    && (x - margin..x + width + margin).all(|cx| canvas.is_empty(cx, y));
+                    && y.checked_add(rows)
+                        .is_some_and(|end| end <= canvas.height())
+                    && (y..y + rows).all(|cy| {
+                        (x - margin..x + width + margin).all(|cx| canvas.is_empty(cx, cy))
+                    });
                 if fits {
-                    canvas.text(x, y, label);
-                    let cells: Vec<(usize, usize)> = (x..x + width).map(|cx| (cx, y)).collect();
-                    canvas.tint(&cells, tint::LABEL);
+                    for (k, line) in label.iter().enumerate() {
+                        let lx = x + (width - display_width(line)) / 2;
+                        let used = canvas.text(lx, y + k, line);
+                        let cells: Vec<(usize, usize)> =
+                            (lx..lx + used).map(|cx| (cx, y + k)).collect();
+                        canvas.tint(&cells, tint::LABEL);
+                    }
                     return true;
                 }
             }
@@ -846,7 +867,18 @@ fn render(
     bound: Option<(usize, usize)>,
 ) -> Option<Candidate> {
     let gaps = gaps(flow, back, rank, layers.len());
-    let (placed, w, h) = place(flow, sizes, layers, &gaps, at);
+    let (mut placed, w, h) = place(flow, sizes, layers, &gaps, at);
+    // A label of several lines may need rows over the highest route and under the lowest one.
+    let deep = flow
+        .edges
+        .iter()
+        .filter_map(Edge::text)
+        .map(|label| label.len() - 1)
+        .max()
+        .unwrap_or(0);
+    for p in &mut placed {
+        p.y += deep;
+    }
     // The nodes alone already span more than the width.
     let left = placed.iter().map(|p| p.x).min().unwrap_or(0);
     let right = placed.iter().map(|p| p.x + p.w).max().unwrap_or(0);
@@ -860,11 +892,11 @@ fn render(
         flow.edges
             .iter()
             .filter_map(Edge::text)
-            .map(|label| display_width(&label) + 3)
+            .map(|label| lines_width(&label) + 3)
             .max()
             .unwrap_or(0)
     };
-    let (cw, ch) = (w + 2 * MARGIN + room, h + 2 * MARGIN);
+    let (cw, ch) = (w + 2 * MARGIN + room, h + 2 * (MARGIN + deep));
     let mut canvas = Canvas::new(cw, ch);
     let mut blocked = Blocked::new(cw, ch);
     for ((node, text), p) in flow.nodes.iter().zip(texts).zip(&placed) {
@@ -1343,6 +1375,15 @@ mod tests {
         let cells = slots(&p, Dir::S, 3).unwrap();
         assert_eq!(cells[1], middle);
         assert_eq!(middle - cells[0], cells[2] - middle);
+    }
+
+    #[test]
+    fn an_edge_label_takes_a_row_per_line() {
+        let art = draw_plain("graph LR\n A -->|one<br/>two| B\n", 40).unwrap();
+        let rows: Vec<&str> = art.lines().collect();
+        let one = rows.iter().position(|r| r.contains("one")).unwrap();
+        assert!(rows[one + 1].contains("two"), "{art}");
+        assert!(!art.contains("<br"), "{art}");
     }
 
     #[test]

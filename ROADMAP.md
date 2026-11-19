@@ -50,6 +50,7 @@
 | `site`       | Write a site as fragments, a manifest, a scoped CSS and mountable scripts, for an application to show inside its own layout.                   | 1        | Done  |
 | `site`       | Show a block, a page or a section only to the readers a condition names, with renders at build and a reference pruning for hosts.              | 1        | Done  |
 | `confluence` | Write the labels of a page, attach the diagrams dkt draws, add a table of contents and a banner that leads to the source.                      | 2        | Done  |
+| `html`       | Draw Mermaid gantt charts, break labels at `<br/>`, and read `classDef` as emphasis from the theme.                                            | 2        | Done  |
 
 ## 0.5.0 Playground and print
 

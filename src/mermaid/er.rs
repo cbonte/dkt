@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use super::canvas::Weight;
-use super::graph::{Builder, Direction, Edge, Flow, Head};
+use super::graph::{Builder, Direction, Edge, Flow, Head, label_lines, label_text};
 
 struct Parser {
     b: Builder,
@@ -32,8 +32,15 @@ fn cardinality(token: &str) -> Option<Head> {
 }
 
 impl Parser {
+    /// The node of an entity, its name broken at each `<br>`.
     fn entity(&mut self, token: &str) -> Option<usize> {
-        Some(self.b.node(entity_name(token)?))
+        let name = entity_name(token)?;
+        let index = self.b.node(name);
+        let lines = label_lines(name);
+        if !lines.is_empty() {
+            self.b.flow.nodes[index].lines = lines;
+        }
+        Some(index)
     }
 
     /// `A ||--o{ B : places`
@@ -64,7 +71,7 @@ impl Parser {
             } else {
                 Weight::Normal
             },
-            label: (!label.is_empty()).then(|| label.to_string()),
+            label: label_text(label),
         });
         Some(())
     }
@@ -128,7 +135,7 @@ pub fn parse(src: &str) -> Option<Flow> {
             .map(|c| rows.iter().map(|r| r[c].chars().count()).max().unwrap_or(0))
             .collect();
         let node = &mut flow.nodes[index];
-        node.dividers = vec![1];
+        node.dividers = vec![node.lines.len()];
         node.lines.extend(rows.iter().map(|r| {
             let line = format!(
                 "{:<w0$} {:<w1$} {}",
@@ -159,11 +166,11 @@ mod tests {
         );
         assert_eq!(flow.nodes[0].dividers, [1]);
         assert_eq!(flow.nodes[2].lines, ["LINE-ITEM"]);
-        assert_eq!(flow.edges[0].text().as_deref(), Some("places (1 to 0..*)"));
+        assert_eq!(flow.edges[0].text().unwrap(), ["places (1 to 0..*)"]);
         assert_eq!(flow.edges[0].from_end, Head::One);
         assert_eq!(flow.edges[0].to_end, Head::ZeroMany);
         assert_eq!(flow.edges[1].weight, Weight::Dotted);
-        assert_eq!(flow.edges[1].text().as_deref(), Some("has (1..* to 1)"));
+        assert_eq!(flow.edges[1].text().unwrap(), ["has (1..* to 1)"]);
     }
 
     #[test]
@@ -171,5 +178,16 @@ mod tests {
         assert!(parse("erDiagram\n A ||--o{ B\n A <-> B : x\n").is_none());
         assert!(parse("erDiagram\n A {\n int x\n").is_none());
         assert!(parse("classDiagram\n A --> B").is_none());
+    }
+
+    #[test]
+    fn names_and_relation_labels_break_at_br() {
+        let flow = parse(
+            "erDiagram\n \"A<br/>B\" ||--o{ C : \"has<br/>many\"\n \"A<br/>B\" {\n int id\n }\n",
+        )
+        .unwrap();
+        assert_eq!(flow.nodes[0].lines, ["A", "B", "int id"]);
+        assert_eq!(flow.nodes[0].dividers, [2]);
+        assert_eq!(flow.edges[0].text().unwrap(), ["has", "many (1 to 0..*)"]);
     }
 }

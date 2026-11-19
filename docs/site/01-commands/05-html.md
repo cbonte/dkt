@@ -143,6 +143,9 @@ A sequence diagram draws its participants and actors, the messages with their he
 A class diagram draws each class in compartments for its name, its fields and its methods.  
 An entity-relationship diagram draws the attributes of an entity in columns, and the cardinalities as crow's feet.
 
+A label breaks its line at each `<br>`, `<br/>` or `<br />`, in every diagram type.  
+This holds for nodes, edges, transitions, states, notes, messages, participants, blocks, sections and tasks.
+
 A gantt chart draws a band for every other section, a bar for each task and a diamond for each milestone.  
 The name of a task sits inside its bar when it fits, else beside it.  
 The ticks of the axis fall on round times, as far apart as their labels need.

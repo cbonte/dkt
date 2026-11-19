@@ -129,13 +129,7 @@ fn draw(seq: &Sequence, message_wrap: f64, note_wrap: f64) -> (String, f64, f64)
     let names: Vec<Vec<String>> = seq
         .names
         .iter()
-        .map(|s| {
-            let s = s
-                .replace("<br/>", "\n")
-                .replace("<br />", "\n")
-                .replace("<br>", "\n");
-            text::wrap(&lines_of(&s), SIZE, false, NAME_WRAP)
-        })
+        .map(|s| text::wrap(&lines_of(s), SIZE, false, NAME_WRAP))
         .collect();
     let boxes: Vec<f64> = names
         .iter()
@@ -393,7 +387,7 @@ fn draw(seq: &Sequence, message_wrap: f64, note_wrap: f64) -> (String, f64, f64)
                 y += if *frame == Frame::Rect {
                     8.0
                 } else {
-                    TAB_H + 10.0
+                    TAB_H + 10.0 + more(label)
                 };
             }
             Event::Section { label } => {
@@ -401,7 +395,7 @@ fn draw(seq: &Sequence, message_wrap: f64, note_wrap: f64) -> (String, f64, f64)
                 if let Some(top) = open.last_mut() {
                     top.sections.push((y, label.clone()));
                 }
-                y += TAB_H + 6.0;
+                y += TAB_H + 6.0 + more(label);
             }
             Event::Close => {
                 y += 2.0;
@@ -546,6 +540,23 @@ fn uncut(from: f64, to: f64, x0: f64, x1: f64, rects: &[Rect]) -> Vec<(f64, f64)
     out
 }
 
+/// The height that the lines of a frame label take past the first.
+fn more(label: &str) -> f64 {
+    text::block_height(lines_of(label).len().saturating_sub(1), SMALL)
+}
+
+/// The lines of a frame label between brackets: `[` before the first, `]` after the last.
+fn bracketed(label: &str) -> Vec<String> {
+    let mut lines = lines_of(label);
+    if let Some(first) = lines.first_mut() {
+        first.insert(0, '[');
+    }
+    if let Some(last) = lines.last_mut() {
+        last.push(']');
+    }
+    lines
+}
+
 /// Draws the frame of a block that ends at `bottom`. Returns its extent across.
 fn close(f: &Open, bottom: f64, first: f64, l: &mut Layers) -> (f64, f64) {
     let (lo, hi) = if f.lo.is_finite() {
@@ -557,18 +568,14 @@ fn close(f: &Open, bottom: f64, first: f64, l: &mut Layers) -> (f64, f64) {
     let x0 = lo - inset - BAR;
     let keyword = f.frame.keyword();
     let tab_w = text::width(keyword, SMALL, true) + 16.0;
-    let condition = if f.label.is_empty() {
-        String::new()
-    } else {
-        format!("[{}]", f.label)
-    };
-    let cw = text::width(&condition, SMALL, false);
+    let condition = bracketed(&f.label);
+    let cw = text::block_width(&condition, SMALL, false);
     let mut x1 = hi + inset + BAR;
     if f.frame != Frame::Rect {
         x1 = x1.max(x0 + tab_w + cw + 16.0);
     }
     for (_, label) in &f.sections {
-        x1 = x1.max(x0 + text::width(label, SMALL, false) + 30.0);
+        x1 = x1.max(x0 + text::block_width(&lines_of(label), SMALL, false) + 30.0);
     }
     let rect = format!(
         "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"3\"/>",
@@ -602,10 +609,12 @@ fn close(f: &Open, bottom: f64, first: f64, l: &mut Layers) -> (f64, f64) {
     ));
     l.hide.push([x0, f.top, x0 + tab_w, f.top + TAB_H]);
     if !condition.is_empty() {
+        // The first line sits on the row of the tab, the others under it.
+        let extra = more(&f.label);
         l.words.push_str(&text::text(
-            &[condition],
+            &condition,
             x0 + tab_w + 8.0,
-            ty,
+            ty + extra / 2.0,
             SMALL,
             Anchor::Start,
             " font-style=\"italic\"",
@@ -614,7 +623,7 @@ fn close(f: &Open, bottom: f64, first: f64, l: &mut Layers) -> (f64, f64) {
             x0 + tab_w + 6.0,
             f.top,
             x0 + tab_w + 10.0 + cw,
-            f.top + TAB_H,
+            f.top + TAB_H + extra,
         ]);
     }
     for (sy, label) in &f.sections {
@@ -625,18 +634,19 @@ fn close(f: &Open, bottom: f64, first: f64, l: &mut Layers) -> (f64, f64) {
             num(x1)
         ));
         if !label.is_empty() {
-            let label = format!("[{label}]");
-            let lw = text::width(&label, SMALL, false);
+            let extra = more(label);
+            let label = bracketed(label);
+            let lw = text::block_width(&label, SMALL, false);
             l.words.push_str(&text::text(
-                &[label],
+                &label,
                 x0 + 10.0,
-                sy + TAB_H / 2.0 + 2.0,
+                sy + TAB_H / 2.0 + 2.0 + extra / 2.0,
                 SMALL,
                 Anchor::Start,
                 " font-style=\"italic\"",
             ));
             l.hide
-                .push([x0 + 8.0, sy + 2.0, x0 + 12.0 + lw, sy + TAB_H + 2.0]);
+                .push([x0 + 8.0, sy + 2.0, x0 + 12.0 + lw, sy + TAB_H + 2.0 + extra]);
         }
     }
     (x0, x1)

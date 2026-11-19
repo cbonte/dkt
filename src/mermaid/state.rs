@@ -2,7 +2,7 @@
 
 use super::canvas::Weight;
 use super::classes::Classes;
-use super::graph::{Builder, Direction, Edge, Flow, Head, Shape};
+use super::graph::{Builder, Direction, Edge, Flow, Head, Shape, label_lines, label_text};
 
 /// The pseudo-state name used for the initial and the final state.
 const PSEUDO: &str = "[*]";
@@ -54,7 +54,7 @@ impl Parser {
 
     fn transition(&mut self, from: &str, rest: &str) -> Option<()> {
         let (to, label) = match colon(rest) {
-            Some(at) => (rest[..at].trim(), Some(rest[at + 1..].trim().to_string())),
+            Some(at) => (rest[..at].trim(), label_text(&rest[at + 1..])),
             None => (rest.trim(), None),
         };
         let (from, to) = (self.source(from.trim())?, self.target(to)?);
@@ -64,28 +64,38 @@ impl Parser {
             from_end: Head::None,
             to_end: Head::Arrow,
             weight: Weight::Normal,
-            label: label.filter(|l| !l.is_empty()),
+            label,
         });
         Some(())
     }
 
-    /// `id : text` adds a description line under the state name.
+    /// `id : text` adds description lines under the state name, a `<br>` starting a new one.
     fn describe(&mut self, id: &str, text: &str) -> Option<()> {
         let index = self.state(id.trim())?;
         let node = &mut self.b.flow.nodes[index];
         if node.dividers.is_empty() {
-            node.dividers.push(1);
+            node.dividers.push(node.lines.len());
         }
-        node.lines.push(text.trim().to_string());
+        node.lines.extend(label_lines(text));
         Some(())
     }
 
-    /// `state "Long name" as id` replaces the name shown.
+    /// `state "Long name" as id` replaces the lines of the name shown.
     fn rename(&mut self, rest: &str) -> Option<()> {
         let quoted = rest.strip_prefix('"')?;
         let (name, after) = quoted.split_once('"')?;
         let index = self.state(after.trim().strip_prefix("as ")?.trim())?;
-        self.b.flow.nodes[index].lines[0] = name.to_string();
+        let mut lines = label_lines(name);
+        if lines.is_empty() {
+            lines.push(String::new());
+        }
+        let node = &mut self.b.flow.nodes[index];
+        let old = node.dividers.first().copied().unwrap_or(node.lines.len());
+        let new = lines.len();
+        node.lines.splice(..old, lines);
+        for d in &mut node.dividers {
+            *d = *d + new - old;
+        }
         Some(())
     }
 }

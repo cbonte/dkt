@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use super::canvas::Weight;
-use super::graph::{Builder, Direction, Edge, Flow, Head};
+use super::graph::{Builder, Direction, Edge, Flow, Head, label_text};
 
 /// Text of a class box, in its three compartments.
 #[derive(Default)]
@@ -86,7 +86,7 @@ impl Parser {
             (after, Head::None)
         };
         let (right, label) = match after.split_once(':') {
-            Some((right, label)) => (right, Some(label.trim().to_string())),
+            Some((right, label)) => (right, label_text(label)),
             None => (after, None),
         };
         let from = self.class(without_cardinality(before, true))?;
@@ -101,7 +101,7 @@ impl Parser {
             } else {
                 Weight::Normal
             },
-            label: label.filter(|l| !l.is_empty()),
+            label,
         });
         Some(())
     }
@@ -239,5 +239,11 @@ mod tests {
         assert!(parse("classDiagram\n namespace N {\n }\n").is_none());
         assert!(parse("classDiagram\n class A {\n +x\n").is_none());
         assert!(parse("stateDiagram\n A --> B").is_none());
+    }
+
+    #[test]
+    fn a_relation_label_breaks_at_br() {
+        let flow = parse("classDiagram\n A --> B : owns<br/>many\n").unwrap();
+        assert_eq!(flow.edges[0].label.as_deref(), Some("owns\nmany"));
     }
 }

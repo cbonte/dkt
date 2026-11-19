@@ -514,7 +514,7 @@ mod tests {
     fn edge_text_keeps_its_line_breaks() {
         let flow = parse("graph TD\n A -->|one<br/>two| B\n B -. \"q\" .-> C\n").unwrap();
         assert_eq!(flow.edges[0].label.as_deref(), Some("one\ntwo"));
-        assert_eq!(flow.edges[0].text().as_deref(), Some("one two"));
+        assert_eq!(flow.edges[0].text().unwrap(), ["one", "two"]);
         assert_eq!(flow.edges[1].label.as_deref(), Some("q"));
         assert_eq!(flow.edges[1].weight, Weight::Dotted);
     }

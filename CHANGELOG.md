@@ -72,6 +72,7 @@
 
 ## Fixed
 
+- html: break the labels of every Mermaid diagram at a br tag.
 - site: keep the recent pages of the search apart for each site of one host.
 - rst: keep the caption and the legend of a figure.
 - html: return a back edge of a diagram by the side across the flow.
