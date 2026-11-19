@@ -41,6 +41,7 @@ const TITLE: f64 = 13.0;
 
 /// Spacings and text widths, from the roomiest to the most compact. A drawing wider than its
 /// column takes the first style that fits, or the narrowest one and scales down.
+#[derive(Clone, Copy)]
 struct Style {
     spacing: Spacing,
     /// Widest line of a node and of an edge label before it wraps.
@@ -376,14 +377,38 @@ fn choose(flow: &Flow, kind: Kind) -> Option<Drawing> {
     // The direction of the source is kept. The first style that fits the column wins, else the
     // narrowest drawing, which the page scales down.
     let mut best: Option<Drawing> = None;
-    for style in &STYLES {
+    for (k, style) in STYLES.iter().enumerate() {
         let drawing = draw(flow, kind, style, flow.direction)?;
-        let fits = drawing.w <= FIT;
+        if drawing.w <= FIT {
+            // The labels keep the widest lines of a roomier style that still fits the column.
+            let lines = |wrap: f64| -> Vec<Vec<String>> {
+                flow.edges
+                    .iter()
+                    .filter_map(|e| e.label.as_ref())
+                    .map(|l| {
+                        let l: Vec<String> = l.split('\n').map(str::to_string).collect();
+                        text::wrap(&l, SMALL, false, wrap)
+                    })
+                    .collect()
+            };
+            for roomier in &STYLES[..k] {
+                if lines(roomier.label_wrap) == lines(style.label_wrap) {
+                    continue;
+                }
+                let wide = Style {
+                    label_wrap: roomier.label_wrap,
+                    ..*style
+                };
+                if let Some(d) = draw(flow, kind, &wide, flow.direction)
+                    && d.w <= FIT
+                {
+                    return Some(d);
+                }
+            }
+            return Some(drawing);
+        }
         if best.as_ref().is_none_or(|b| drawing.w < b.w) {
             best = Some(drawing);
-        }
-        if fits {
-            break;
         }
     }
     best
@@ -558,15 +583,32 @@ fn draw(flow: &Flow, kind: Kind, style: &Style, direction: Direction) -> Option<
             text::block_height(lines.len(), SMALL) + 2.0,
         )
     };
-    // Room for the edges from a node to itself, beside it across the flow.
-    let mut loop_room = vec![0.0f64; flow.nodes.len()];
+    // The edges from each node to itself, nested from the inner one, and the room they take
+    // beside the node across the flow: the loops, then their labels side by side along the flow
+    // in a horizontal drawing, one above the other in a vertical one.
+    let mut loops: Vec<Vec<usize>> = vec![Vec::new(); flow.nodes.len()];
     for (e, edge) in flow.edges.iter().enumerate() {
         if edge.from == edge.to {
-            let label = label_lines[e].as_ref().map_or((0.0, 0.0), label_size);
-            let room = LOOP + if horizontal { label.1 } else { label.0 + 4.0 };
-            loop_room[edge.from] = loop_room[edge.from].max(room);
+            loops[edge.from].push(e);
         }
     }
+    let loop_room: Vec<f64> = loops
+        .iter()
+        .map(|list| {
+            let Some(last) = list.len().checked_sub(1) else {
+                return 0.0;
+            };
+            let sizes = list
+                .iter()
+                .map(|&e| label_lines[e].as_ref().map_or((0.0, 0.0), label_size));
+            let labels = if horizontal {
+                sizes.map(|l| l.1).sum::<f64>()
+            } else {
+                sizes.map(|l| l.0 + 4.0).fold(0.0, f64::max)
+            };
+            LOOP + layered::MIN_GAP * last as f64 + labels
+        })
+        .collect();
     let nodes: Vec<NodeIn> = shapes
         .iter()
         .zip(&loop_room)
@@ -598,6 +640,7 @@ fn draw(flow: &Flow, kind: Kind, style: &Style, direction: Direction) -> Option<
                 label,
                 heads: (head_length(edge.from_end), head_length(edge.to_end)),
                 look: edge.look(&flow.edges),
+                minor: edge.weight == Weight::Dotted,
             }
         })
         .collect();
@@ -662,24 +705,30 @@ fn draw(flow: &Flow, kind: Kind, style: &Style, direction: Direction) -> Option<
         }
         let c = centres[edge.from];
         let s = &shapes[edge.from];
+        // The k-th loop of a node leaves and returns 1 gap further out than the one before it,
+        // within its side, and reaches 1 gap further.
+        let k = loops[edge.from].iter().position(|&f| f == e).unwrap_or(0) as f64;
+        let side = if horizontal { s.w } else { s.h };
+        let port = (7.0 + layered::MIN_GAP * k).min(side / 2.0 - 2.0).max(7.0);
+        let far = layered::MIN_GAP * k;
         let segs = if horizontal {
             let y = c.1 + s.h / 2.0;
             vec![
-                Seg::Move((c.0 - 7.0, y)),
+                Seg::Move((c.0 - port, y)),
                 Seg::Curve(
-                    (c.0 - 24.0, y + 30.0),
-                    (c.0 + 24.0, y + 30.0),
-                    (c.0 + 7.0, y),
+                    (c.0 - port - 17.0, y + 30.0 + far),
+                    (c.0 + port + 17.0, y + 30.0 + far),
+                    (c.0 + port, y),
                 ),
             ]
         } else {
             let reach = |dy: f64| c.0 + layered::reach(outline(s, true), s.h, s.w, dy);
             vec![
-                Seg::Move((reach(-7.0), c.1 - 7.0)),
+                Seg::Move((reach(-port), c.1 - port)),
                 Seg::Curve(
-                    (c.0 + s.w / 2.0 + 30.0, c.1 - 24.0),
-                    (c.0 + s.w / 2.0 + 30.0, c.1 + 24.0),
-                    (reach(7.0), c.1 + 7.0),
+                    (c.0 + s.w / 2.0 + 30.0 + far, c.1 - port - 17.0),
+                    (c.0 + s.w / 2.0 + 30.0 + far, c.1 + port + 17.0),
+                    (reach(port), c.1 + port),
                 ),
             ]
         };
@@ -710,10 +759,26 @@ fn draw(flow: &Flow, kind: Kind, style: &Style, direction: Direction) -> Option<
             let c = centres[edge.from];
             let s = &shapes[edge.from];
             let (w, h) = label_size(lines);
+            // The labels start past the outer loop of the node, in the order of the loops.
+            let list = &loops[edge.from];
+            let far = layered::MIN_GAP * (list.len() - 1) as f64;
+            let before: Vec<(f64, f64)> = list
+                .iter()
+                .take_while(|&&f| f != e)
+                .filter_map(|&f| label_lines[f].as_ref().map(label_size))
+                .collect();
             labels[e] = Some(if horizontal {
-                (c.0, c.1 + s.h / 2.0 + 26.0 + h / 2.0)
+                let above: f64 = before.iter().map(|l| l.1).sum();
+                (c.0, c.1 + s.h / 2.0 + 26.0 + far + above + h / 2.0)
             } else {
-                (c.0 + s.w / 2.0 + 28.0 + w / 2.0, c.1)
+                let all: Vec<f64> = list
+                    .iter()
+                    .filter_map(|&f| label_lines[f].as_ref().map(|l| label_size(l).1))
+                    .collect();
+                let total: f64 = all.iter().sum();
+                let above: f64 = before.iter().map(|l| l.1).sum();
+                let y = c.1 - total / 2.0 + above + h / 2.0;
+                (c.0 + s.w / 2.0 + 28.0 + far + w / 2.0, y)
             });
         }
     }
@@ -1073,5 +1138,126 @@ mod tests {
             let (s, e) = (end_point(&p[0]), end_point(&p[p.len() - 1]));
             assert!((s.0 - e.0).abs() < 0.5, "edge {k}: {p:?}");
         }
+    }
+
+    /// The first and the last point of an edge.
+    fn ends_of(p: &[Seg]) -> (P, P) {
+        (end_point(&p[0]), end_point(&p[p.len() - 1]))
+    }
+
+    /// The first and the last point of each run of the stroked paths of an SVG: the ends of the
+    /// edges and of the loops as drawn, and the cuts around their labels.
+    fn svg_ends(svg: &str) -> Vec<P> {
+        let body = svg.split("</desc>").nth(1).unwrap_or(svg);
+        let mut out = Vec::new();
+        for part in body.split("<path d=\"").skip(1) {
+            let (d, rest) = part.split_once('"').unwrap();
+            if !rest.split('>').next().unwrap().contains("stroke-linecap") {
+                continue;
+            }
+            for run in d.split('M').filter(|r| !r.is_empty()) {
+                let nums: Vec<f64> = run
+                    .split(['L', 'C', ' '])
+                    .filter(|t| !t.is_empty())
+                    .map(|t| t.parse().unwrap())
+                    .collect();
+                let n = nums.len();
+                out.push((nums[0], nums[1]));
+                out.push((nums[n - 2], nums[n - 1]));
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn a_solid_edge_carries_the_main_path_before_a_dotted_one() {
+        let flow =
+            parse("flowchart TD\n A[Start] --> B[Next step]\n A -.-> C[Error]\n A -.-> D[Late]\n")
+                .unwrap();
+        let d = choose(&flow, Kind::Flowchart).unwrap();
+        let (s, e) = ends_of(&d.paths[0]);
+        assert!((s.0 - e.0).abs() < 0.5, "{:?}", d.paths[0]);
+    }
+
+    #[test]
+    fn of_2_orders_with_as_many_crossings_the_one_with_fewer_bends_then_narrower_wins() {
+        // Swapping 2 children of the fork keeps its crossings and centres the fork.
+        let text = "graph TD\n R[Start] --> A[one] & B[two] & C[three]\n \
+                    A --> T[Atargetwiderthanits3parentstogetherareveryverywide]\n B --> T\n C --> T\n";
+        let flow = parse(text).unwrap();
+        assert_eq!(measure(&flow, Kind::Flowchart).unwrap().crossings, 0);
+        // The middle child stands under the fork, its edge straight.
+        let d = choose(&flow, Kind::Flowchart).unwrap();
+        let (s, e) = ends_of(&d.paths[1]);
+        assert!((s.0 - e.0).abs() < 0.5, "{:?}", d.paths[1]);
+    }
+
+    /// Each line of the stroked paths of an SVG, from its start to its end, with whether its path
+    /// is dotted.
+    fn svg_lines(svg: &str) -> Vec<(P, P, bool)> {
+        let body = svg.split("</desc>").nth(1).unwrap_or(svg);
+        let mut out = Vec::new();
+        for part in body.split("<path d=\"").skip(1) {
+            let (d, rest) = part.split_once('"').unwrap();
+            let attrs = rest.split('>').next().unwrap();
+            if !attrs.contains("stroke-linecap") {
+                continue;
+            }
+            let dotted = attrs.contains("stroke-dasharray");
+            let mut at = (0.0, 0.0);
+            let mut command = 'M';
+            let mut nums: Vec<f64> = Vec::new();
+            let mut flush = |command: char, nums: &mut Vec<f64>, at: &mut P| {
+                if let Some(q) =
+                    (nums.len() >= 2).then(|| (nums[nums.len() - 2], nums[nums.len() - 1]))
+                {
+                    if command == 'L' {
+                        out.push((*at, q, dotted));
+                    }
+                    *at = q;
+                }
+                nums.clear();
+            };
+            let mut token = String::new();
+            for c in d.chars().chain([' ']) {
+                if c == 'M' || c == 'L' || c == 'C' || c == ' ' {
+                    if !token.is_empty() {
+                        nums.push(token.parse().unwrap());
+                        token.clear();
+                    }
+                    if c != ' ' {
+                        flush(command, &mut nums, &mut at);
+                        command = c;
+                    }
+                } else {
+                    token.push(c);
+                }
+            }
+            flush(command, &mut nums, &mut at);
+        }
+        out
+    }
+
+    /// Where the last line of `p` meets the vertical at `x`: the tip of its head.
+    fn tip_at(p: &[Seg], x: f64) -> P {
+        let (a, b) = match p[p.len() - 1] {
+            Seg::Curve(_, c2, q) => (c2, q),
+            s => (end_point(&p[p.len() - 2]), end_point(&s)),
+        };
+        if (b.0 - a.0).abs() < 1e-9 {
+            return b;
+        }
+        (x, b.1 + (x - b.0) * (b.1 - a.1) / (b.0 - a.0))
+    }
+
+    /// Whether `p` holds a line that is neither along nor across the flow.
+    fn diagonal(p: &[Seg]) -> bool {
+        p.windows(2).any(|w| match w[1] {
+            Seg::Line(q) => {
+                let a = end_point(&w[0]);
+                (q.0 - a.0).abs() >= 0.5 && (q.1 - a.1).abs() >= 0.5
+            }
+            _ => false,
+        })
     }
 }

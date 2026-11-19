@@ -243,29 +243,26 @@ pub fn measure(flow: &Flow, kind: Kind) -> Option<Counted> {
             })
         })
         .count();
-    // Edges that mix diagonal runs with runs along or across the flow, or with curves.
+    // Edges that mix diagonal runs with runs across the flow: a square corner beside a diagonal.
+    let horizontal = flow.direction.horizontal();
     let mixed = d
         .paths
         .iter()
         .filter(|p| {
-            let (mut diagonal, mut square) = (false, false);
+            let (mut diagonal, mut across) = (false, false);
             let mut at = (0.0, 0.0);
             for s in p.iter() {
-                match *s {
-                    Seg::Line(q) => {
-                        let (dx, dy) = ((q.0 - at.0).abs(), (q.1 - at.1).abs());
-                        if dx >= 0.5 && dy >= 0.5 {
-                            diagonal = true;
-                        } else if dx >= 0.5 || dy >= 0.5 {
-                            square = true;
-                        }
+                if let Seg::Line(q) = *s {
+                    let (dx, dy) = ((q.0 - at.0).abs(), (q.1 - at.1).abs());
+                    if dx >= 0.5 && dy >= 0.5 {
+                        diagonal = true;
+                    } else if (if horizontal { dy } else { dx }) >= 0.5 {
+                        across = true;
                     }
-                    Seg::Curve(..) => square = true,
-                    Seg::Move(_) => {}
                 }
                 at = end_point(s);
             }
-            diagonal && square
+            diagonal && across
         })
         .count();
     // Diagonal runs, and their angles.
@@ -282,7 +279,6 @@ pub fn measure(flow: &Flow, kind: Kind) -> Option<Counted> {
         }
     }
     // Ranks of boxes of text whose lengths along the flow differ.
-    let horizontal = flow.direction.horizontal();
     let mut ranks: std::collections::BTreeMap<i64, (f64, f64)> = std::collections::BTreeMap::new();
     for &(c, w, h, text) in &d.boxes {
         if !text {
@@ -311,6 +307,7 @@ pub fn measure(flow: &Flow, kind: Kind) -> Option<Counted> {
             label: None,
             heads: (0.0, 0.0),
             look: e.look(&flow.edges),
+            minor: e.weight == crate::mermaid::canvas::Weight::Dotted,
         })
         .collect();
     let back = layered::back_edges(flow.nodes.len(), &edges_in);
@@ -319,7 +316,13 @@ pub fn measure(flow: &Flow, kind: Kind) -> Option<Counted> {
         .zip(&back)
         .map(|(e, &b)| if b { (e.to, e.from) } else { (e.from, e.to) })
         .collect();
-    let (branches, main) = layered::main_path(flow.nodes.len(), &edges_in, &oriented, &back);
+    let decisions: Vec<bool> = flow
+        .nodes
+        .iter()
+        .map(|v| v.shape == crate::mermaid::graph::Shape::Diamond)
+        .collect();
+    let (branches, main) =
+        layered::main_path(flow.nodes.len(), &edges_in, &oriented, &back, &decisions);
     let (mut spine, mut aligned, mut across) = (0, 0, 0);
     for (k, segs) in d.paths.iter().enumerate() {
         if back[k] {
@@ -362,6 +365,8 @@ pub fn measure(flow: &Flow, kind: Kind) -> Option<Counted> {
             }
         }
     }
+    let (shortest, short) = straight_runs(flow, &d.paths);
+    let (spread, centring) = spread(flow, &d.ends);
     let length = runs
         .iter()
         .flatten()
@@ -385,7 +390,128 @@ pub fn measure(flow: &Flow, kind: Kind) -> Option<Counted> {
         mixed,
         jogs,
         merged,
+        shortest,
+        short,
+        spread,
+        centring,
     })
+}
+
+/// The shortest straight run of the edges `paths` of `flow`, the corners and the heads taken
+/// off, and the count of runs shorter than `layered::MIN_RUN`.
+///
+/// A corner may meet a head or a node without a run between them.
+///
+/// A run is a line or a chain of collinear lines between 2 curves, a move or an end.
+fn straight_runs(flow: &Flow, paths: &[Vec<Seg>]) -> (f64, usize) {
+    let edges = flow.edges.iter().filter(|e| e.from != e.to);
+    let (mut shortest, mut short) = (f64::INFINITY, 0);
+    for (p, edge) in paths.iter().zip(edges) {
+        let mut lens: Vec<f64> = Vec::new();
+        // Whether the last piece was a line, and its heading.
+        let mut open: Option<P> = None;
+        let mut at = (0.0, 0.0);
+        let mut first = true;
+        let mut tail = 0.0;
+        for s in p {
+            match *s {
+                Seg::Line(q) => {
+                    let (dx, dy) = (q.0 - at.0, q.1 - at.1);
+                    let len = (dx * dx + dy * dy).sqrt();
+                    if len > 1e-6 {
+                        let d = (dx / len, dy / len);
+                        match open {
+                            Some(h) if (h.0 - d.0).abs() < 1e-3 && (h.1 - d.1).abs() < 1e-3 => {
+                                *lens.last_mut().unwrap_or(&mut tail) += len;
+                            }
+                            _ => {
+                                lens.push(len);
+                                open = Some(d);
+                            }
+                        }
+                    }
+                }
+                Seg::Curve(..) => open = None,
+                Seg::Move(_) => {
+                    open = None;
+                    if !first {
+                        // A label cut ends a run: the run after it starts anew.
+                        lens.push(f64::NAN);
+                    }
+                }
+            }
+            first = false;
+            at = end_point(s);
+        }
+        // The heads take their length off the runs they end.
+        let starts_straight = matches!(p.get(1), Some(Seg::Line(_)));
+        let ends_straight = matches!(p.last(), Some(Seg::Line(_)));
+        lens.retain(|l| !l.is_nan());
+        if let Some(l) = lens.first_mut().filter(|_| starts_straight) {
+            *l -= head_length(edge.from_end);
+        }
+        if let Some(l) = lens.last_mut().filter(|_| ends_straight) {
+            *l -= head_length(edge.to_end);
+        }
+        // A run of no length is no run: the corner meets the head or the node.
+        for l in lens.into_iter().filter(|&l| l > 0.05) {
+            shortest = shortest.min(l);
+            short += usize::from(l < layered::MIN_RUN - 0.05);
+        }
+    }
+    (shortest, short)
+}
+
+/// How evenly the neighbours of a node in one rank spread around it: the largest difference
+/// between 2 gaps of neighbours side by side, and the largest distance across between the
+/// middle of their span and the node.
+///
+/// A gap runs between the facing sides of 2 neighbours.
+/// The neighbours of a node are its sources, or its targets, in one rank.
+fn spread(flow: &Flow, ends: &[[(P, f64, f64); 2]]) -> (f64, f64) {
+    let horizontal = flow.direction.horizontal();
+    // Across and along of a point, and the extent across of a box.
+    let split = |c: P, w: f64, h: f64| {
+        if horizontal {
+            (c.1, c.0, h)
+        } else {
+            (c.0, c.1, w)
+        }
+    };
+    type Fans = std::collections::BTreeMap<(i64, i64, i64, bool), (f64, Vec<(f64, f64)>)>;
+    let mut fans: Fans = std::collections::BTreeMap::new();
+    let key = |v: f64| (v * 10.0).round() as i64;
+    for pair in ends {
+        for (k, inward) in [(1, true), (0, false)] {
+            let (node, other) = (pair[k], pair[1 - k]);
+            let (c, _, _) = split(node.0, node.1, node.2);
+            let (oc, oa, ow) = split(other.0, other.1, other.2);
+            let (na, nl) = (node.0, split(node.0, node.1, node.2).1);
+            let entry = fans
+                .entry((key(na.0), key(na.1), key(oa - nl), inward))
+                .or_insert((c, Vec::new()));
+            if !entry.1.iter().any(|&(x, _)| (x - oc).abs() < 0.05) {
+                entry.1.push((oc, ow));
+            }
+        }
+    }
+    let (mut spread, mut centring) = (0.0f64, 0.0f64);
+    for (c, mut list) in fans.into_values() {
+        if list.len() < 2 {
+            continue;
+        }
+        list.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let gaps: Vec<f64> = list
+            .windows(2)
+            .map(|w| (w[1].0 - w[1].1 / 2.0) - (w[0].0 + w[0].1 / 2.0))
+            .collect();
+        let most = gaps.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        let least = gaps.iter().copied().fold(f64::INFINITY, f64::min);
+        spread = spread.max(most - least);
+        let middle = (list[0].0 + list[list.len() - 1].0) / 2.0;
+        centring = centring.max((middle - c).abs());
+    }
+    (spread, centring)
 }
 
 /// The ends of a side of a node and where its ports lie along it.
@@ -417,12 +543,20 @@ pub struct Counted {
     pub spine: usize,
     pub aligned: usize,
     pub across: usize,
-    /// Edges that mix a diagonal with runs along or across the flow, or with curves.
+    /// Edges that mix a diagonal with a run across the flow.
     pub mixed: usize,
     /// Steps shorter than `JOG` between 2 parallel runs of one edge.
     pub jogs: usize,
     /// Edges that share their last run and their head with another edge.
     pub merged: usize,
+    /// The shortest straight run of an edge without its corners and heads, and the count of
+    /// runs shorter than `layered::MIN_RUN`.
+    pub shortest: f64,
+    pub short: usize,
+    /// The largest difference between 2 gaps of the neighbours of a node in one rank, and the
+    /// largest distance across between the middle of their span and the node.
+    pub spread: f64,
+    pub centring: f64,
 }
 
 /// The length under which a step between 2 parallel runs counts as a jog.
@@ -436,5 +570,6 @@ fn intersect(a: P, b: P, c: P, d: P) -> bool {
     }
     let t = ((c.0 - a.0) * (d.1 - c.1) - (c.1 - a.1) * (d.0 - c.0)) / den;
     let u = ((c.0 - a.0) * (b.1 - a.1) - (c.1 - a.1) * (b.0 - a.0)) / den;
-    (0.0..1.0).contains(&t) && (0.0..1.0).contains(&u)
+    // 2 lines that leave 1 point do not cross there.
+    (0.0..1.0).contains(&t) && (0.0..1.0).contains(&u) && (t > 1e-9 || u > 1e-9)
 }

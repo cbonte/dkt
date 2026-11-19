@@ -197,13 +197,27 @@ impl Layout<'_> {
 
     pub(super) fn sweep(&mut self, downward: bool) {
         let n = self.order.len();
-        let gkey = self.group_keys();
         let ranks: Vec<usize> = if downward {
             (1..n).collect()
         } else {
             (0..n.saturating_sub(1)).rev().collect()
         };
-        for r in ranks {
+        self.sweep_ranks(&ranks, downward);
+    }
+
+    /// Orders the ranks after `fixed` by their neighbours before them, then the ranks before it
+    /// by their neighbours after them: rank `fixed` keeps its order.
+    pub(super) fn sweep_from(&mut self, fixed: usize) {
+        let n = self.order.len();
+        self.sweep_ranks(&(fixed + 1..n).collect::<Vec<_>>(), true);
+        self.sweep_ranks(&(0..fixed).rev().collect::<Vec<_>>(), false);
+    }
+
+    /// Orders each of `ranks` in turn by the mean place of its neighbours in the rank before it,
+    /// or after it.
+    fn sweep_ranks(&mut self, ranks: &[usize], downward: bool) {
+        let gkey = self.group_keys();
+        for &r in ranks {
             let fixed = if downward { r - 1 } else { r + 1 };
             let mut pos = BTreeMap::new();
             for (p, &i) in self.order[fixed].iter().enumerate() {

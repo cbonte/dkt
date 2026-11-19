@@ -176,9 +176,12 @@ type Tried = (
     Vec<(usize, usize)>,
 );
 
-/// A label that waits for every route: the path of its edge, the cells of the path shared with
-/// other edges, and the lines of the text.
-type Waiting = (Vec<(usize, usize)>, Vec<bool>, Vec<String>);
+/// What an edge draws, its target, its role on the main path and whether it closes a cycle:
+/// only edges of one kind share a cell, a line or a head.
+type EdgeKind = (usize, usize, bool, bool);
+
+/// A label that waits for every route: the path of its edge and the lines of the text.
+type Waiting = (Vec<(usize, usize)>, Vec<String>);
 
 /// The width of the widest of `lines`.
 fn lines_width(lines: &[String]) -> usize {
@@ -334,6 +337,46 @@ fn sizes(flow: &Flow, texts: &[Vec<String>]) -> Vec<(usize, usize)> {
         .collect()
 }
 
+/// The sizes of the nodes grown so that the side where edges arrive holds a cell for each kind
+/// of edge, a free cell between 2 of them: the kinds differ by what they draw and by their role
+/// on the main path.
+///
+/// A diamond keeps its size: its sides meet edges at their vertices.
+fn kind_room(
+    flow: &Flow,
+    sizes: &[(usize, usize)],
+    back: &[bool],
+    main: &[bool],
+) -> Vec<(usize, usize)> {
+    let horizontal = flow.direction.horizontal();
+    let mut kinds: Vec<Vec<(usize, bool)>> = vec![Vec::new(); flow.nodes.len()];
+    for (e, edge) in flow.edges.iter().enumerate() {
+        let kind = (
+            edge.look(&flow.edges),
+            main.get(e).copied().unwrap_or(false),
+        );
+        if edge.from != edge.to && !back[e] && !kinds[edge.to].contains(&kind) {
+            kinds[edge.to].push(kind);
+        }
+    }
+    sizes
+        .iter()
+        .zip(&kinds)
+        .zip(&flow.nodes)
+        .map(|((&(w, h), k), node)| {
+            if k.len() < 2 || node.shape == Shape::Diamond {
+                return (w, h);
+            }
+            let least = 2 * k.len() + 1;
+            if horizontal {
+                (w, h.max(least))
+            } else {
+                (w.max(least), h)
+            }
+        })
+        .collect()
+}
+
 /// The ranks, the order and the positions across that the layered layout gives the nodes, in
 /// cells, so that the grid drawing crosses as few edges as the vector one and keeps a chain
 /// straight.
@@ -377,6 +420,7 @@ fn plan(flow: &Flow, sizes: &[(usize, usize)]) -> Option<Plan> {
             }),
             heads: (0.0, 0.0),
             look: e.look(&flow.edges),
+            minor: e.weight == Weight::Dotted,
         })
         .collect();
     let input = Input {
@@ -434,15 +478,18 @@ fn gaps(flow: &Flow, back: &[bool], rank: &[usize], depth: usize) -> Vec<usize> 
     gaps
 }
 
-/// Writes the lines of `label` beside a straight run of `path`, the longest first, away from the
-/// cells that `joined` marks as shared with other edges while a run without them has room.
+/// Writes the lines of `label` beside a straight run of `path`, the longest first, and returns
+/// the cells of `path` that the run spans. `None` when no run has room.
+///
+/// The runs without the cells that `joined` marks as shared with other edges come first.
+/// A run with them holds the label only when no other run has room.
 /// The lines are centred on each other, one per row.
 fn place_label(
     canvas: &mut Canvas,
     path: &[(usize, usize)],
     joined: &[bool],
     label: &[String],
-) -> bool {
+) -> Option<std::ops::RangeInclusive<usize>> {
     let width = lines_width(label);
     let rows = label.len();
     // The straight runs of the path, as ranges of its cells, and whether they hold shared cells.
@@ -458,11 +505,15 @@ fn place_label(
         }
     }
     spans.sort_by_key(|(r, shared)| (*shared, std::cmp::Reverse(r.end() - r.start())));
-    let runs: Vec<&[(usize, usize)]> = spans.iter().map(|(r, _)| &path[r.clone()]).collect();
-    // First with a blank cell on each side of the label, then without. Along a run, the
-    // positions closest to its middle come first.
-    for margin in [1, 0] {
-        for run in &runs {
+    // The runs of the edge alone, then the shared ones. Each first with a blank cell on each
+    // side of the label, then without. Along a run, the positions closest to its middle come
+    // first.
+    let tries = [false, true]
+        .into_iter()
+        .flat_map(|shared| [(shared, 1), (shared, 0)]);
+    for (shared, margin) in tries {
+        for (span, _) in spans.iter().filter(|s| s.1 == shared) {
+            let run = &path[span.clone()];
             let (first, last) = (run[0], run[run.len() - 1]);
             let mut candidates: Vec<(usize, usize, usize)> = Vec::new();
             if first.1 == last.1 {
@@ -501,12 +552,12 @@ fn place_label(
                             (lx..lx + used).map(|cx| (cx, y + k)).collect();
                         canvas.tint(&cells, tint::LABEL);
                     }
-                    return true;
+                    return Some(span.clone());
                 }
             }
         }
     }
-    false
+    None
 }
 
 /// Places the nodes: each layer in its band along the flow, each node across at the position of
@@ -779,6 +830,14 @@ pub fn draw(flow: &Flow, width: usize, opts: &RenderOptions) -> Option<Drawing> 
     let old_layers = swept_layers(flow, &old_back, &old_rank);
     let planned = plan(flow, &sizes);
     let main = planned.as_ref().map(|p| p.main.clone()).unwrap_or_default();
+    // A node grows to give each kind of edge that arrives at it a cell of its own.
+    let roomy = kind_room(flow, &sizes, &old_back, &main);
+    let (sizes, planned) = if roomy == sizes {
+        (sizes, planned)
+    } else {
+        let planned = plan(flow, &roomy);
+        (roomy, planned)
+    };
     let reference = render(
         flow,
         width,
@@ -975,6 +1034,14 @@ fn render(
     for list in sharing.values_mut() {
         list.sort();
     }
+    let kind = |e: usize| -> EdgeKind {
+        (
+            flow.edges[e].look(&flow.edges),
+            flow.edges[e].to,
+            main.get(e).copied().unwrap_or(false),
+            back[e],
+        )
+    };
     // Edges that leave a side each take their cell. Edges that arrive meet in one cell: with
     // split ends, the cell of an edge that comes straight from the node it leaves, else the
     // middle.
@@ -1002,9 +1069,23 @@ fn render(
                 .min_by_key(|&c| (c.abs_diff(middle), c))
                 .unwrap_or(middle);
             let leaving = split && list.iter().all(|l| l.2);
+            // Arrivals of one kind meet in one cell: several kinds take a cell each, in the
+            // order of their first edges.
+            let mut kinds: Vec<EdgeKind> = Vec::new();
+            for &(_, e, _) in list.iter() {
+                if !kinds.contains(&kind(e)) {
+                    kinds.push(kind(e));
+                }
+            }
+            let kind_cells = (arriving && kinds.len() > 1)
+                .then(|| slots(&placed[node], side, kinds.len()))
+                .flatten();
             for (i, &(_, e, from)) in list.iter().enumerate() {
-                let c = match &cells {
-                    Some(c) if leaving => c[i],
+                let c = match (&cells, &kind_cells) {
+                    (Some(c), _) if leaving => c[i],
+                    (_, Some(k)) if arriving => {
+                        k[kinds.iter().position(|&t| t == kind(e)).unwrap_or(0)]
+                    }
                     _ if arriving => meet,
                     _ => middle,
                 };
@@ -1086,13 +1167,15 @@ fn render(
     let mut tally = super::Tally::default();
     let mut search = Search::default();
     let mut deferred: Vec<Waiting> = Vec::new();
-    // The edges whose lines each cell holds: one class of edges toward the same node and of
-    // the same look, which later edges of that class may join, or none to join.
-    let mut class: Vec<Option<Option<(usize, usize)>>> = vec![None; cw * ch];
+    // The edges whose lines each cell holds: one class of edges of one kind, which later edges
+    // of that kind may join, or none to join.
+    let mut class: Vec<Option<Option<EdgeKind>>> = vec![None; cw * ch];
+    // The cells where an edge joined the lines of others.
+    let mut merged = vec![false; cw * ch];
     for (e, (edge, &(out, first_side))) in flow.edges.iter().zip(&sides).enumerate() {
-        // An edge toward a node joins the lines of the edges of its look toward it, but not a
-        // back edge, and no edge joins one with a label.
-        let key = (edge.to, edge.look(&flow.edges));
+        // An edge toward a node joins the lines of the edges of its kind toward it, but not a
+        // back edge.
+        let key = kind(e);
         let share: Vec<bool> = if back[e] {
             Vec::new()
         } else {
@@ -1155,11 +1238,22 @@ fn render(
         }
         let (_, in_side, source, target, path) = best?;
         let arrive = in_side.opposite();
-        let joined: Vec<bool> = path
+        let mut joined: Vec<bool> = path
             .iter()
             .map(|&(x, y)| share.get(y * cw + x).copied().unwrap_or(false))
             .collect();
-        let alone = !back[e] && edge.text().is_none();
+        // An end cell that edges of the same kind share is a shared cell too.
+        let end_shared = at[e].1.is_some()
+            && (0..flow.edges.len()).any(|f| {
+                f != e && kind(f) == key && sides[f].1 == in_side && at[f].1 == at[e].1 && !back[f]
+            });
+        if let Some(last) = joined.last_mut() {
+            *last |= end_shared;
+        }
+        let alone = !back[e];
+        for (&(x, y), &j) in path.iter().zip(&joined) {
+            merged[y * cw + x] |= j;
+        }
         for &(x, y) in &path {
             let c = &mut class[y * cw + x];
             *c = match *c {
@@ -1204,16 +1298,19 @@ fn render(
         // steps around a label.
         if let Some(label) = edge.text() {
             if split {
-                deferred.push((path, joined, label));
-            } else if !place_label(&mut canvas, &path, &joined, &label) {
-                return None;
+                deferred.push((path, label));
+            } else {
+                let run = place_label(&mut canvas, &path, &joined, &label)?;
+                // No later edge joins the run that holds the label.
+                for &(x, y) in &path[run] {
+                    class[y * cw + x] = Some(None);
+                }
             }
         }
     }
-    for (path, joined, label) in &deferred {
-        if !place_label(&mut canvas, path, joined, label) {
-            return None;
-        }
+    for (path, label) in &deferred {
+        let joined: Vec<bool> = path.iter().map(|&(x, y)| merged[y * cw + x]).collect();
+        place_label(&mut canvas, path, &joined, label)?;
     }
     let lines = canvas.render_lines(
         &opts.glyphs,
@@ -1262,6 +1359,56 @@ mod tests {
                 .map(|l| l.iter().map(|s| s.text.as_str()).collect::<String>() + "\n")
                 .collect(),
         )
+    }
+
+    /// The grid drawing of `src` in box-drawing characters.
+    fn draw_boxes(src: &str) -> String {
+        let opts = RenderOptions {
+            glyphs: crate::options::Glyphs::unicode(),
+            ..RenderOptions::plain(40)
+        };
+        let lines = draw(&parse(src).unwrap(), 40, &opts).unwrap().lines;
+        lines
+            .iter()
+            .map(|l| l.iter().map(|s| s.text.as_str()).collect::<String>() + "\n")
+            .collect()
+    }
+
+    #[test]
+    fn edges_of_another_kind_arrive_apart() {
+        // A solid and a dotted edge reach the top of C in 2 cells, each with its head.
+        let out = draw_boxes("graph TD\n A --> C\n B -.-> C\n");
+        let heads = out.lines().find(|l| l.contains('▼')).unwrap();
+        assert_eq!(heads.matches('▼').count(), 2, "{out}");
+        // Edges of one kind still meet.
+        let out = draw_boxes("graph TD\n A --> C\n B --> C\n");
+        let heads = out.lines().find(|l| l.contains('▼')).unwrap();
+        assert_eq!(heads.matches('▼').count(), 1, "{out}");
+    }
+
+    #[test]
+    fn a_label_stays_before_the_point_where_its_edge_merges() {
+        // B joins the run of the labelled edge from D: the label stays beside the run of D
+        // alone, before the join.
+        let out = draw_boxes("graph TD\n D -->|lbl| C\n B --> C\n");
+        let rows: Vec<Vec<char>> = out.lines().map(|l| l.chars().collect()).collect();
+        // The join is the turn just above the head.
+        let head = rows.iter().position(|r| r.contains(&'▼')).unwrap();
+        let join = rows[head - 1].iter().position(|&x| x == '┬').unwrap();
+        let label = rows
+            .iter()
+            .find_map(|r| r.windows(3).position(|w| w == ['l', 'b', 'l']))
+            .unwrap();
+        assert!(label + 3 < join, "{out}");
+        // The label of an edge that joins others stays on its own run too.
+        let out = draw_boxes("graph TD\n B --> C\n D -->|lbl| C\n");
+        let rows: Vec<Vec<char>> = out.lines().map(|l| l.chars().collect()).collect();
+        let label = rows
+            .iter()
+            .position(|r| r.windows(3).any(|w| w == ['l', 'b', 'l']))
+            .unwrap();
+        let head = rows.iter().position(|r| r.contains(&'▼')).unwrap();
+        assert!(label < head - 1, "{out}");
     }
 
     #[test]

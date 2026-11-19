@@ -72,6 +72,7 @@
 
 ## Fixed
 
+- html: route the edges of a diagram straight and from distinct points.
 - html: read the text of a Mermaid link that touches its lines.
 - site: stop the build on a key that [site] does not have.
 - html: break the labels of every Mermaid diagram at a br tag.

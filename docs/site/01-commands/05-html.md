@@ -122,7 +122,7 @@ The figure is a vector drawing made for the page:
 | -------- | --------------------------------------------------------------------------------------- |
 | Layout   | nodes in ranks along the direction of the diagram, ordered to cross as few edges as can |
 | Nodes    | boxes sized by their text, in the shape that the source names                           |
-| Edges    | square lines that go around the nodes, with their heads and their line style            |
+| Edges    | square lines and diagonals around the nodes, with their heads and their line style      |
 | Labels   | text in a tinted pill on the edge, which stops on each side of it                       |
 | Text     | a sans-serif font, wrapped at `<br/>` and past a width                                  |
 | Size     | the natural size, scaled down to the width of the column and never scaled up            |
@@ -133,10 +133,53 @@ A flowchart may hold subgraphs, nested or not.
 Each one is a titled box around its nodes, and an edge may cross its border.  
 The shapes are the rectangle, the rounded box, the stadium, the circle, the double circle, the diamond, the hexagon, the subroutine, the cylinder, the flag, the parallelograms and the trapezoids.  
 A link may be solid, dotted or thick, with an arrow, a circle or a cross at either end.  
-A link `~~~` places its nodes and draws nothing.
+A link `~~~` places its nodes and draws nothing.  
+A solid link carries the main line of the flow before a dotted one.
+
+The layout follows these rules, in the vector drawing and in the terminal:
+
+1. Edges cross as little as the layout allows.
+2. An edge takes no bend it does not need.
+3. An edge starts and ends at the middle of a side, or near it when edges share the side.
+4. The main path leaves a node by the side that faces the flow and arrives at the facing side of the next node. It runs straight, in line with the main path before it.
+5. A side branch leaves its node by a side across the flow, on a straight line.
+6. Boxes keep their shape. The boxes of one rank share their size along the flow.
+7. An edge that leaves a node by one side and comes back arrives by that same side.
+8. The terminal merges edges the way the vector drawing does.
+
+The vector drawing also follows these rules:
+
+1. Every square corner has the same radius.
+2. A diagonal is 1 straight line at a multiple of 15 degrees. Rounded corners may join diagonals.
+3. An edge is made of square bends, or of diagonals joined by rounded corners. It never mixes a square corner with a diagonal.
+4. A decision keeps its main path straight out of its vertex that faces the flow: the bottom one in a vertical diagram.
+5. A decision takes diagonals only when all of its edges are diagonals.
+6. A box with 2 or more targets of equal weight stands centred between them.
+7. Diagonals that leave a box start from 1 point: the port of its edge that runs straight, else the middle of its side.
+8. A box with 2 targets of equal weight, each reached by that box alone, stands so that both diagonals end at the middles of their targets. The gap after the box grows by up to 1 port gap for that.
+9. An edge alone on a side ends at the middle of that side when an angle at a multiple of 15 degrees reaches it.
+10. 2 diagonals of one kind into a box, none of them straight, share the middle of its side.
+11. The sources of such a pair stand far enough apart for their diagonals to keep a multiple of 15 degrees.
+12. 3 or more edges of one kind into a box arrive at separate points around its middle. When a diagonal would be steeper than 45 degrees or 2 heads would meet, they join 1 shared run with rounded corners instead, which ends in 1 head at the middle of the side.
+13. A long edge runs straight out of the port of its source.
+14. Long edges of one kind into a box end with a rounded corner and a diagonal into the side that faces the flow.
+15. A box that no edge leaves takes those long edges by its sides across the flow instead, with 1 rounded corner each, when they have the room.
+16. A line runs up to the border of the pill of its label.
+
+Edges merge under these rules:
+
+- Edges merge only when they are of one kind: the same colour or role, the same line, the same heads and the same direction.
+- An edge with a label merges too, and its label stays on its own part of the edge, before the merge point.
+- Diagonals of one kind that converge on a node outside a fan may bend with a rounded corner into one shared run along the flow, which ends in 1 head. They merge only where their diagonals are no steeper than apart.
+
+A straight run of an edge, its corners and heads aside, is at least as long as the gap between 2 edges side by side.  
+A step too short or too cramped for 2 corners and their runs becomes 1 straight diagonal when one fits at a multiple of 15 degrees.  
+A gap between 2 ranks widens when a run needs more room.  
+Of 2 orders of the nodes with as many crossings, the layout takes the one with fewer bends, then the smaller drawing.
 
 A diagram keeps the direction of its source.  
 One wider than the column is laid out more compactly first: smaller gaps, smaller padding and narrower lines of text.  
+A label of an edge keeps its longer lines when the drawing still fits the column.  
 What is still too wide is scaled down.
 
 A sequence diagram draws its participants and actors, the messages with their heads, the messages to oneself, the notes, the bars of `activate` and of `+` and `-`, and the blocks `loop`, `alt`, `opt`, `par`, `critical`, `break` and `rect` with their sections.  

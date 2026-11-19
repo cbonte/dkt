@@ -156,13 +156,21 @@ pub struct Counts {
     pub spine: usize,
     pub aligned: usize,
     pub across: usize,
-    /// Edges of the vector drawing that mix a diagonal with square runs or curves.
+    /// Edges of the vector drawing that mix a diagonal with a run across the flow.
     pub mixed: usize,
     /// Short steps between 2 parallel runs of one edge: under the jog length in the vector
     /// drawing, of at most the grid jog length in the grid.
     pub jogs: usize,
     /// Edges that share their last run and head with another edge.
     pub merged: usize,
+    /// The shortest straight run of an edge without its corners and heads, and the runs
+    /// shorter than the least a run keeps, in the vector drawing.
+    pub shortest: f64,
+    pub short: usize,
+    /// The largest difference between 2 gaps of the neighbours of a node in one rank, and the
+    /// largest distance across from the middle of their span to the node, in the vector drawing.
+    pub spread: f64,
+    pub centring: f64,
 }
 
 /// Draws the Graphviz DOT graph `code` within `width` columns. `None` when the graph is not
@@ -226,6 +234,10 @@ pub fn measure(code: &str) -> Measure {
                 mixed: 0,
                 jogs: grid_jogs(&d),
                 merged: grid_merged(&d),
+                shortest: f64::INFINITY,
+                short: 0,
+                spread: 0.0,
+                centring: 0.0,
             })
         }
         _ => None,
@@ -249,6 +261,10 @@ pub fn measure(code: &str) -> Measure {
             mixed: c.mixed,
             jogs: c.jogs,
             merged: c.merged,
+            shortest: c.shortest,
+            short: c.short,
+            spread: c.spread,
+            centring: c.centring,
         }),
         grid,
     }

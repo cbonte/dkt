@@ -207,10 +207,12 @@ impl Layout<'_> {
                 if !movable(v) {
                     continue;
                 }
-                let Some(u) = middle(&self.up[v]) else {
+                // A node whose arrivals merge lines up with the lane they join.
+                let lane = self.merge_lane(v);
+                let Some(u) = lane.or_else(|| middle(&self.up[v])) else {
                     continue;
                 };
-                if middle(&self.down[u]) != Some(v)
+                if lane.is_none() && middle(&self.down[u]) != Some(v)
                     || block[u] == block[v]
                     || last.is_some_and(|l| pos[u] <= l)
                 {
@@ -277,13 +279,42 @@ impl Layout<'_> {
                     match self.items[i].kind {
                         Kind::Border(g, right) => list.push(Pull::Hug(g, right)),
                         _ => {
+                            let lane = self.merge_lane(i);
                             for &j in self.up[i].iter().chain(&self.down[i]) {
-                                if block[j] != b && !self.loose(i, j) {
+                                if block[j] == b {
+                                    continue;
+                                }
+                                // A node whose arrivals merge stands under their shared lane.
+                                if let Some(l) = lane
+                                    && self.up[i].contains(&j)
+                                {
+                                    if j == l {
+                                        list.push(Pull::Link(block[j], weight_of(i, j), 0.0));
+                                    }
+                                    continue;
+                                }
+                                if !self.loose(i, j) {
                                     list.push(Pull::Link(
                                         block[j],
                                         weight_of(i, j),
                                         self.want(i, j),
                                     ));
+                                } else if let Some((m, inner)) = self.mirror(i, j)
+                                    && block[m] != b
+                                    && self.loose(m, j)
+                                {
+                                    // Opposite its mirror, and packed toward the middle.
+                                    let w = weight_of(i, j);
+                                    list.push(Pull::Mirror(block[j], block[m], w));
+                                    if block[inner] != b {
+                                        list.push(Pull::Link(block[inner], w, 0.0));
+                                    }
+                                } else if let Some((m, _)) = self.mirror(j, i)
+                                    && block[m] != b
+                                    && block[j] != block[m]
+                                    && self.loose(m, i)
+                                {
+                                    list.push(Pull::Mid(block[j], block[m], weight_of(i, j)));
                                 }
                             }
                         }
@@ -308,6 +339,14 @@ impl Layout<'_> {
                         }
                         Pull::Link(j, w, want) => {
                             sum += w * (x[j] + want);
+                            wsum += w;
+                        }
+                        Pull::Mirror(j, m, w) => {
+                            sum += w * (2.0 * x[j] - x[m]);
+                            wsum += w;
+                        }
+                        Pull::Mid(a, c, w) => {
+                            sum += w * (x[a] + x[c]) / 2.0;
                             wsum += w;
                         }
                     }
@@ -412,6 +451,22 @@ impl Layout<'_> {
                         };
                     sum += x[block[p]] + offset;
                     n += 1.0;
+                } else if others.is_empty() {
+                    // Linked by sides across the flow only: opposite a sibling around the
+                    // common neighbour.
+                    for &j in near.iter().filter(|&&j| block[j] != b && !border(j)) {
+                        if let Some((m, _)) = self
+                            .mirror(i, j)
+                            .filter(|&(m, _)| block[m] != b && self.loose(m, j))
+                        {
+                            sum += 2.0 * x[block[j]] - x[block[m]];
+                            n += 1.0;
+                        }
+                    }
+                } else if let Some(l) = self.merge_lane(i).filter(|_| downward) {
+                    // Under the lane its arrivals merge into.
+                    sum += x[block[l]];
+                    n += 1.0;
                 } else if downward {
                     // At the median of several parents.
                     if !others.is_empty() {
@@ -472,6 +527,126 @@ impl Layout<'_> {
         })
     }
 
+    /// Whether the forward edges on one side of node `i`, the side toward the rank before with
+    /// `up`, form a fan that keeps off the sides across the flow.
+    ///
+    /// A fan holds at least 2 edges to the neighbouring rank of nodes, of one line, heads and
+    /// direction, and of one role on the main path when they arrive.
+    /// So do arrivals that join the lane of one of them.
+    /// A diamond keeps its vertices for its edges.
+    pub(super) fn merges(&self, i: usize, up: bool) -> bool {
+        let Kind::Node(v) = self.items[i].kind else {
+            return false;
+        };
+        if self.input.nodes[v].outline == Outline::Diamond {
+            return false;
+        }
+        if up && self.merge_lane(i).is_some() {
+            return true;
+        }
+        let links = if up { &self.up[i] } else { &self.down[i] };
+        let edges: Option<Vec<usize>> = links
+            .iter()
+            .filter(|&&j| !matches!(self.items[j].kind, Kind::Border(..)))
+            .map(|&j| match self.items[j].kind {
+                Kind::Dummy(e) if !self.kinds[e].2 => Some(e),
+                _ => None,
+            })
+            .collect();
+        let Some(edges) = edges else {
+            return false;
+        };
+        let short = |e: usize| {
+            self.items
+                .iter()
+                .filter(|item| item.kind == Kind::Dummy(e))
+                .count()
+                == 1
+        };
+        let kind = |e: usize| {
+            let (look, main, back) = self.kinds[e];
+            (look, main && up, back)
+        };
+        edges.len() >= 2 && edges.iter().all(|&e| short(e) && kind(e) == kind(edges[0]))
+    }
+
+    /// Whether the arrivals at node `i` share the middle of its side: they join the lane of one
+    /// of them.
+    pub(super) fn shares(&self, i: usize) -> bool {
+        match self.items[i].kind {
+            Kind::Node(v) => {
+                self.input.nodes[v].outline != Outline::Diamond && self.merge_lane(i).is_some()
+            }
+            _ => false,
+        }
+    }
+
+    /// The lane that the edges arriving at node `i` from the rank before join: the edges are
+    /// forward and of one kind, at least 2, and one of them runs over more ranks than any other.
+    /// The others merge into it, and the node stands under it.
+    pub(super) fn merge_lane(&self, i: usize) -> Option<usize> {
+        if !matches!(self.items[i].kind, Kind::Node(_)) {
+            return None;
+        }
+        let ups: Vec<(usize, usize)> = self.up[i]
+            .iter()
+            .filter(|&&j| !matches!(self.items[j].kind, Kind::Border(..)))
+            .map(|&j| match self.items[j].kind {
+                Kind::Dummy(e) => Some((j, e)),
+                _ => None,
+            })
+            .collect::<Option<_>>()?;
+        let (_, first) = *ups.first()?;
+        let kind = self.kinds[first];
+        if ups.len() < 2 || kind.2 || ups.iter().any(|&(_, e)| self.kinds[e] != kind) {
+            return None;
+        }
+        let span = |e: usize| {
+            self.items
+                .iter()
+                .filter(|item| item.kind == Kind::Dummy(e))
+                .count()
+        };
+        let longest = ups.iter().map(|&(_, e)| span(e)).max()?;
+        let mut top = ups.iter().filter(|&&(_, e)| span(e) == longest);
+        let lane = top.next()?.0;
+        top.next().is_none().then_some(lane)
+    }
+
+    /// The sibling that `i` faces around its neighbour `j`, and the next sibling of `i` toward
+    /// the middle. The siblings are the neighbours of `j` on the side of `i`, in their order.
+    /// `None` for the middle one and for a neighbour alone.
+    pub(super) fn mirror(&self, i: usize, j: usize) -> Option<(usize, usize)> {
+        let links = if self.up[j].contains(&i) {
+            &self.up[j]
+        } else {
+            &self.down[j]
+        };
+        let r = self.items[i].rank;
+        let mut list: Vec<usize> = links
+            .iter()
+            .copied()
+            .filter(|&l| !matches!(self.items[l].kind, Kind::Border(..)))
+            .collect();
+        list.sort_by_key(|&l| self.order[r].iter().position(|&o| o == l).unwrap_or(0));
+        let k = list.iter().position(|&l| l == i)?;
+        let n = list.len();
+        let m = list[n - 1 - k];
+        let inner = if 2 * k + 1 < n {
+            list[k + 1]
+        } else {
+            list[k.saturating_sub(1)]
+        };
+        // Siblings that reach `j` by sides across the flow face each other only from opposite
+        // sides.
+        let sides = self.sides.borrow();
+        let opposite = match (sides.get(&(j, i)), sides.get(&(j, m))) {
+            (Some(a), Some(b)) => a != b,
+            _ => true,
+        };
+        (m != i && opposite).then_some((m, inner))
+    }
+
     /// Whether the link between `i` and `j` leaves or reaches a node by a side across the flow and
     /// asks no position: a fork keeps its pull.
     pub(super) fn loose(&self, i: usize, j: usize) -> bool {
@@ -498,6 +673,11 @@ impl Layout<'_> {
         let Kind::Node(v) = self.items[i].kind else {
             return 0.0;
         };
+        // Arrivals that share a lane, and the arrivals of a fan, aim at the middle of the side:
+        // the node stands centred on them.
+        if self.up[i].contains(&j) && (self.shares(i) || self.merges(i, true)) {
+            return 0.0;
+        }
         let links = if self.down[i].contains(&j) {
             &self.down[i]
         } else {
@@ -663,6 +843,12 @@ impl Layout<'_> {
 pub(super) enum Pull {
     /// A group border, toward what its group holds: the group and the side.
     Hug(usize, bool),
+    /// A link by a side across the flow, toward the mirror of a sibling around their common
+    /// neighbour: that neighbour, the sibling and the weight.
+    Mirror(usize, usize, f64),
+    /// A node linked by sides across the flow, toward the middle of 2 siblings that face each
+    /// other around it: the 2 siblings and the weight.
+    Mid(usize, usize, f64),
     /// A link to another block: that block, the weight, and the offset wanted from it.
     Link(usize, f64, f64),
 }
