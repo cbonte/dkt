@@ -66,7 +66,7 @@ A short document, read in the terminal.
 ```
 
 A Mermaid block is drawn with box characters, as above, for flowcharts, sequence diagrams, state
-diagrams, class diagrams, entity-relationship diagrams and pie charts.
+diagrams, class diagrams, entity-relationship diagrams, pie charts and gantt charts.
 
 Other options of the command:
 

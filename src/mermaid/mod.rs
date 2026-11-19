@@ -5,6 +5,7 @@ mod class;
 mod dot;
 mod er;
 mod flow;
+mod gantt;
 mod graph;
 mod parse;
 mod pie;
@@ -55,6 +56,9 @@ fn draw(code: &str, width: usize, opts: &RenderOptions) -> Option<Drawn> {
     }
     if first.split_whitespace().next() == Some("pie") {
         return pie::render(code, width, opts).map(Drawn::Chart);
+    }
+    if first == "gantt" {
+        return gantt::render(code, width, opts).map(Drawn::Chart);
     }
     let flow = match first.split_whitespace().next() {
         Some("stateDiagram" | "stateDiagram-v2") => state::parse(code)?,
@@ -520,6 +524,21 @@ mod tests {
             let _ = svg_dot(src);
             let _ = render_dot(src, 400, &opts);
             let _ = render_dot(src, 20, &opts);
+        }
+    }
+
+    #[test]
+    fn unknown_syntax_stays_a_code_block() {
+        let opts = RenderOptions::plain(200);
+        for code in [
+            "journey\n title A\n section S\n Do: 5: Me\n",
+            "gantt\n title Only a title\n",
+            "gantt\n A :someday, 1d\n",
+            "gantt\n not a task\n",
+            "stateDiagram-v2\n note right of A: x\n",
+        ] {
+            assert!(svg(code).is_none(), "{code}");
+            assert!(render(code, 200, &opts).is_none(), "{code}");
         }
     }
 }

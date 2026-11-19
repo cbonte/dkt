@@ -234,6 +234,7 @@ The page draws these diagrams:
 - class diagrams
 - entity-relationship diagrams
 - pie charts
+- gantt charts
 
 A block of another kind stays a code block.
 
@@ -255,6 +256,19 @@ pie title Where the time goes
     "Checking" : 30
     "Publishing" : 15
 ```
+
+```mermaid
+gantt
+    title A release
+    dateFormat YYYY-MM-DD
+    axisFormat %b %d
+    section Write
+    Draft the pages :done, draft, 2026-03-02, 5d
+    Review :active, review, after draft, 3d
+    section Publish
+    Build the site :crit, after review, 1d
+    Release :milestone, after review, 0d
+```
 ````
 
 ### Result
@@ -271,6 +285,19 @@ pie title Where the time goes
     "Writing" : 55
     "Checking" : 30
     "Publishing" : 15
+```
+
+```mermaid
+gantt
+    title A release
+    dateFormat YYYY-MM-DD
+    axisFormat %b %d
+    section Write
+    Draft the pages :done, draft, 2026-03-02, 5d
+    Review :active, review, after draft, 3d
+    section Publish
+    Build the site :crit, after review, 1d
+    Release :milestone, after review, 0d
 ```
 
 <!-- site: end -->

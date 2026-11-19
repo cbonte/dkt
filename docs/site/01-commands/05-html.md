@@ -90,6 +90,7 @@ The strokes and the text take the colour of the text of the page.
 A fenced block whose language is `mermaid` is drawn as an SVG figure too.  
 It holds a flowchart, a sequence diagram, a state diagram, a class diagram or an entity-relationship diagram.  
 A pie chart is drawn as a pie with a legend.  
+A gantt chart is drawn as bars on a time axis.  
 A block that is not drawn stays a code block.
 
 A fenced block whose language is `dot`, `graphviz` or `gv` holds a Graphviz graph.  
@@ -142,6 +143,41 @@ A sequence diagram draws its participants and actors, the messages with their he
 A class diagram draws each class in compartments for its name, its fields and its methods.  
 An entity-relationship diagram draws the attributes of an entity in columns, and the cardinalities as crow's feet.
 
+A gantt chart draws a band for every other section, a bar for each task and a diamond for each milestone.  
+The name of a task sits inside its bar when it fits, else beside it.  
+The ticks of the axis fall on round times, as far apart as their labels need.
+
+| In the source                | What dkt reads                                                              |
+| ---------------------------- | --------------------------------------------------------------------------- |
+| `title`                      | the title over the chart                                                    |
+| `dateFormat`                 | the format of the dates, `YYYY-MM-DD` when absent                           |
+| `axisFormat`                 | the format of the labels of the axis, `%Y-%m-%d` when absent                |
+| `section`                    | a section, whose tasks follow it                                            |
+| `Name :tags, id, start, end` | a task: its tags, then its end, its start and end, or its id, start and end |
+| `crit`, `done`, `active`     | the colour of the task                                                      |
+| `milestone`                  | a diamond in the middle of its time                                         |
+| `after a b`                  | a start at the latest end of the tasks `a` and `b`                          |
+| `until a`                    | an end at the start of the task `a`                                         |
+| `excludes`                   | the days that push the end of a task given by its length                    |
+| `inclusiveEndDates`          | an end date that counts its whole day                                       |
+| `displayMode compact`        | tasks of a section that share a row when they do not overlap                |
+
+A task with no start begins at the end of the task before it.  
+`excludes` takes `weekends`, the names of the days and dates.  
+`todayMarker`, `weekday`, `tickInterval`, `includes`, `topAxis`, `click`, `accTitle` and `accDescr` are read and change nothing.  
+A chart never draws the line of today, so the same source gives the same figure on any day.  
+A line that is not gantt syntax, a date or a length that does not read, or a reference to an unknown task keeps the chart as a code block.
+
+| Format           | Tokens                                                                                                               |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `dateFormat`     | `YYYY`, `YY`, `M`, `MM`, `D`, `DD`, `H`, `HH`, `h`, `hh`, `m`, `mm`, `s`, `ss`, `S`, `SS`, `SSS`, `A`, `a`, `X`, `x` |
+| `axisFormat`     | `%Y`, `%y`, `%m`, `%d`, `%e`, `%H`, `%I`, `%M`, `%S`, `%L`, `%p`, `%a`, `%A`, `%b`, `%B`, `%j`, `%%`                 |
+| length of a task | a number and `ms`, `s`, `m`, `h`, `d`, `w`, `M` or `y`, such as `90ms`, `1.5h` or `2w`                               |
+
+Text between brackets in a `dateFormat` is read as written.  
+A date that does not follow the `dateFormat` is read as an ISO date, such as `2024-03-01` or `2024-03-01T09:30`.  
+The names of the days and the months are in English.
+
 The figure holds the source in its description, and its labels are text that a search finds.  
 The same source gives the same figure.
 
@@ -157,6 +193,19 @@ A theme sets them to match its own:
 | store: cylinder, block of a sequence      | `--dkt-diagram-store`    | violet   |
 | subgraph, `rect` block                    | `--muted`                | slate    |
 | main path, edge label, activation bar     | `--accent`               | orange   |
+
+A gantt chart takes the same properties:
+
+| Task                 | Custom property                             | Fallback |
+| -------------------- | ------------------------------------------- | -------- |
+| a task without a tag | `--dkt-diagram-step`                        | blue     |
+| `done`               | `--dkt-muted`                               | grey     |
+| `milestone`          | `--dkt-diagram-decision`                    | amber    |
+| `active`             | `--dkt-diagram-store`                       | violet   |
+| `crit`               | `--dkt-diagram-danger`, then `--dkt-danger` | red      |
+
+A task with several tags takes the first of `crit`, `done`, `active` and `milestone`.
+A `crit` task is red and a `done` task is grey, as Mermaid draws them, so a failure never takes the colour of a link.
 
 A node is tinted by its shape, never by its text.  
 The shapes and the labels carry the meaning, and the colours only repeat it.  

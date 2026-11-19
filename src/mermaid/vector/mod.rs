@@ -2,6 +2,7 @@
 //! layout, edges that go around the nodes, proportional text and a size that fits a column.
 
 mod chart;
+mod gantt;
 pub(super) mod layered;
 mod sequence;
 mod text;
@@ -20,6 +21,7 @@ pub fn svg(code: &str) -> Option<String> {
     let word = first.trim_end_matches(';').split_whitespace().next()?;
     let (flow, kind) = match word {
         "sequenceDiagram" => return sequence::svg(code),
+        "gantt" => return gantt::svg(code),
         "graph" | "flowchart" => (super::parse::parse(code)?, Kind::Flowchart),
         "stateDiagram" | "stateDiagram-v2" => (super::state::parse(code)?, Kind::State),
         "classDiagram" | "classDiagram-v2" => (super::class::parse(code)?, Kind::Class),

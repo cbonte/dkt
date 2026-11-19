@@ -144,13 +144,14 @@ The application sets them on `.dkt` or on an element above it.
 | `--dkt-font`    | text font              | `inherit`                          |
 | `--dkt-mono`    | code font              | `ui-monospace, monospace`          |
 
-| Variable          | Use                                      | Default                            |
-| ----------------- | ---------------------------------------- | ---------------------------------- |
-| `--dkt-link`      | links                                    | `--dkt-accent`                     |
-| `--dkt-accent-bg` | the ground of a chosen item              | a mix of the accent and the ground |
-| `--dkt-accent-fg` | the text on the accent                   | the ground                         |
-| `--dkt-surface2`  | the ground of a button under the pointer | `--dkt-surface`                    |
-| `--dkt-soft`      | the text of a footnote                   | `inherit`                          |
+| Variable          | Use                                               | Default                            |
+| ----------------- | ------------------------------------------------- | ---------------------------------- |
+| `--dkt-link`      | links                                             | `--dkt-accent`                     |
+| `--dkt-accent-bg` | the ground of a chosen item                       | a mix of the accent and the ground |
+| `--dkt-accent-fg` | the text on the accent                            | the ground                         |
+| `--dkt-surface2`  | the ground of a button under the pointer          | `--dkt-surface`                    |
+| `--dkt-soft`      | the text of a footnote                            | `inherit`                          |
+| `--dkt-danger`    | a failure, such as a `crit` task of a gantt chart | red                                |
 
 The defaults are the system colours, so the content follows the light or the dark mode of the reader with no variable.  
 The content draws its own ground, and `--dkt-bg: transparent` lets the ground of the application show.  

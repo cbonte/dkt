@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use super::canvas::Weight;
-use super::graph::{Builder, Direction, Edge, Flow, Group, Head, Node, Shape};
+use super::graph::{Builder, Direction, Edge, Flow, Group, Head, Node, Shape, label_lines};
 
 /// Opening and closing delimiters of the node shapes, longest opening first.
 const SHAPES: [(&str, &str, Shape); 14] = [
@@ -237,18 +237,6 @@ fn parse_label<'a>(s: &'a str, close: &str) -> Option<(Vec<String>, &'a str)> {
         (&s[..end], &s[end + close.len()..])
     };
     Some((label_lines(text), after))
-}
-
-/// The lines of a label, `<br>` starting a new one.
-fn label_lines(text: &str) -> Vec<String> {
-    let text = text
-        .replace("<br/>", "\n")
-        .replace("<br />", "\n")
-        .replace("<br>", "\n");
-    text.lines()
-        .map(|l| l.trim().to_string())
-        .filter(|l| !l.is_empty())
-        .collect()
 }
 
 struct Link {

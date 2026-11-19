@@ -248,3 +248,61 @@ impl Builder {
         self.flow.nodes.len() - 1
     }
 }
+
+/// `text` with each `<br>`, `<br/>` or `<br />`, in any case, turned into a line break.
+pub fn breaks(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('<') {
+        out.push_str(&rest[..at]);
+        let tag = &rest[at..];
+        match br_length(tag) {
+            Some(len) => {
+                out.push('\n');
+                rest = &tag[len..];
+            }
+            None => {
+                out.push('<');
+                rest = &tag[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The length of the `<br>` tag at the start of `s`: `<br`, spaces, an optional `/`, spaces and
+/// `>`.
+fn br_length(s: &str) -> Option<usize> {
+    let head = s.get(..3)?;
+    if !head.eq_ignore_ascii_case("<br") {
+        return None;
+    }
+    let after = s[3..].trim_start();
+    let after = after.strip_prefix('/').unwrap_or(after).trim_start();
+    after.starts_with('>').then(|| s.len() - after.len() + 1)
+}
+
+/// The lines of a label, a `<br>` starting a new one, each trimmed, the empty ones left out.
+pub fn label_lines(text: &str) -> Vec<String> {
+    breaks(text)
+        .lines()
+        .map(|l| l.trim().to_string())
+        .filter(|l| !l.is_empty())
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_spelling_of_br_breaks_the_line() {
+        assert_eq!(
+            breaks("a<br>b<br/>c<br />d<BR/>e<br  / >f"),
+            "a\nb\nc\nd\ne\nf"
+        );
+        assert_eq!(breaks("a <b>c</b> <bra> x<y"), "a <b>c</b> <bra> x<y");
+        assert_eq!(label_lines(" one <br/> two <br/><br/>"), ["one", "two"]);
+    }
+}

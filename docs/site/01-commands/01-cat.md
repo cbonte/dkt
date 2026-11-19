@@ -42,9 +42,9 @@ An unreadable file is reported on stderr, the others are still rendered, and the
 
 Continuation lines inside lists and block quotes stay aligned under the item text in both soft-break modes.
 
-Supported: headings, paragraphs, emphasis, strong, strikethrough, inline code, block quotes, GitHub alerts, ordered and unordered lists, task lists, fenced and indented code blocks, GFM tables, thematic breaks, hard breaks, links, images (alt text and URL), footnotes, Mermaid flowcharts, sequence diagrams, state diagrams, class diagrams, entity-relationship diagrams and pie charts.
+Supported: headings, paragraphs, emphasis, strong, strikethrough, inline code, block quotes, GitHub alerts, ordered and unordered lists, task lists, fenced and indented code blocks, GFM tables, thematic breaks, hard breaks, links, images (alt text and URL), footnotes, Mermaid flowcharts, sequence diagrams, state diagrams, class diagrams, entity-relationship diagrams, pie charts and gantt charts.
 
-A `mermaid` code block holding a `graph`, a `flowchart`, a `sequenceDiagram`, a `stateDiagram`, a `classDiagram`, an `erDiagram` or a `pie` is drawn with box characters, in the same repertoire as table borders.  
+A `mermaid` code block holding a `graph`, a `flowchart`, a `sequenceDiagram`, a `stateDiagram`, a `classDiagram`, an `erDiagram`, a `pie` or a `gantt` is drawn with box characters, in the same repertoire as table borders.  
 A diagram that is not drawn is shown as a plain code block: another diagram type, syntax outside the supported set, or a drawing wider than the line.  
 A left-to-right flowchart too wide for the line is stacked top-down first.
 
@@ -56,7 +56,8 @@ The main path and the edge labels take colours of their own.
 Edges of one line style that reach the same node join into one last line, with one head.  
 In a sequence diagram, the participants take the colour of a step and the notes the colour of a decision.  
 A call takes the colour of the main path, a return a softer one, and the text of a message the colour of a label.  
-The bars of a pie chart take the colours in turn.
+The bars of a pie chart take the colours in turn.  
+The bars of a gantt chart take the colours of their tags, as a page gives them.
 
 Flowcharts: nodes may be rectangles `[text]`, rounded `(text)`, `([text])`, `((text))` or diamonds `{text}`.  
 The other shapes of a page, such as `{{text}}` or `[(text)]`, are drawn as rectangles.  
@@ -84,6 +85,12 @@ The cardinalities are written in the label as `(1 to 0..*)`.
 
 Pie charts: an optional `showData` and `title`, and one `"label" : value` line per slice.  
 Each slice is a bar scaled to the largest one, with its share and, with `showData`, its value.
+
+Gantt charts: the syntax that [dkt html](05-html.md#diagrams) reads.  
+Each section name stands on its own line over its tasks.  
+Each task is a row with its name and a bar on the columns of its time, a milestone a single diamond.  
+A rule under the bars marks the ticks, and their labels follow the `axisFormat`.  
+A chart whose names leave fewer than 16 columns to the bars is shown as a code block.
 
 Footnote references are numbered in order of first appearance.  
 The bodies are printed as a numbered list under a rule at the end of the document.

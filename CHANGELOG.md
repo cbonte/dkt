@@ -8,6 +8,7 @@
 - confluence: start a page with a banner that leads to its source, with source.
 - site: show a block, a page or a section to some readers only, with renders.
 - prune: write what a host sends a reader from an embed build with conditions.
+- html: draw Mermaid gantt charts on a time axis, in pages and in the terminal.
 - site: write a site as fragments and a manifest for an application, with embed.
 - narration: record the voice of slides and scenes, and report the stale clips.
 - convert: write a diagram or the diagrams of a document as SVG files.
