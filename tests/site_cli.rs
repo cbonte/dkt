@@ -1526,6 +1526,30 @@ fn a_folder_is_a_site_with_its_home_and_a_section_for_each_subfolder() {
 }
 
 #[test]
+fn a_folder_without_a_document_is_no_section_of_a_folder_site() {
+    let dir = TempDir::new("site-dir-no-document");
+    dir.file(
+        "dkt.toml",
+        "[site]\ndir = \"site\"\nbase_url = \"https://example.com/t\"\n",
+    );
+    dir.file("site/index.md", "# Sample\n\nThe lede.\n");
+    dir.file("site/01-start/b.md", "# B\n\nlede\n");
+    dir.file("site/img/a.png", "a");
+    dir.file("site/03-media/raw/x.png", "x");
+    let out = build(&dir, &[]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let page = dir.read("public/start/b/index.html");
+    assert!(page.contains("href=\"/t/start/\""), "{page}");
+    for name in ["img", "media"] {
+        assert!(
+            !page.contains(&format!("href=\"/t/{name}/\"")),
+            "{name}: {page}"
+        );
+        assert!(!dir.exists(&format!("public/{name}/index.html")), "{name}");
+    }
+}
+
+#[test]
 fn a_template_named_in_an_index_document_is_the_default_of_what_is_below_it() {
     let dir = TempDir::new("template-inherit");
     dir.file(

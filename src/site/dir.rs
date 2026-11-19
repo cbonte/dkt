@@ -67,6 +67,20 @@ fn documents(dir: &Path, codes: &[String]) -> Result<Vec<String>> {
         .collect())
 }
 
+/// Whether a folder holds a document, in itself or in a folder below it.
+fn holds_documents(dir: &Path) -> Result<bool> {
+    for (name, path) in list(dir)? {
+        if path.is_dir() {
+            if holds_documents(&path)? {
+                return Ok(true);
+            }
+        } else if name.ends_with(".md") {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// The index document of a folder, when it has one.
 fn index_of(dir: &Path) -> Result<Option<String>> {
     Ok(list(dir)?
@@ -203,8 +217,17 @@ fn table_mut<'a>(doc: &'a mut toml::Table, key: &str) -> Result<&'a mut toml::Ta
         .with_context(|| format!("{key} in the properties is not a table"))
 }
 
+/// An entry of the root of the folder of a site, in the order of the folder.
+enum Top {
+    /// A document beside the home page: its source, its address and its title.
+    Page(String, String, String),
+    /// A subfolder, by the name of its section.
+    Section(String),
+}
+
 /// The home page, the title, the description and the sections that the folder of a site stands for.
-fn site(doc: &mut toml::Table, dir: &str, root: &Path) -> Result<()> {
+/// It gives the documents and the subfolders of the root, in their order.
+fn site(doc: &mut toml::Table, dir: &str, root: &Path, codes: &[String]) -> Result<Vec<Top>> {
     let dir = dir.trim_end_matches('/');
     let here = root.join(dir);
     if !here.is_dir() {
@@ -224,7 +247,15 @@ fn site(doc: &mut toml::Table, dir: &str, root: &Path) -> Result<()> {
         }
     }
     let mut added: Vec<toml::Value> = Vec::new();
+    let mut top: Vec<Top> = Vec::new();
+    let documents = documents(&here, codes)?;
     for (folder, path) in list(&here)? {
+        if documents.contains(&folder) {
+            let src = format!("{dir}/{folder}");
+            let title = heading(&path).unwrap_or_else(|| humanize(&stem(&folder)));
+            top.push(Top::Page(src, format!("/{}/", stem(&folder)), title));
+            continue;
+        }
         if !path.is_dir() {
             continue;
         }
@@ -237,6 +268,11 @@ fn site(doc: &mut toml::Table, dir: &str, root: &Path) -> Result<()> {
                     .filter_map(toml::Value::as_table_mut)
                     .find(|t| t.get("name").and_then(toml::Value::as_str) == Some(name.as_str()))
             });
+        // A folder without a document is a section only when the properties declare it.
+        if own.is_none() && !holds_documents(&path)? {
+            continue;
+        }
+        top.push(Top::Section(name.clone()));
         let path = format!("{dir}/{folder}");
         match own {
             Some(own) => {
@@ -258,7 +294,7 @@ fn site(doc: &mut toml::Table, dir: &str, root: &Path) -> Result<()> {
             doc.insert("section".into(), added.into());
         }
     }
-    Ok(())
+    Ok(top)
 }
 
 /// The pages of a folder that the properties declare too are completed in place, the others come first.
@@ -297,7 +333,8 @@ fn add_pages(doc: &mut toml::Table, added: Vec<toml::Value>) -> Result<()> {
 }
 
 /// The entries of the menu of the site that its sections with a `dir` add, before the ones it has.
-fn navs(doc: &mut toml::Table) -> Result<()> {
+/// The documents of the root of the folder of the site take their place among them, in the order of the folder.
+fn navs(doc: &mut toml::Table, top: &[Top]) -> Result<()> {
     let own: Vec<String> = doc
         .get("nav")
         .and_then(toml::Value::as_array)
@@ -336,6 +373,29 @@ fn navs(doc: &mut toml::Table) -> Result<()> {
         nav.insert("section".into(), name.into());
         added.push(nav.into());
     }
+    if top.iter().any(|t| matches!(t, Top::Page(..))) {
+        let mut ordered: Vec<toml::Value> = Vec::new();
+        for entry in top {
+            match entry {
+                Top::Page(_, url, title) => {
+                    let mut nav = toml::Table::new();
+                    nav.insert("name".into(), title.clone().into());
+                    nav.insert("url".into(), url.clone().into());
+                    ordered.push(nav.into());
+                }
+                Top::Section(name) => {
+                    let at = added.iter().position(|n| {
+                        n.get("section").and_then(toml::Value::as_str) == Some(name.as_str())
+                    });
+                    if let Some(at) = at {
+                        ordered.push(added.remove(at));
+                    }
+                }
+            }
+        }
+        ordered.extend(added);
+        added = ordered;
+    }
     match doc.get_mut("nav") {
         Some(toml::Value::Array(list)) => {
             list.splice(0..0, added);
@@ -364,9 +424,11 @@ pub fn expand(text: String, config: &Path) -> Result<String> {
         .and_then(|t| t.get("dir"))
         .and_then(toml::Value::as_str)
         .map(str::to_string);
-    if let Some(dir) = &top {
-        site(&mut doc, dir, &root)?;
-    }
+    let codes = lang::declared(&doc);
+    let roots = match &top {
+        Some(dir) => site(&mut doc, dir, &root, &codes)?,
+        None => Vec::new(),
+    };
     let has = doc
         .get("section")
         .and_then(toml::Value::as_array)
@@ -375,14 +437,21 @@ pub fn expand(text: String, config: &Path) -> Result<String> {
         return Ok(text);
     }
     let mut pages = Vec::new();
-    let codes = lang::declared(&doc);
+    for entry in &roots {
+        if let Top::Page(src, url, _) = entry {
+            let mut table = toml::Table::new();
+            table.insert("src".into(), src.clone().into());
+            table.insert("url".into(), url.clone().into());
+            pages.push(table.into());
+        }
+    }
     if let Some(toml::Value::Array(list)) = doc.get_mut("section") {
         for section in list.iter_mut().filter_map(toml::Value::as_table_mut) {
             tables(section, &root, &codes, &mut pages)?;
         }
     }
     add_pages(&mut doc, pages)?;
-    navs(&mut doc)?;
+    navs(&mut doc, &roots)?;
     toml::to_string(&doc).context("cannot write the properties with the folders")
 }
 
@@ -406,6 +475,83 @@ mod tests {
     fn a_folder_name_is_written_as_a_title() {
         assert_eq!(humanize("02-get-started"), "Get started");
         assert_eq!(humanize("under_the_crust"), "Under the crust");
+    }
+
+    #[test]
+    fn a_document_beside_the_home_page_is_a_page_in_the_order_of_the_folder() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/dir-root-pages");
+        let _ = std::fs::remove_dir_all(&root);
+        let site = root.join("site");
+        std::fs::create_dir_all(site.join("02-guide")).unwrap();
+        std::fs::write(site.join("index.md"), "# Home\n").unwrap();
+        std::fs::write(site.join("01-start.md"), "# Get started\n").unwrap();
+        std::fs::write(site.join("01-start.fr.md"), "# Démarrer\n").unwrap();
+        std::fs::write(site.join("03-faq.md"), "# FAQ\n").unwrap();
+        std::fs::write(site.join("02-guide/index.md"), "# Guide\n").unwrap();
+        std::fs::write(site.join("02-guide/a.md"), "# A\n").unwrap();
+        let text = "[site]\ndir = \"site\"\nlanguages = [\"en\", \"fr\"]\n".to_string();
+        let out: toml::Table = expand(text, &root.join("dkt.toml"))
+            .unwrap()
+            .parse()
+            .unwrap();
+        let pages: Vec<(&str, &str)> = out["page"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| (p["src"].as_str().unwrap(), p["url"].as_str().unwrap()))
+            .collect();
+        assert_eq!(
+            pages,
+            [
+                ("site/01-start.md", "/start/"),
+                ("site/03-faq.md", "/faq/"),
+                ("site/02-guide/a.md", "/guide/a/")
+            ]
+        );
+        assert!(out["page"][0].get("section").is_none());
+        let navs: Vec<&str> = out["nav"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| n["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(navs, ["Get started", "Guide", "FAQ"]);
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn a_folder_without_a_document_is_no_section() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/dir-no-document");
+        let _ = std::fs::remove_dir_all(&root);
+        let site = root.join("site");
+        for dir in ["img/raw", "guide/deep", "media"] {
+            std::fs::create_dir_all(site.join(dir)).unwrap();
+        }
+        std::fs::write(site.join("index.md"), "# Home\n").unwrap();
+        std::fs::write(site.join("img/a.png"), "a").unwrap();
+        std::fs::write(site.join("img/raw/b.png"), "b").unwrap();
+        std::fs::write(site.join("guide/deep/a.md"), "# A\n").unwrap();
+        std::fs::write(site.join("media/c.mp3"), "c").unwrap();
+        let text = "[site]\ndir = \"site\"\n\n[[section]]\nname = \"media\"\n".to_string();
+        let out: toml::Table = expand(text, &root.join("dkt.toml"))
+            .unwrap()
+            .parse()
+            .unwrap();
+        let names: Vec<&str> = out["section"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(names, ["media", "guide"], "a declared section stays");
+        let navs: Vec<&str> = out["nav"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| n["url"].as_str().unwrap())
+            .collect();
+        assert!(!navs.contains(&"/img/"), "{navs:?}");
+        std::fs::remove_dir_all(&root).ok();
     }
 
     #[test]

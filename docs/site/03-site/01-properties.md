@@ -22,11 +22,16 @@ A target that does not exist is left as written, and the check reports it.
 
 The key `dir` of `[site]` names the folder of the site.
 
-| In the folder                      | Gives                                                         |
-| ---------------------------------- | ------------------------------------------------------------- |
-| `index.md`                         | the home page, with the title and the description of the site |
-| a subfolder                        | a section, named and titled by its own `index.md`             |
-| a number and a hyphen, as in `01-` | the order of the name, and left out of the address            |
+| In the folder                      | Gives                                                              |
+| ---------------------------------- | ------------------------------------------------------------------ |
+| `index.md`                         | the home page, with the title and the description of the site      |
+| another `.md` document             | a page outside any section, in the menu at its place in the folder |
+| a subfolder that holds a document  | a section, named and titled by its own `index.md`                  |
+| a number and a hyphen, as in `01-` | the order of the name, and left out of the address                 |
+
+A subfolder holds a document when a `.md` file lies in it or in a folder below it.  
+A subfolder without one is no section, and it stays out of the menu.  
+A `[[section]]` of its name in the properties keeps it a section.
 
 The annotation `template` of an `index.md` names the template of its page and of every page below it.
 A deeper `index.md`, or a page, that names another template wins for what it holds.
