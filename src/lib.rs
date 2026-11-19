@@ -11,6 +11,7 @@ pub mod conditions;
 pub mod confluence;
 pub mod date;
 pub mod diagram;
+pub mod drawing;
 pub mod escape;
 pub mod fetch;
 pub mod format;

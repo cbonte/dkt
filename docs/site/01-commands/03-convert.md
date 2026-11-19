@@ -105,7 +105,8 @@ Confluence has no equivalent of a drawing or of a widget, so the page holds a de
 | an `ansi` block                       | a `code` macro of the text without its colours         |
 | a widget                              | the blocks it holds, in the order of the document      |
 
-A widget that reads its content from a file with `src` holds no block to write.
+A widget that reads its content from a file with `src` holds no block to write.  
+On a page that [`dkt confluence`](02-confluence.md#diagrams) writes, a diagram that dkt draws is an SVG attachment instead.
 
 ```
 dkt convert --to confluence dkt.md -o dkt.xhtml

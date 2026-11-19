@@ -1,7 +1,6 @@
 //! What a push changes in a space: the plan from the pages of a site and the pages of the space, and its application.
 
 use std::collections::{BTreeMap, HashMap};
-use std::fs;
 
 use anyhow::{Result, anyhow, bail};
 
@@ -320,8 +319,7 @@ fn owner_of(
 
 fn send_attachments(api: &Confluence, page: &Page, id: &str, names: &[String]) -> Result<()> {
     for attachment in page.attachments.iter().filter(|a| names.contains(&a.name)) {
-        let bytes = fs::read(&attachment.path)?;
-        api.attach(id, &attachment.name, &bytes)?;
+        api.attach(id, &attachment.name, &attachment.bytes()?)?;
     }
     Ok(())
 }

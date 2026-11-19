@@ -260,3 +260,41 @@ fn a_push_writes_the_labels_and_keeps_those_a_person_added() {
     ok(&dkt(&dir, &["push"], TOKEN));
     assert_eq!(writes(&fake), Vec::<String>::new());
 }
+
+#[test]
+fn a_diagram_is_an_svg_attachment_updated_when_it_changes() {
+    let fake = Fake::start(TOKEN);
+    let dir = TempDir::new("diagram");
+    site(&dir, &fake);
+    dir.file(
+        "docs/alone.md",
+        b"# Alone\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\n```mermaid\nnot drawn\n```\n",
+    );
+    ok(&dkt(&dir, &["push"], TOKEN));
+    let alone = fake.page("Alone").unwrap();
+    assert!(
+        alone
+            .body
+            .contains("<ri:attachment ri:filename=\"alone-1.svg\" />"),
+        "{}",
+        alone.body
+    );
+    assert!(alone.body.contains("<![CDATA[not drawn]]>"));
+    let (_, name, data) = &alone.attachments[0];
+    assert_eq!(name, "alone-1.svg");
+    let svg = String::from_utf8_lossy(data).into_owned();
+    assert!(svg.starts_with("<svg") && svg.contains("svg:root"), "{svg}");
+    dir.file(
+        "docs/alone.md",
+        b"# Alone\n\n```mermaid\nflowchart LR\n  A --> C\n```\n\n```mermaid\nnot drawn\n```\n",
+    );
+    let plan = ok(&dkt(&dir, &["plan"], TOKEN));
+    assert!(
+        plan.contains("update    body  Alone (page:docs/alone.md)"),
+        "{plan}"
+    );
+    ok(&dkt(&dir, &["push"], TOKEN));
+    let alone = fake.page("Alone").unwrap();
+    assert_eq!(alone.attachments.len(), 1);
+    assert_ne!(&alone.attachments[0].2, data);
+}

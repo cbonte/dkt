@@ -301,8 +301,8 @@ impl Client {
     }
 }
 
-/// A body of `multipart/form-data` with a file and some fields.
-pub fn multipart(fields: &[(&str, &str)], file: (&str, &str, &[u8])) -> Body {
+/// A body of `multipart/form-data` with some fields and a file of the media type `media`.
+pub fn multipart(fields: &[(&str, &str)], file: (&str, &str, &[u8]), media: &str) -> Body {
     let boundary = format!("dkt{:016x}", {
         let mut h = 0xcbf29ce484222325u64;
         for b in file.2.iter().chain(file.0.as_bytes()) {
@@ -322,7 +322,7 @@ pub fn multipart(fields: &[(&str, &str)], file: (&str, &str, &[u8])) -> Body {
     let (field, name, data) = file;
     bytes.extend_from_slice(
         format!(
-            "--{boundary}\r\nContent-Disposition: form-data; name=\"{field}\"; filename=\"{name}\"\r\nContent-Type: application/octet-stream\r\n\r\n"
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"{field}\"; filename=\"{name}\"\r\nContent-Type: {media}\r\n\r\n"
         )
         .as_bytes(),
     );
@@ -515,7 +515,11 @@ mod tests {
         let Body::Raw {
             content_type,
             bytes,
-        } = multipart(&[("minorEdit", "true")], ("file", "a.png", b"DATA"))
+        } = multipart(
+            &[("minorEdit", "true")],
+            ("file", "a.png", b"DATA"),
+            "image/png",
+        )
         else {
             panic!("raw");
         };
@@ -523,7 +527,7 @@ mod tests {
         let boundary = content_type.split("boundary=").nth(1).unwrap();
         assert!(text.starts_with(&format!("--{boundary}\r\n")));
         assert!(text.contains("name=\"minorEdit\"\r\n\r\ntrue"));
-        assert!(text.contains("name=\"file\"; filename=\"a.png\""));
+        assert!(text.contains("name=\"file\"; filename=\"a.png\"\r\nContent-Type: image/png\r\n"));
         assert!(text.contains("\r\n\r\nDATA\r\n"));
         assert!(text.ends_with(&format!("--{boundary}--\r\n")));
     }

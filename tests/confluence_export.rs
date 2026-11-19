@@ -208,7 +208,7 @@ fn a_link_to_a_file_that_the_site_lacks_is_reported() {
 }
 
 #[test]
-fn a_page_holds_its_labels_and_a_top_in_order() {
+fn a_page_holds_its_labels_its_diagrams_and_a_top_in_order() {
     let dir = TempDir::new("extras");
     site(&dir);
     let config = CONFIG.replace(
@@ -237,6 +237,16 @@ fn a_page_holds_its_labels_and_a_top_in_order() {
     let alone = &manifest["pages"][3];
     assert_eq!(alone["labels"], serde_json::json!(["doc", "pastry"]));
     assert_eq!(manifest["pages"][0]["labels"], serde_json::json!(["doc"]));
+    let names: Vec<&str> = alone["attachments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["alone-1.svg", "alone-2.svg"]);
+    let svg = std::fs::read_to_string(out.join(alone["attachments"][1]["file"].as_str().unwrap()))
+        .unwrap();
+    assert!(svg.starts_with("<svg") && svg.contains("svg:root"), "{svg}");
     let body = std::fs::read_to_string(out.join(alone["body_file"].as_str().unwrap())).unwrap();
     let expected = "<ac:structured-macro ac:name=\"panel\"><ac:parameter ac:name=\"title\">Staff only</ac:parameter><ac:rich-text-body>\n\
 </ac:rich-text-body></ac:structured-macro>\n";
@@ -244,7 +254,7 @@ fn a_page_holds_its_labels_and_a_top_in_order() {
 }
 
 #[test]
-fn the_hash_of_a_page_changes_with_its_labels() {
+fn the_hash_of_a_page_changes_with_its_labels_and_its_diagrams() {
     let dir = TempDir::new("hashes");
     site(&dir);
     dir.file(
@@ -259,7 +269,14 @@ fn the_hash_of_a_page_changes_with_its_labels() {
         b"<!-- site: page labels=x -->\n# Alone\n\n```dot\ndigraph { a -> b }\n```\n",
     );
     assert!(export(&dir, &out).status.success());
-    assert_ne!(manifest(&out)["pages"][3]["hash"], first);
+    let labelled = manifest(&out)["pages"][3]["hash"].clone();
+    assert_ne!(labelled, first);
+    dir.file(
+        "docs/alone.md",
+        b"<!-- site: page labels=x -->\n# Alone\n\n```dot\ndigraph { a -> c }\n```\n",
+    );
+    assert!(export(&dir, &out).status.success());
+    assert_ne!(manifest(&out)["pages"][3]["hash"], labelled);
 }
 
 #[test]

@@ -191,28 +191,38 @@ It makes no request.
 | --------------- | ------------------------------------------------------- |
 | `manifest.json` | the pages, their parents, their labels and their hashes |
 | `pages/`        | the storage format of each page                         |
-| `attachments/`  | the images of each page                                 |
+| `attachments/`  | the images and the diagrams of each page                |
 
 `dkt confluence export` clears the directory first, if it made it.
 
-| In the site                      | In Confluence                       |
-| -------------------------------- | ----------------------------------- |
-| a section                        | a page with a list of its children  |
-| a page of a section              | a child of the page of the section  |
-| a page outside any section       | a page under the root               |
-| a link to another document       | a link to its page, with its anchor |
-| a link to a file the site lacks  | its text, and a warning             |
-| an image of a file               | an attachment of the page           |
-| a hidden page                    | no page                             |
-| a conditional block, admitted    | a panel titled by its condition     |
-| a page with conditions, admitted | a panel for each name at its top    |
-| a condition without `--render`   | nothing                             |
+| In the site                      | In Confluence                        |
+| -------------------------------- | ------------------------------------ |
+| a section                        | a page with a list of its children   |
+| a page of a section              | a child of the page of the section   |
+| a page outside any section       | a page under the root                |
+| a link to another document       | a link to its page, with its anchor  |
+| a link to a file the site lacks  | its text, and a warning              |
+| an image of a file               | an attachment of the page            |
+| a diagram that dkt draws         | an SVG attachment, shown as an image |
+| a hidden page                    | no page                              |
+| a conditional block, admitted    | a panel titled by its condition      |
+| a page with conditions, admitted | a panel for each name at its top     |
+| a condition without `--render`   | nothing                              |
 
 The title of a page is unique in a space.  
 `export` stops when 2 pages have the same title, and `[confluence.titles]` sets the one to change.
 
 Each page has a `hash` in the manifest.  
 It changes when the body, an attachment or a label changes.
+
+### Diagrams
+
+A `mermaid`, `dot`, `graphviz` or `gv` block that dkt draws becomes an SVG attachment of the page.  
+The SVG is the file that [`dkt convert --to svg`](03-convert.md#svg) writes.  
+The attachment is named `NAME-N.svg`, `NAME` being the name of the document without its extension and `N` the place of the block among the diagram blocks of the page.  
+A block that dkt does not draw stays a `code` macro of its source, and keeps its place in the count.  
+Every command stops when an image of the page has the name of a diagram.  
+A changed diagram changes the hash of the page, and `push` sends its attachment again.
 
 Every command takes `--render NAME`, as [Conditions](../03-site/09-conditions.md#confluence) tells.  
 Without it, a conditional block or page is not published.  

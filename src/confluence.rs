@@ -3,6 +3,9 @@
 //! A conditional block that the render admits becomes a panel titled by its condition, a panel
 //! for each name, outer first.
 //! Without the titles of the conditions, no conditional block is written.
+//!
+//! On a page of a site, a diagram that dkt draws becomes an SVG attachment shown as an image.
+//! A diagram that dkt does not draw, or any diagram outside a site, stays a `code` macro of its source.
 
 use std::collections::HashMap;
 
@@ -15,6 +18,7 @@ pub mod export;
 pub mod settings;
 pub mod sync;
 
+use crate::drawing::Diagram;
 use crate::escape;
 use crate::parse::parser_options;
 use crate::slug::github_anchor;
@@ -47,6 +51,8 @@ pub struct Rendered {
     pub images: Vec<String>,
     /// The targets of the links to files that no page of the site holds, each once.
     pub unresolved: Vec<String>,
+    /// The diagrams drawn as SVG files, each with the name of its attachment, in their order.
+    pub diagrams: Vec<(String, String)>,
 }
 
 /// The storage format of the Markdown `md`.
@@ -79,6 +85,7 @@ pub fn render_in(md: &str, context: Option<&Context>) -> Rendered {
         body: w.out,
         images: w.images,
         unresolved: w.unresolved,
+        diagrams: w.diagrams,
     }
 }
 
@@ -177,6 +184,10 @@ struct Writer<'a> {
     panels: Option<&'a HashMap<String, String>>,
     /// The number of panels that each open conditional block opened.
     blocks: Vec<usize>,
+    /// The diagrams drawn, with the name of their attachment.
+    diagrams: Vec<(String, String)>,
+    /// The number of blocks of a kind of diagram met so far, drawn or not.
+    drawings: usize,
 }
 
 /// A language of the code macro, from the name a fence gives.
@@ -383,10 +394,34 @@ impl Writer<'_> {
         }
     }
 
+    /// The image of the attachment of a diagram that dkt draws, on a page of a site.
+    /// The name of the attachment is the stem of the document and the place of the diagram among
+    /// the diagrams of the page, as `dkt convert --to svg` names its files.
+    fn drawn(&mut self, word: &str, body: &str) -> Option<String> {
+        let context = self.context?;
+        let kind = Diagram::named(word)?;
+        self.drawings += 1;
+        let svg = kind.file(body)?;
+        let file = context.from.rsplit('/').next().unwrap_or(context.from);
+        let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
+        let name = format!("{stem}-{}.svg", self.drawings);
+        let image = format!(
+            "<p><ac:image ac:alt=\"{}\"><ri:attachment ri:filename=\"{}\" /></ac:image></p>\n",
+            escape::html(word),
+            escape::html(&name)
+        );
+        self.diagrams.push((name, svg));
+        Some(image)
+    }
+
     fn end_code(&mut self) {
         let (lang, body) = self.code.take().unwrap_or_default();
-        let mut out = String::from("<ac:structured-macro ac:name=\"code\">");
         let word = lang.split_whitespace().next().unwrap_or_default();
+        if let Some(image) = self.drawn(word, &body) {
+            self.push(&image);
+            return;
+        }
+        let mut out = String::from("<ac:structured-macro ac:name=\"code\">");
         if is_drawing(word) {
             out.push_str(&format!(
                 "<ac:parameter ac:name=\"title\">{word}</ac:parameter>"
@@ -818,6 +853,30 @@ mod tests {
         );
         let plain = render(md);
         assert_eq!(plain, "<p>Open</p>\n<p>After</p>\n");
+    }
+
+    #[test]
+    fn a_drawn_diagram_of_a_page_is_an_attachment_and_another_stays_code() {
+        let titles = HashMap::new();
+        let context = Context {
+            from: "docs/flow.md",
+            titles: &titles,
+            panels: None,
+        };
+        let md = "```mermaid\nflowchart LR\n  A --> B\n```\n\n```mermaid\nnot a diagram\n```\n\n```dot\ndigraph { a -> b }\n```\n";
+        let out = render_in(md, Some(&context));
+        let names: Vec<&str> = out.diagrams.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, ["flow-1.svg", "flow-3.svg"]);
+        assert!(out.diagrams[0].1.starts_with("<svg"));
+        assert!(out.diagrams[0].1.contains("svg:root"));
+        assert!(out.body.starts_with(
+            "<p><ac:image ac:alt=\"mermaid\"><ri:attachment ri:filename=\"flow-1.svg\" /></ac:image></p>\n"
+        ));
+        assert!(out.body.contains("<![CDATA[not a diagram]]>"));
+        assert!(out.body.contains("ri:filename=\"flow-3.svg\""));
+        assert!(out.images.is_empty());
+        let alone = render(md);
+        assert!(!alone.contains("ac:image"), "{alone}");
     }
 
     #[test]

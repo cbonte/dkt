@@ -62,7 +62,8 @@ pub struct Serve {
     pub render: Option<String>,
 }
 
-fn content_type(path: &Path) -> &'static str {
+/// The media type of a file, from its extension.
+pub(crate) fn content_type(path: &Path) -> &'static str {
     match path.extension().and_then(|e| e.to_str()).unwrap_or("") {
         "html" => "text/html; charset=utf-8",
         "css" => "text/css; charset=utf-8",

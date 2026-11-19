@@ -410,7 +410,11 @@ impl Confluence {
             ),
             None => format!("/rest/api/content/{}/child/attachment", query(id)),
         };
-        let body = multipart(&[("minorEdit", "true")], ("file", name, bytes));
+        let body = multipart(
+            &[("minorEdit", "true")],
+            ("file", name, bytes),
+            crate::serve::content_type(std::path::Path::new(name)),
+        );
         let reply = self
             .client
             .send("POST", &path, &[("X-Atlassian-Token", "nocheck")], &body)?;

@@ -14,14 +14,17 @@ use crate::site;
 /// File that marks a directory this module wrote, so that an export only clears its own output.
 const MARKER: &str = ".dkt-confluence";
 
-/// A file that a page shows.
+/// A file that a page shows: an image of the tree of the site, or a diagram that dkt draws.
 #[derive(Debug, Clone, Serialize)]
 pub struct Attachment {
     /// The name the page gives it.
     pub name: String,
-    /// The file in the tree of the site.
+    /// The file in the tree of the site, empty for a diagram.
     #[serde(skip)]
     pub path: PathBuf,
+    /// The SVG file of a diagram.
+    #[serde(skip)]
+    pub drawn: Option<String>,
     /// The path of the file in the export.
     pub file: String,
     pub hash: String,
@@ -49,6 +52,18 @@ pub struct Page {
     /// The labels of the page, sorted, each once.
     pub labels: Vec<String>,
     pub attachments: Vec<Attachment>,
+}
+
+impl Attachment {
+    /// The bytes of the file.
+    pub fn bytes(&self) -> Result<Vec<u8>> {
+        match &self.drawn {
+            Some(svg) => Ok(svg.as_bytes().to_vec()),
+            None => {
+                fs::read(&self.path).with_context(|| format!("cannot read {}", self.path.display()))
+            }
+        }
+    }
 }
 
 /// The pages of a site.
@@ -251,8 +266,24 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
             attachments.push(Attachment {
                 name,
                 path,
+                drawn: None,
                 file: String::new(),
                 hash: sha256(&bytes),
+            });
+        }
+        for (name, svg) in rendered.diagrams {
+            if attachments.iter().any(|a| a.name == name) {
+                bail!(
+                    "{}: an image has the name {name} of the attachment of a diagram",
+                    source.src
+                );
+            }
+            attachments.push(Attachment {
+                name,
+                path: PathBuf::new(),
+                hash: sha256(svg.as_bytes()),
+                drawn: Some(svg),
+                file: String::new(),
             });
         }
         let id = format!("page:{}", source.src);
@@ -351,8 +382,15 @@ pub fn write(tree: &Tree, out: &Path) -> Result<()> {
         for attachment in &page.attachments {
             let to = out.join(&attachment.file);
             fs::create_dir_all(to.parent().unwrap_or(out))?;
-            fs::copy(&attachment.path, &to)
-                .with_context(|| format!("cannot copy {}", attachment.path.display()))?;
+            match &attachment.drawn {
+                Some(svg) => {
+                    fs::write(&to, svg).with_context(|| format!("cannot write {}", to.display()))?
+                }
+                None => {
+                    fs::copy(&attachment.path, &to)
+                        .with_context(|| format!("cannot copy {}", attachment.path.display()))?;
+                }
+            }
         }
     }
     let manifest = serde_json::to_string_pretty(tree)?;
