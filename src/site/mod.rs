@@ -1084,8 +1084,39 @@ fn refuse_the_repository(text: &str, config: &Path) -> Result<()> {
             );
         }
     }
+    for key in site.keys() {
+        if !SITE_KEYS.contains(&key.as_str()) {
+            let near = SITE_KEYS
+                .iter()
+                .find(|k| k.starts_with(key.as_str()) || key.starts_with(*k))
+                .map(|k| format!(", did you mean `{k}`?"))
+                .unwrap_or_default();
+            bail!(
+                "{}: [site] has no key `{key}`{near} Its keys are {}",
+                config.display(),
+                SITE_KEYS.map(|k| format!("`{k}`")).join(", ")
+            );
+        }
+    }
     Ok(())
 }
+
+/// The keys of `[site]`, so that a key written wrong stops the build instead of being dropped.
+const SITE_KEYS: [&str; 13] = [
+    "title",
+    "description",
+    "base_url",
+    "templates",
+    "static",
+    "theme",
+    "search",
+    "previews",
+    "llms",
+    "versions",
+    "latest",
+    "languages",
+    "dir",
+];
 
 /// A document of the site, as an export reads it.
 pub struct Source {
@@ -2800,6 +2831,22 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_key_that_site_does_not_have_stops_the_build() {
+        let config = Path::new("dkt.toml");
+        let err = refuse_the_repository("[site]\ntitle = \"T\"\nlang = \"fr\"\n", config)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("no key `lang`, did you mean `languages`?"),
+            "{err}"
+        );
+        let err = refuse_the_repository("[site]\ntitle = \"T\"\ncolour = 1\n", config)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("no key `colour` Its keys"), "{err}");
+        assert!(refuse_the_repository("[site]\ntitle = \"T\"\ndir = \"d\"\n", config).is_ok());
+    }
 
     use super::*;
 

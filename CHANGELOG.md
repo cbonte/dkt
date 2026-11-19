@@ -73,6 +73,7 @@
 ## Fixed
 
 - html: read the text of a Mermaid link that touches its lines.
+- site: stop the build on a key that [site] does not have.
 - html: break the labels of every Mermaid diagram at a br tag.
 - site: keep the recent pages of the search apart for each site of one host.
 - rst: keep the caption and the legend of a figure.
