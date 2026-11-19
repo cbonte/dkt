@@ -348,9 +348,9 @@ fn parse_edge(s: &str) -> Option<(Link, &str)> {
             visible: true,
         };
         (link, if end.is_some() { &after[1..] } else { after })
-    } else if after.starts_with(' ') {
-        // `-- text -->`: an opening of 2 characters, a space, the text, and a closing line.
-        let (at, used, end) = closing(after, line)?;
+    } else if !after.is_empty() {
+        // `-- text -->` or `--text-->`: an opening of 2 characters, the text, and a closing line.
+        let (at, used, end) = closing(after, line, after.starts_with(' '))?;
         let link = Link {
             start: start.unwrap_or(Head::None),
             end,
@@ -374,14 +374,22 @@ fn parse_edge(s: &str) -> Option<(Link, &str)> {
 }
 
 /// Where the closing line of a link with text starts in `s`, its length and its head.
-fn closing(s: &str, open: &str) -> Option<(usize, usize, Head)> {
+/// A text that starts with a space ends with a space before the closing line.
+/// A text without spaces around it may touch the closing line.
+fn closing(s: &str, open: &str, spaced: bool) -> Option<(usize, usize, Head)> {
     let lead = match open {
         "==" => '=',
         "-." => '.',
         _ => '-',
     };
     for (at, c) in s.char_indices() {
-        if c != lead || !s[..at].ends_with(' ') {
+        let before = &s[..at];
+        let parted = if spaced {
+            before.ends_with(' ')
+        } else {
+            !before.is_empty() && !before.ends_with(' ')
+        };
+        if c != lead || !parted {
             continue;
         }
         let rest = &s[at..];
@@ -508,6 +516,23 @@ mod tests {
             ]
         );
         assert_eq!(flow.edges[4].label.as_deref(), Some("a b"));
+    }
+
+    #[test]
+    fn edge_text_may_touch_its_lines() {
+        let flow = parse(
+            "graph LR\n Q -.épices.-> R\n A ==texte==> B\n C --texte--> D\n E --re-try--> F\n",
+        )
+        .unwrap();
+        let labels: Vec<_> = flow.edges.iter().map(|e| e.label.as_deref()).collect();
+        assert_eq!(
+            labels,
+            [Some("épices"), Some("texte"), Some("texte"), Some("re-try")]
+        );
+        assert_eq!(flow.edges[0].weight, Weight::Dotted);
+        assert_eq!(flow.edges[0].to_end, Head::Arrow);
+        assert_eq!(flow.edges[1].weight, Weight::Thick);
+        assert!(parse("graph LR\n A --oB\n").is_none_or(|f| f.edges.is_empty()));
     }
 
     #[test]
