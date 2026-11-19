@@ -1122,6 +1122,8 @@ pub struct Layout {
     pub sources: Vec<Source>,
     /// The title of the panel of each condition, by its name.
     pub panels: HashMap<String, String>,
+    /// The code of the default language of the site.
+    pub language: String,
 }
 
 /// The properties of a site, with their includes, their data, their trees and their folders read,
@@ -1278,6 +1280,12 @@ pub fn layout(config: &Path, render: Option<&str>) -> Result<Layout> {
             .keys()
             .map(|name| (name.clone(), gate.declared.title(name)))
             .collect(),
+        language: cfg
+            .site
+            .languages
+            .first()
+            .map_or(lang::DEFAULT, String::as_str)
+            .to_string(),
     })
 }
 

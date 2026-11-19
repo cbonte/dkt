@@ -213,7 +213,7 @@ fn a_page_holds_its_labels_its_diagrams_and_a_top_in_order() {
     site(&dir);
     let config = CONFIG.replace(
         "[site]\ntitle = \"T\"\n",
-        "[site]\ntitle = \"T\"\n\n[reader]\nrole = [\"staff\"]\n\n[conditions]\nadmin = { if = \"role = staff\", title = \"Staff only\" }\n\n[render.ui]\nconditions = [\"*\"]\n\n[confluence]\nlabels = [\"Doc\"]\ntoc = true\n",
+        "[site]\ntitle = \"T\"\nlanguages = [\"fr\"]\n\n[reader]\nrole = [\"staff\"]\n\n[conditions]\nadmin = { if = \"role = staff\", title = \"Staff only\" }\n\n[render.ui]\nconditions = [\"*\"]\n\n[confluence]\nlabels = [\"Doc\"]\ntoc = true\nsource = \"https://git.example.org/-/blob/main/{path}\"\n",
     );
     dir.file("dkt.toml", config.as_bytes());
     dir.file(
@@ -248,7 +248,8 @@ fn a_page_holds_its_labels_its_diagrams_and_a_top_in_order() {
         .unwrap();
     assert!(svg.starts_with("<svg") && svg.contains("svg:root"), "{svg}");
     let body = std::fs::read_to_string(out.join(alone["body_file"].as_str().unwrap())).unwrap();
-    let expected = "<ac:structured-macro ac:name=\"panel\"><ac:parameter ac:name=\"title\">Staff only</ac:parameter><ac:rich-text-body>\n\
+    let expected = "<ac:structured-macro ac:name=\"note\"><ac:rich-text-body><p>Page générée depuis <a href=\"https://git.example.org/-/blob/main/docs/alone.md\">docs/alone.md</a>. Modifier la source, pas cette page.</p></ac:rich-text-body></ac:structured-macro>\n\
+<ac:structured-macro ac:name=\"panel\"><ac:parameter ac:name=\"title\">Staff only</ac:parameter><ac:rich-text-body>\n\
 </ac:rich-text-body></ac:structured-macro>\n\
 <ac:structured-macro ac:name=\"toc\" />\n";
     assert!(body.starts_with(expected), "{body}");
@@ -281,6 +282,19 @@ fn the_hash_of_a_page_changes_with_its_labels_and_its_diagrams() {
     );
     assert!(export(&dir, &out).status.success());
     assert_ne!(manifest(&out)["pages"][3]["hash"], labelled);
+}
+
+#[test]
+fn a_source_without_its_path_is_refused() {
+    let dir = TempDir::new("nopath");
+    site(&dir);
+    dir.file(
+        "dkt.toml",
+        format!("{CONFIG}\n[confluence]\nsource = \"https://git.example.org/\"\n").as_bytes(),
+    );
+    let run = export(&dir, &dir.path("out"));
+    assert!(!run.status.success());
+    assert!(String::from_utf8_lossy(&run.stderr).contains("{path}"));
 }
 
 #[test]

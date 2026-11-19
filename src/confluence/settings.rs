@@ -50,6 +50,8 @@ pub struct Pages {
     /// Whether a page with 2 headings or more below its title starts with a table of contents.
     #[serde(default)]
     pub toc: bool,
+    /// The address of the source of a page, where `{path}` stands for the path of its file.
+    pub source: Option<String>,
 }
 
 /// What the properties file says of the pages.
@@ -59,8 +61,17 @@ pub fn pages(config: &Path) -> Result<Pages> {
         .with_context(|| format!("cannot read {}", config.display()))?;
     let file: Loose = toml::from_str(&text)
         .with_context(|| format!("cannot read the properties in {}", config.display()))?;
-    Ok(file.confluence.unwrap_or_default())
+    let pages = file.confluence.unwrap_or_default();
+    if let Some(source) = &pages.source
+        && !source.contains(PATH)
+    {
+        bail!("[confluence] source needs {PATH}, the place of the path of the file");
+    }
+    Ok(pages)
 }
+
+/// What `source` writes for the path of the file of a page.
+pub const PATH: &str = "{path}";
 
 /// The settings of the properties file.
 pub fn read(config: &Path) -> Result<Settings> {
@@ -106,19 +117,21 @@ mod tests {
     }
 
     #[test]
-    fn the_pages_take_labels_and_a_table_of_contents() {
-        let pages: Pages =
-            toml::from_str::<Loose>("[confluence]\nlabels = [\"a\", \"b\"]\ntoc = true\n")
-                .unwrap()
-                .confluence
-                .unwrap();
+    fn the_pages_take_labels_a_table_of_contents_and_a_source() {
+        let pages: Pages = toml::from_str::<Loose>(
+            "[confluence]\nlabels = [\"a\", \"b\"]\ntoc = true\nsource = \"https://e.org/{path}\"\n",
+        )
+        .unwrap()
+        .confluence
+        .unwrap();
         assert_eq!(pages.labels, ["a", "b"]);
         assert!(pages.toc);
+        assert_eq!(pages.source.as_deref(), Some("https://e.org/{path}"));
         let none: Pages = toml::from_str::<Loose>("[site]\ntitle = \"T\"\n")
             .unwrap()
             .confluence
             .unwrap_or_default();
-        assert!(none.labels.is_empty() && !none.toc);
+        assert!(none.labels.is_empty() && !none.toc && none.source.is_none());
     }
 
     #[test]

@@ -47,6 +47,20 @@ pub const PANEL_CLOSE: &str = "</ac:rich-text-body></ac:structured-macro>\n";
 /// The table of contents of a page.
 pub const TOC: &str = "<ac:structured-macro ac:name=\"toc\" />\n";
 
+/// A `note` macro of the sentence `sentence`, where `{path}` becomes the path `path` linked to `url`.
+pub fn banner(sentence: &str, path: &str, url: &str) -> String {
+    let (before, after) = sentence
+        .split_once(settings::PATH)
+        .unwrap_or((sentence, ""));
+    format!(
+        "<ac:structured-macro ac:name=\"note\"><ac:rich-text-body><p>{}<a href=\"{}\">{}</a>{}</p></ac:rich-text-body></ac:structured-macro>\n",
+        escape::html(before),
+        escape::html(url),
+        escape::html(path),
+        escape::html(after)
+    )
+}
+
 /// A page in the storage format, with the files its images name.
 pub struct Rendered {
     pub body: String,
@@ -899,6 +913,19 @@ mod tests {
         assert_eq!(render_in("# T\n\n## A\n", None).headings, 1);
         assert_eq!(render_in("## A\n\n## B\n", None).headings, 2);
         assert_eq!(render_in("# A\n\n# B\n", None).headings, 1);
+    }
+
+    #[test]
+    fn a_banner_links_the_path_of_the_source() {
+        let out = banner(
+            "Page générée depuis {path}. Modifier la source, pas cette page.",
+            "docs/a&b.md",
+            "https://e.org/blob/docs/a%26b.md",
+        );
+        assert_eq!(
+            out,
+            "<ac:structured-macro ac:name=\"note\"><ac:rich-text-body><p>Page générée depuis <a href=\"https://e.org/blob/docs/a%26b.md\">docs/a&amp;b.md</a>. Modifier la source, pas cette page.</p></ac:rich-text-body></ac:structured-macro>\n"
+        );
     }
 
     #[test]

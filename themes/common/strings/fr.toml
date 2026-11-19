@@ -147,6 +147,9 @@ language = "Français"
 "Linked from" = "Vient de"
 "This scene could not be played." = "Cette scène n'a pas pu être lue."
 
+# Confluence
+"Page generated from {path}. Edit the source, not this page." = "Page générée depuis {path}. Modifier la source, pas cette page."
+
 # Themes
 "Menu" = "Menu"
 "Dark" = "Sombre"

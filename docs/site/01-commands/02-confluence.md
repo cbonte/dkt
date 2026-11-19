@@ -20,14 +20,15 @@ dkt confluence export dkt.toml -o confluence
 
 The `[confluence]` table of the properties file says where the pages go.
 
-| Key      | Meaning                                              |
-| -------- | ---------------------------------------------------- |
-| `url`    | the address of Confluence, with its context path     |
-| `space`  | the key of the space                                 |
-| `parent` | the identifier of the page the pages go under        |
-| `kind`   | `cloud`, or `datacenter` for Confluence Data Center  |
-| `labels` | the labels of every page                             |
-| `toc`    | `true` puts a table of contents at the top of a page |
+| Key      | Meaning                                                         |
+| -------- | --------------------------------------------------------------- |
+| `url`    | the address of Confluence, with its context path                |
+| `space`  | the key of the space                                            |
+| `parent` | the identifier of the page the pages go under                   |
+| `kind`   | `cloud`, or `datacenter` for Confluence Data Center             |
+| `labels` | the labels of every page                                        |
+| `toc`    | `true` puts a table of contents at the top of a page            |
+| `source` | the address of the source of a page, with `{path}` for its file |
 
 Without `parent`, the pages of the site go to the root of the space.  
 The order of the pages at the root of a space is not set.
@@ -61,16 +62,29 @@ A section takes the labels of `labels` only.
 
 | Order | Block                      | When                                                     |
 | ----- | -------------------------- | -------------------------------------------------------- |
-| 1     | a panel for each condition | the page has conditions and `--render` admits them       |
-| 2     | a `toc` macro              | `toc = true` and the page has 2 headings below its title |
+| 1     | a `note` macro, the banner | `source` is set                                          |
+| 2     | a panel for each condition | the page has conditions and `--render` admits them       |
+| 3     | a `toc` macro              | `toc = true` and the page has 2 headings below its title |
+
+The banner says that the page comes from a file and that the file is the one to change.  
+Its sentence is in the language of the site, the first one of `languages`.  
+dkt has the sentence in English and in French, and writes it in English for another language.  
+`{path}` is the path of the file from the folder of the properties file, linked to `source` where `{path}` is replaced by that path.  
+`source` without `{path}` stops the command.  
+A page read from an address has no banner.
 
 ```
 [confluence]
 toc = true
+source = "https://example.org/repo/-/blob/main/{path}"
+```
+
+```
+Page générée depuis docs/guide.md. Modifier la source, pas cette page.
 ```
 
 A heading counts when it is not the first heading of the page at level 1, which is the title.  
-A section has no table of contents.
+A section has no banner and no table of contents.
 
 ### Titles
 

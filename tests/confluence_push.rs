@@ -300,21 +300,25 @@ fn a_diagram_is_an_svg_attachment_updated_when_it_changes() {
 }
 
 #[test]
-fn a_page_starts_with_its_table_of_contents() {
+fn a_page_starts_with_its_banner_and_its_table_of_contents() {
     let fake = Fake::start(TOKEN);
     let dir = TempDir::new("top");
     site(&dir, &fake);
-    with_confluence(&dir, "toc = true\n");
+    with_confluence(
+        &dir,
+        "toc = true\nsource = \"https://git.example.org/doc/-/blob/main/{path}\"\n",
+    );
     dir.file("docs/alone.md", b"# Alone\n\n## One\n\n## Two\n");
     ok(&dkt(&dir, &["push"], TOKEN));
     let alone = fake.page("Alone").unwrap();
     assert!(
-        alone
-            .body
-            .starts_with("<ac:structured-macro ac:name=\"toc\" />\n"),
+        alone.body.starts_with(
+            "<ac:structured-macro ac:name=\"note\"><ac:rich-text-body><p>Page generated from <a href=\"https://git.example.org/doc/-/blob/main/docs/alone.md\">docs/alone.md</a>. Edit the source, not this page.</p></ac:rich-text-body></ac:structured-macro>\n<ac:structured-macro ac:name=\"toc\" />\n"
+        ),
         "{}",
         alone.body
     );
     let next = fake.page("Next").unwrap();
     assert!(!next.body.contains("ac:name=\"toc\""), "{}", next.body);
+    assert!(next.body.contains("ac:name=\"note\""));
 }

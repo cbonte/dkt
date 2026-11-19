@@ -106,6 +106,28 @@ fn labels_of(every: &[String], own: &[String], id: &str) -> Result<Vec<String>> 
     Ok(out)
 }
 
+/// The address that `template` gives for the file `path`, each part of the path encoded.
+fn source_url(template: &str, path: &str) -> String {
+    let mut encoded = String::new();
+    for b in path.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b'/' => {
+                encoded.push(b as char)
+            }
+            _ => encoded.push_str(&format!("%{b:02X}")),
+        }
+    }
+    template.replace(super::settings::PATH, &encoded)
+}
+
+/// The sentence of the banner in the language `code`, with `{path}` where the path goes.
+fn banner_sentence(code: &str) -> String {
+    const SENTENCE: &str = "Page generated from {path}. Edit the source, not this page.";
+    crate::site::lang::strings(code)
+        .remove(SENTENCE)
+        .unwrap_or_else(|| SENTENCE.to_string())
+}
+
 /// The page of each section with an index document takes the body, the attachments and the
 /// labels of that document, followed by the list of its children.
 ///
@@ -155,6 +177,7 @@ fn slug(text: &str) -> String {
 /// `render` admits as panels.
 ///
 /// The top of a page holds, in this order and each when it applies:
+/// - the banner that leads to the source of the page,
 /// - a panel for each name of the conditions of the page, outer first,
 /// - the table of contents.
 pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
@@ -165,6 +188,7 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
     let mut layout = site::layout(config, render)?;
     let settings = super::settings::pages(config)?;
     let renamed = &settings.titles;
+    let sentence = banner_sentence(&layout.language);
     for source in &mut layout.sources {
         if let Some(title) = renamed.get(&source.src) {
             source.title = title.clone();
@@ -239,6 +263,15 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
         };
         let mut rendered = render_in(&source.markdown, Some(&context));
         let mut top = String::new();
+        if let Some(template) = &settings.source
+            && !crate::fetch::is_url(&source.src)
+        {
+            top.push_str(&super::banner(
+                &sentence,
+                &source.src,
+                &source_url(template, &source.src),
+            ));
+        }
         if !source.cond.is_empty() {
             for name in &source.cond {
                 top.push_str(&super::panel_open(
@@ -419,6 +452,27 @@ mod tests {
         let error = labels_of(&[], &["v1.2".to_string()], "page:a.md").unwrap_err();
         assert!(error.to_string().contains("'.'"), "{error}");
         assert!(labels_of(&["a b".to_string()], &[], "page:a.md").is_err());
+    }
+
+    #[test]
+    fn the_address_of_the_source_holds_the_encoded_path() {
+        assert_eq!(
+            source_url("https://e.org/-/blob/main/{path}?plain=1", "docs/a b.md"),
+            "https://e.org/-/blob/main/docs/a%20b.md?plain=1"
+        );
+    }
+
+    #[test]
+    fn the_banner_speaks_the_language_of_the_site() {
+        assert_eq!(
+            banner_sentence("fr"),
+            "Page générée depuis {path}. Modifier la source, pas cette page."
+        );
+        assert_eq!(
+            banner_sentence("en"),
+            "Page generated from {path}. Edit the source, not this page."
+        );
+        assert_eq!(banner_sentence("de"), banner_sentence("en"));
     }
 
     #[test]
