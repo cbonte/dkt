@@ -1,0 +1,292 @@
+{
+  "version": 1,
+  "site": {
+    "title": "Truth table",
+    "lang": "en",
+    "languages": [
+      "en"
+    ],
+    "base_url": "https://docs.example/help"
+  },
+  "assets": {
+    "css": [
+      "dkt.css"
+    ],
+    "js": [
+      "widgets.js"
+    ]
+  },
+  "reader": {
+    "qarea": "*",
+    "qtier": [
+      "qgold",
+      "qsilver"
+    ]
+  },
+  "conditions": {
+    "cnd-and-ff": {
+      "and": [
+        {
+          "eq": [
+            "qtier",
+            "qsilver"
+          ]
+        },
+        {
+          "eq": [
+            "qtier",
+            "qsilver"
+          ]
+        }
+      ]
+    },
+    "cnd-and-fu": {
+      "and": [
+        {
+          "eq": [
+            "qtier",
+            "qsilver"
+          ]
+        },
+        {
+          "eq": [
+            "qarea",
+            "qnorth"
+          ]
+        }
+      ]
+    },
+    "cnd-and-tf": {
+      "and": [
+        {
+          "eq": [
+            "qtier",
+            "qgold"
+          ]
+        },
+        {
+          "eq": [
+            "qtier",
+            "qsilver"
+          ]
+        }
+      ]
+    },
+    "cnd-and-tt": {
+      "and": [
+        {
+          "eq": [
+            "qtier",
+            "qgold"
+          ]
+        },
+        {
+          "eq": [
+            "qtier",
+            "qgold"
+          ]
+        }
+      ]
+    },
+    "cnd-and-tu": {
+      "and": [
+        {
+          "eq": [
+            "qtier",
+            "qgold"
+          ]
+        },
+        {
+          "eq": [
+            "qarea",
+            "qnorth"
+          ]
+        }
+      ]
+    },
+    "cnd-and-uu": {
+      "and": [
+        {
+          "eq": [
+            "qarea",
+            "qnorth"
+          ]
+        },
+        {
+          "eq": [
+            "qarea",
+            "qsouth"
+          ]
+        }
+      ]
+    },
+    "cnd-f": {
+      "eq": [
+        "qtier",
+        "qsilver"
+      ]
+    },
+    "cnd-in": {
+      "in": [
+        "qtier",
+        [
+          "qsilver",
+          "qgold"
+        ]
+      ]
+    },
+    "cnd-ne": {
+      "ne": [
+        "qarea",
+        "qnorth"
+      ]
+    },
+    "cnd-not-f": {
+      "not": {
+        "eq": [
+          "qtier",
+          "qsilver"
+        ]
+      }
+    },
+    "cnd-not-t": {
+      "not": {
+        "eq": [
+          "qtier",
+          "qgold"
+        ]
+      }
+    },
+    "cnd-not-u": {
+      "not": {
+        "eq": [
+          "qarea",
+          "qnorth"
+        ]
+      }
+    },
+    "cnd-or-ff": {
+      "or": [
+        {
+          "eq": [
+            "qtier",
+            "qsilver"
+          ]
+        },
+        {
+          "eq": [
+            "qtier",
+            "qsilver"
+          ]
+        }
+      ]
+    },
+    "cnd-or-fu": {
+      "or": [
+        {
+          "eq": [
+            "qtier",
+            "qsilver"
+          ]
+        },
+        {
+          "eq": [
+            "qarea",
+            "qnorth"
+          ]
+        }
+      ]
+    },
+    "cnd-or-tf": {
+      "or": [
+        {
+          "eq": [
+            "qtier",
+            "qgold"
+          ]
+        },
+        {
+          "eq": [
+            "qtier",
+            "qsilver"
+          ]
+        }
+      ]
+    },
+    "cnd-or-tt": {
+      "or": [
+        {
+          "eq": [
+            "qtier",
+            "qgold"
+          ]
+        },
+        {
+          "eq": [
+            "qtier",
+            "qgold"
+          ]
+        }
+      ]
+    },
+    "cnd-or-tu": {
+      "or": [
+        {
+          "eq": [
+            "qtier",
+            "qgold"
+          ]
+        },
+        {
+          "eq": [
+            "qarea",
+            "qnorth"
+          ]
+        }
+      ]
+    },
+    "cnd-or-uu": {
+      "or": [
+        {
+          "eq": [
+            "qarea",
+            "qnorth"
+          ]
+        },
+        {
+          "eq": [
+            "qarea",
+            "qsouth"
+          ]
+        }
+      ]
+    },
+    "cnd-t": {
+      "eq": [
+        "qtier",
+        "qgold"
+      ]
+    },
+    "cnd-u": {
+      "eq": [
+        "qarea",
+        "qnorth"
+      ]
+    }
+  },
+  "nav": [],
+  "pages": {
+    "/": {
+      "title": "Truth",
+      "description": "Every reader sees this line.",
+      "fragment": "fragment.html",
+      "lang": "en",
+      "toc": [],
+      "alternates": {},
+      "assets": {
+        "css": [],
+        "js": []
+      }
+    }
+  }
+}

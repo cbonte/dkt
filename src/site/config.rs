@@ -42,6 +42,30 @@ pub struct Config {
     /// How the clips of the slides and the scenes are recorded.
     #[serde(default)]
     pub narration: crate::narration::config::Settings,
+    /// The attributes of a reader, each with the values it allows or `"*"`.
+    pub reader: Option<toml::Table>,
+    /// The conditions that a document names, by name.
+    #[serde(default)]
+    pub conditions: std::collections::BTreeMap<String, ConditionDecl>,
+    /// The renders that `--render` names, each with the conditions it admits.
+    #[serde(default)]
+    pub render: std::collections::BTreeMap<String, RenderDecl>,
+}
+
+/// A condition of `[conditions]`: its expression, and the title of its Confluence panel.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ConditionDecl {
+    #[serde(rename = "if")]
+    pub expr: String,
+    pub title: Option<String>,
+}
+
+/// A render of `[render.NAME]`: the names of the conditions it admits, `"*"` for all.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RenderDecl {
+    pub conditions: Option<Vec<String>>,
 }
 
 /// The colours of a site, by the name of the variable of the theme.

@@ -1,0 +1,19 @@
+# Links to pages whose condition is true, false and unknown for the reader of readers/absent.json.
+
+[site]
+title = "Unless"
+theme = "embed"
+dir = "docs"
+base_url = "https://docs.example/help"
+
+[reader]
+qtier = ["qgold", "qsilver"]
+qarea = "*"
+
+[conditions]
+cnd-t = { if = "qtier = qgold" }
+cnd-f = { if = "qtier = qsilver" }
+cnd-u = { if = "qarea = qnorth" }
+
+[render.host]
+conditions = ["*"]

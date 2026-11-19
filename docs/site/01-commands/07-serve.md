@@ -7,10 +7,11 @@ dkt serve dkt.toml
 dkt serve dkt.toml --address 0.0.0.0:8000
 ```
 
-| Option            | Default            | Effect                                  |
-| ----------------- | ------------------ | --------------------------------------- |
-| `-a`, `--address` | `127.0.0.1:8000`   | where to listen, `:0` picks a free port |
-| `-o`, `--output`  | a system directory | where the pages are written             |
+| Option            | Default            | Effect                                                                          |
+| ----------------- | ------------------ | ------------------------------------------------------------------------------- |
+| `-a`, `--address` | `127.0.0.1:8000`   | where to listen, `:0` picks a free port                                         |
+| `-o`, `--output`  | a system directory | where the pages are written                                                     |
+| `--render NAME`   | none               | keeps the [conditions](../03-site/09-conditions.md) that `[render.NAME]` admits |
 
 The site is built with the check of the documents, as `dkt site` does.  
 The address of the site is the address the server listens on.

@@ -13,9 +13,9 @@
 </ul>
 {% endif %}
 {% for name, sec in site.sections | items %}
-<h2>{{ sec.title }}</h2>
-<ul>
-{% for p in sec.pages %}<li><a href="{{ p.url }}">{{ p.title }}</a>{% if p.description %}: {{ p.description }}{% endif %}</li>
+<h2{% if sec["if"] %} data-dkt-if="{{ sec["if"] }}"{% endif %}>{{ sec.title }}</h2>
+<ul{% if sec["if"] %} data-dkt-if="{{ sec["if"] }}"{% endif %}>
+{% for p in sec.pages %}<li{% if p["if"] %} data-dkt-if="{{ p["if"] }}"{% endif %}><a href="{{ p.url }}">{{ p.title }}</a>{% if p.description %}: {{ p.description }}{% endif %}</li>
 {% endfor %}
 </ul>
 {% endfor %}

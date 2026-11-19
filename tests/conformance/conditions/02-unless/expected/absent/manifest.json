@@ -1,0 +1,91 @@
+{
+  "assets": {
+    "css": [
+      "dkt.css"
+    ],
+    "js": [
+      "widgets.js"
+    ]
+  },
+  "nav": [
+    {
+      "children": [
+        {
+          "title": "First page",
+          "url": "/pages/first/"
+        },
+        {
+          "title": "Open page",
+          "url": "/pages/open/"
+        }
+      ],
+      "title": "pages",
+      "url": "/pages/"
+    }
+  ],
+  "pages": {
+    "/": {
+      "alternates": {},
+      "assets": {
+        "css": [],
+        "js": []
+      },
+      "description": "Every reader sees this line.",
+      "fragment": "fragment.html",
+      "lang": "en",
+      "title": "Links",
+      "toc": []
+    },
+    "/pages/": {
+      "alternates": {},
+      "assets": {
+        "css": [],
+        "js": []
+      },
+      "description": "",
+      "fragment": "pages/fragment.html",
+      "lang": "en",
+      "title": "pages",
+      "toc": []
+    },
+    "/pages/first/": {
+      "alternates": {},
+      "assets": {
+        "css": [],
+        "js": []
+      },
+      "description": "The lede of the first page.",
+      "fragment": "pages/first/fragment.html",
+      "lang": "en",
+      "title": "First page",
+      "toc": [
+        {
+          "id": "first-heading",
+          "level": 2,
+          "title": "First heading"
+        }
+      ]
+    },
+    "/pages/open/": {
+      "alternates": {},
+      "assets": {
+        "css": [],
+        "js": []
+      },
+      "description": "The lede of the open page.",
+      "fragment": "pages/open/fragment.html",
+      "lang": "en",
+      "title": "Open page",
+      "toc": []
+    }
+  },
+  "site": {
+    "base_url": "https://docs.example/help",
+    "lang": "en",
+    "languages": [
+      "en"
+    ],
+    "title": "Unless"
+  },
+  "version": 1
+}

@@ -75,13 +75,15 @@ fn slug(text: &str) -> String {
     out.trim_matches('-').to_string()
 }
 
-/// The pages of the site that the properties file describes.
-pub fn build(config: &Path) -> Result<Tree> {
+/// The pages of the site that the properties file describes, with the conditions that the render
+/// `render` admits as panels.
+/// A page with conditions starts with a panel for each name of its list, outer first.
+pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
     let root = config
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
-    let mut layout = site::layout(config)?;
+    let mut layout = site::layout(config, render)?;
     let renamed = super::settings::titles(config)?;
     for source in &mut layout.sources {
         if let Some(title) = renamed.get(&source.src) {
@@ -111,6 +113,15 @@ pub fn build(config: &Path) -> Result<Tree> {
             continue;
         };
         let mut body = String::new();
+        for name in &section.cond {
+            body.push_str(&super::panel_open(
+                layout
+                    .panels
+                    .get(name)
+                    .map_or(name.as_str(), String::as_str),
+            ));
+        }
+        body.push_str(&super::PANEL_CLOSE.repeat(section.cond.len()));
         if !section.description.is_empty() {
             body.push_str(&format!(
                 "<p>{}</p>\n",
@@ -133,8 +144,22 @@ pub fn build(config: &Path) -> Result<Tree> {
         let context = Context {
             from: &source.src,
             titles: &titles,
+            panels: render.map(|_| &layout.panels),
         };
-        let rendered = render_in(&source.markdown, Some(&context));
+        let mut rendered = render_in(&source.markdown, Some(&context));
+        if !source.cond.is_empty() {
+            let mut top = String::new();
+            for name in &source.cond {
+                top.push_str(&super::panel_open(
+                    layout
+                        .panels
+                        .get(name)
+                        .map_or(name.as_str(), String::as_str),
+                ));
+            }
+            top.push_str(&super::PANEL_CLOSE.repeat(source.cond.len()));
+            rendered.body = top + &rendered.body;
+        }
         for target in &rendered.unresolved {
             warnings.push(format!(
                 "{}: the link to {target} is not a page of the site and is written as text",

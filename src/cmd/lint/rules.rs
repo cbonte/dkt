@@ -467,6 +467,10 @@ fn check_annotations(src: &Source<'_>, out: &mut Vec<Finding>) {
         match parsed {
             // The scene reports a light of its own that does not hold.
             Err(_) if light && open.last().is_some_and(|(_, name, _)| name == "scene") => {}
+            // The check of the conditions reports an `if` that does not hold.
+            Err(_)
+                if annotation::comment(&html).is_some_and(|b| b.trim().starts_with("site: if")) => {
+            }
             Err(why) => report(format!("site annotation: {why}")),
             Ok(note) => match note.kind {
                 Kind::Replace | Kind::Widget if !open.is_empty() => {
@@ -517,6 +521,41 @@ fn check_annotations(src: &Source<'_>, out: &mut Vec<Finding>) {
             Rule::SiteAnnotation,
             format!("a {} is never closed by an end", kind.name()),
         ));
+    }
+}
+
+/// Checks how the conditional blocks are written: each `if` holds and is closed by an `end if`
+/// in the same block, and the title of the page stays out of them.
+/// With the declarations of the properties, each name is a condition they declare.
+pub fn check_conditions(
+    src: &Source<'_>,
+    declared: Option<&crate::conditions::Declared>,
+    out: &mut Vec<Finding>,
+) {
+    match crate::conditions::scan(src.text) {
+        Err(problem) => out.push(src.finding(
+            problem.offset,
+            Rule::SiteAnnotation,
+            format!("condition: {}", problem.message),
+        )),
+        Ok(found) => {
+            let Some(declared) = declared else {
+                return;
+            };
+            let names = found.names();
+            if let Some(name) = declared.unknown(&names) {
+                let at = found
+                    .blocks
+                    .iter()
+                    .find(|b| b.names.iter().any(|n| n == name))
+                    .map_or(0, |b| b.range.start);
+                out.push(src.finding(
+                    at,
+                    Rule::SiteAnnotation,
+                    format!("condition: '{name}' is not declared in [conditions]"),
+                ));
+            }
+        }
     }
 }
 
@@ -677,6 +716,7 @@ pub fn check(path: &Path, text: &str, enabled: &HashSet<Rule>, line_length: usiz
     check_blocks(&src, enabled, &mut out);
     if enabled.contains(&Rule::SiteAnnotation) {
         check_annotations(&src, &mut out);
+        check_conditions(&src, None, &mut out);
         check_scenes(&src, &mut out);
         check_scenes_blocks(&src, &mut out);
     }
@@ -834,7 +874,7 @@ mod tests {
         assert_eq!(
             out,
             [
-                "1:1: site-annotation: site annotation: unknown kind 'nope', expected one of page, figure, replace, end, alias, widget, light, slide, say",
+                "1:1: site-annotation: site annotation: unknown kind 'nope', expected one of page, figure, replace, end, alias, widget, light, slide, say, if",
                 "3:1: site-annotation: an end with no replace or widget before it",
                 "5:1: site-annotation: a replace is never closed by an end",
             ]
@@ -842,6 +882,23 @@ mod tests {
         let nested = "<!-- site: replace src=a.png -->\n\n<!-- site: replace src=b.png -->\n\n<!-- site: end -->\n";
         assert!(findings(nested, &[Rule::SiteAnnotation])[0].contains("inside another one"));
         assert!(findings("<!-- toc -->\n", &[Rule::SiteAnnotation]).is_empty());
+    }
+
+    #[test]
+    fn conditions_are_checked_whatever_the_render() {
+        let ok = "# T\n\n<!-- site: if a -->\n\nx\n\n<!-- site: end if -->\n";
+        assert!(findings(ok, &[Rule::SiteAnnotation]).is_empty());
+        let open = findings("# T\n\n<!-- site: if a -->\n\nx\n", &[Rule::SiteAnnotation]);
+        assert_eq!(
+            open,
+            ["3:1: site-annotation: condition: this if is never closed by an end if"]
+        );
+        let expr = findings(
+            "<!-- site: if role = staff -->\n\n<!-- site: end if -->\n",
+            &[Rule::SiteAnnotation],
+        );
+        assert_eq!(expr.len(), 1, "{expr:?}");
+        assert!(expr[0].contains("declare it in [conditions]"), "{expr:?}");
     }
 
     #[test]

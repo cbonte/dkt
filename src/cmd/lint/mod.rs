@@ -129,6 +129,40 @@ fn untranslated(files: &[PathBuf]) -> Vec<(PathBuf, String)> {
     out
 }
 
+/// The conditions that `dkt.toml` of the working folder declares, none without the file.
+/// Declarations that do not hold are a finding on the file.
+fn declared_conditions(
+    out: &mut impl Write,
+    cli: &Args,
+    findings: &mut usize,
+) -> Result<Option<crate::conditions::Declared>> {
+    let config = std::path::Path::new(crate::site::DEFAULT_CONFIG);
+    if !config.is_file() || !cli.enabled().contains(&Rule::SiteAnnotation) {
+        return Ok(None);
+    }
+    let Ok((cfg, _)) = crate::site::read_config(config, &[]) else {
+        return Ok(None);
+    };
+    match crate::conditions::Declared::from_config(&cfg) {
+        Ok(declared) => Ok(Some(declared)),
+        Err(why) => {
+            *findings += 1;
+            let finding = finding::Finding {
+                line: 1,
+                column: 1,
+                rule: Rule::SiteAnnotation,
+                message: format!("condition: {why}"),
+            };
+            let name = config.display().to_string();
+            match cli.format {
+                Format::Text => writeln!(out, "{}", finding.render(&name))?,
+                Format::Json => writeln!(out, "{}", finding.render_json(&name))?,
+            }
+            Ok(None)
+        }
+    }
+}
+
 /// Returns the number of findings and the number of files that could not be read.
 fn check_files(cli: &Args) -> Result<(usize, usize)> {
     let mut out = io::BufWriter::new(io::stdout().lock());
@@ -186,6 +220,9 @@ fn check_files(cli: &Args) -> Result<(usize, usize)> {
             }
         }
     }
+    // The conditions that the properties file of the working folder declares, which every name of
+    // every document is checked against, whatever the render.
+    let declared = declared_conditions(&mut out, cli, &mut findings)?;
     for path in &files {
         let text = match read_input(path) {
             Ok(text) => text,
@@ -196,7 +233,21 @@ fn check_files(cli: &Args) -> Result<(usize, usize)> {
             }
         };
         let name = path.display().to_string();
-        for finding in rules::check(path, &text, &enabled, cli.line_length) {
+        let mut found = rules::check(path, &text, &enabled, cli.line_length);
+        if let Some(declared) = declared
+            .as_ref()
+            .filter(|_| enabled.contains(&Rule::SiteAnnotation))
+        {
+            let src = rules::Source::new(path, &text);
+            let mut names = Vec::new();
+            rules::check_conditions(&src, Some(declared), &mut names);
+            found.extend(
+                names
+                    .into_iter()
+                    .filter(|f| f.message.contains("is not declared")),
+            );
+        }
+        for finding in found {
             findings += 1;
             match cli.format {
                 Format::Text => writeln!(out, "{}", finding.render(&name))?,

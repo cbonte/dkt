@@ -1,0 +1,102 @@
+{
+  "assets": {
+    "css": [
+      "dkt.css"
+    ],
+    "js": [
+      "widgets.js"
+    ]
+  },
+  "nav": [
+    {
+      "children": [],
+      "title": "Members",
+      "url": "/members/"
+    },
+    {
+      "children": [
+        {
+          "title": "Open page",
+          "url": "/open/page/"
+        }
+      ],
+      "title": "open",
+      "url": "/open/"
+    }
+  ],
+  "pages": {
+    "/": {
+      "alternates": {},
+      "assets": {
+        "css": [],
+        "js": []
+      },
+      "description": "The home page.",
+      "fragment": "fragment.html",
+      "lang": "en",
+      "title": "Home",
+      "toc": []
+    },
+    "/members/": {
+      "alternates": {},
+      "assets": {
+        "css": [],
+        "js": []
+      },
+      "description": "The section of the members.",
+      "fragment": "members/fragment.html",
+      "lang": "en",
+      "title": "Members",
+      "toc": []
+    },
+    "/open/": {
+      "alternates": {},
+      "assets": {
+        "css": [],
+        "js": []
+      },
+      "description": "",
+      "fragment": "open/fragment.html",
+      "lang": "en",
+      "title": "open",
+      "toc": []
+    },
+    "/open/page/": {
+      "alternates": {},
+      "assets": {
+        "css": [],
+        "js": []
+      },
+      "description": "The lede of the open page, shared.",
+      "fragment": "open/page/fragment.html",
+      "lang": "en",
+      "title": "Open page",
+      "toc": [
+        {
+          "id": "open-heading",
+          "level": 2,
+          "title": "Open heading"
+        },
+        {
+          "id": "outer-heading",
+          "level": 2,
+          "title": "Outer heading"
+        },
+        {
+          "id": "last-heading",
+          "level": 2,
+          "title": "Last heading"
+        }
+      ]
+    }
+  },
+  "site": {
+    "base_url": "https://docs.example/help",
+    "lang": "en",
+    "languages": [
+      "en"
+    ],
+    "title": "Sections"
+  },
+  "version": 1
+}

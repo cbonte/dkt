@@ -1,0 +1,21 @@
+# Nested blocks, a section with a condition, a page with a condition and the files they cite.
+
+[site]
+title = "Sections"
+theme = "embed"
+dir = "docs"
+base_url = "https://docs.example/help"
+
+[[asset]]
+src = "img"
+url = "/img"
+
+[reader]
+qtier = ["qgold", "qsilver"]
+
+[conditions]
+cnd-outer = { if = "qtier in (qgold, qsilver)" }
+cnd-inner = { if = "qtier = qgold" }
+
+[render.host]
+conditions = ["*"]

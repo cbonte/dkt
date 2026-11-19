@@ -12,6 +12,7 @@ pub(crate) mod embed;
 pub mod exclude;
 mod fresh;
 pub(crate) mod fromfile;
+pub(crate) mod gate;
 mod include;
 pub(crate) mod lang;
 pub(crate) mod links;
@@ -34,6 +35,7 @@ use serde::Serialize;
 
 use crate::cmd::lint::finding::{DEFAULT_RULES, Rule};
 use crate::cmd::lint::rules;
+use crate::conditions::Scan;
 use crate::page::{self, Hooks, Page};
 use crate::parallel;
 use config::Config;
@@ -63,6 +65,8 @@ pub struct Options {
     pub docs_version: Option<String>,
     /// `NAME=PATH`: the tree that a `[[source]]` of the properties file names lies at PATH.
     pub sources: Vec<String>,
+    /// The render of `[render.NAME]` that sets which conditions the build keeps. None keeps none.
+    pub render: Option<String>,
 }
 
 /// The part of a site that a build is asked for.
@@ -261,18 +265,19 @@ fn source_markdown(root: &Path, entry: &Entry) -> Result<String> {
     Ok(entry.format.markdown_in(&text, dir))
 }
 
-/// The Markdown of a document: the file itself, or the conversion of a text that is not Markdown.
+/// The Markdown of a document once its files are read, from the Markdown before: the file
+/// itself, or the conversion of a text that is not Markdown.
 /// The clips that dkt records for its `scenes` blocks take the address that `clip` gives them.
-fn read_document(
+fn expand_document(
     root: &Path,
     entry: &Entry,
+    markdown: String,
     links: Option<&LinkMap>,
     clip: Option<crate::narration::ClipHook<'_>>,
 ) -> Result<String> {
     let path = root.join(&entry.src);
     let at_address = crate::fetch::is_url(&entry.src);
     let dir = if at_address { None } else { path.parent() };
-    let markdown = source_markdown(root, entry)?;
     // An audio file is played from the address that an asset directory serves it at.
     let served = |file: &str| -> Result<String> {
         links
@@ -362,9 +367,16 @@ fn write_widgets(
             crate::search::quote(&widget.id, &mut json);
             json.push_str(",\"k\":");
             crate::search::quote(&widget.kind, &mut json);
-            json.push_str(&format!(",\"n\":{}}}", widget.total));
+            json.push_str(&format!(",\"n\":{}", widget.total));
+            push_if(
+                &crate::conditions::joined([link.cond.as_slice(), widget.cond.as_slice()]),
+                &mut json,
+            );
+            json.push('}');
         }
-        json.push_str("]}");
+        json.push(']');
+        push_if(&link.cond, &mut json);
+        json.push('}');
         match order {
             Some(_) => {
                 built.insert(&link.url, json);
@@ -405,6 +417,24 @@ fn write_widgets(
         .with_context(|| format!("cannot write {}", to.display()))
 }
 
+/// Writes `,"if":[...]` when the list has names.
+fn push_if(list: &[String], json: &mut String) {
+    if list.is_empty() {
+        return;
+    }
+    json.push_str(",\"if\":[");
+    for (k, name) in list.iter().enumerate() {
+        if k > 0 {
+            json.push(',');
+        }
+        crate::search::quote(name, json);
+    }
+    json.push(']');
+}
+
+/// The Markdown of a document before its files are read, with its conditions, when it is read.
+type Raw = Option<(String, Scan)>;
+
 /// What the search keeps of a page once it is written.
 struct Searchable {
     headings: Vec<crate::page::Heading>,
@@ -413,6 +443,10 @@ struct Searchable {
     widgets: Vec<crate::page::WidgetInfo>,
     /// The path of the page and what the manifest says of it, in an embed build.
     embedded: Option<(String, embed::PageInfo)>,
+    /// The addresses the page cites, each with the full list of names a reader needs to see it.
+    citations: Vec<(String, Vec<String>)>,
+    /// The addresses that the blocks removed from the page cite.
+    left: Vec<String>,
 }
 
 #[derive(Clone, Serialize)]
@@ -425,6 +459,11 @@ struct PageLink {
     url: String,
     weight: i64,
     section: Option<String>,
+    /// The names a reader needs to see the page, space separated, empty without conditions.
+    #[serde(rename = "if")]
+    if_attr: String,
+    #[serde(skip)]
+    cond: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -443,12 +482,34 @@ struct SectionView {
     url: String,
     pages: Vec<PageLink>,
     groups: Vec<GroupView>,
+    /// The names a reader needs to see the section: those of its index page.
+    #[serde(rename = "if")]
+    if_attr: String,
+    #[serde(skip)]
+    cond: Vec<String>,
 }
 
 #[derive(Serialize)]
 struct GroupView {
     title: String,
     pages: Vec<PageLink>,
+    /// The names that every page of the group needs, space separated.
+    #[serde(rename = "if")]
+    if_attr: String,
+    #[serde(skip)]
+    cond: Vec<String>,
+}
+
+/// The names that every list holds.
+fn common(lists: &[&[String]]) -> Vec<String> {
+    match lists.split_first() {
+        None => Vec::new(),
+        Some((first, rest)) => first
+            .iter()
+            .filter(|n| rest.iter().all(|l| l.contains(n)))
+            .cloned()
+            .collect(),
+    }
 }
 
 /// Whether the document `src` is named by `pattern`, an exact path or one with a single `*`.
@@ -465,10 +526,13 @@ pub(crate) fn names(pattern: &str, src: &str) -> bool {
 }
 
 /// The groups of the menu of a section: the pages each one names, in the order it names them.
+/// A pattern that names only pages removed at build names nothing.
+/// A group left with no page goes.
 fn menu_groups(
     section: &config::Section,
     declared: &[config::PageEntry],
     pages: &[(&str, &PageLink)],
+    removed: &HashSet<String>,
 ) -> Result<Vec<GroupView>> {
     let mut groups = Vec::new();
     for group in &section.group {
@@ -481,6 +545,9 @@ fn menu_groups(
                 })
                 .map(|(_, link)| *link)
                 .collect();
+            if found.is_empty() && removed.iter().any(|src| names(pattern, src)) {
+                continue;
+            }
             if found.is_empty() {
                 bail!(
                     "the group '{}' of the section '{}' names '{pattern}', which is no page of it",
@@ -494,6 +561,8 @@ fn menu_groups(
         groups.push(GroupView {
             title: group.title.clone(),
             pages: members,
+            if_attr: String::new(),
+            cond: Vec::new(),
         });
     }
     // The documents that name their group come after the pages that the group holds.
@@ -512,8 +581,16 @@ fn menu_groups(
             None => groups.push(GroupView {
                 title: title.clone(),
                 pages: vec![(*link).clone()],
+                if_attr: String::new(),
+                cond: Vec::new(),
             }),
         }
+    }
+    groups.retain(|g| !g.pages.is_empty());
+    for group in &mut groups {
+        let lists: Vec<&[String]> = group.pages.iter().map(|p| p.cond.as_slice()).collect();
+        group.cond = common(&lists);
+        group.if_attr = gate::attr(&group.cond);
     }
     Ok(groups)
 }
@@ -552,6 +629,9 @@ struct HeadingView {
     text: String,
     /// Whether the heading names a tab, which a menu of the page leaves out.
     tab: bool,
+    /// The names a reader needs to see the heading, space separated.
+    #[serde(rename = "if")]
+    if_attr: String,
 }
 
 /// The path part of an address, without a trailing slash: `/recipes` for `https://x.io/recipes/`.
@@ -794,9 +874,21 @@ fn write_file(path: &Path, text: &str) -> Result<()> {
     std::fs::write(path, text).with_context(|| format!("cannot write {}", path.display()))
 }
 
-/// Copies the files of `from` that none of the patterns leaves out.
-fn copy_dir_excluding(from: &Path, to: &Path, exclude: &[String]) -> Result<()> {
-    fn walk(from: &Path, to: &Path, rel: &str, exclude: &[String]) -> Result<()> {
+/// Copies the files of `from` that none of the patterns leaves out, and that `skip` does not name
+/// by their path below `from`.
+fn copy_dir_excluding(
+    from: &Path,
+    to: &Path,
+    exclude: &[String],
+    skip: &dyn Fn(&str) -> bool,
+) -> Result<()> {
+    fn walk(
+        from: &Path,
+        to: &Path,
+        rel: &str,
+        exclude: &[String],
+        skip: &dyn Fn(&str) -> bool,
+    ) -> Result<()> {
         fs::create_dir_all(to)?;
         for entry in
             fs::read_dir(from).with_context(|| format!("cannot read {}", from.display()))?
@@ -813,14 +905,14 @@ fn copy_dir_excluding(from: &Path, to: &Path, exclude: &[String]) -> Result<()> 
                 continue;
             }
             if is_dir {
-                walk(&entry.path(), &to.join(&name), &path, exclude)?;
-            } else {
+                walk(&entry.path(), &to.join(&name), &path, exclude, skip)?;
+            } else if !skip(&path) {
                 fs::copy(entry.path(), to.join(&name))?;
             }
         }
         Ok(())
     }
-    walk(from, to, "", exclude)
+    walk(from, to, "", exclude, skip)
 }
 
 fn copy_dir(from: &Path, to: &Path) -> Result<()> {
@@ -952,16 +1044,17 @@ fn inherited<'a>(templates: &'a HashMap<String, String>, src: &str) -> Option<&'
 }
 
 /// The anchors of the headings of a page, each once, in the order of the page.
+/// A heading inside a conditional block is left out.
 fn ids(headings: &[crate::page::Heading]) -> Vec<String> {
     let mut seen = HashSet::new();
     headings
         .iter()
-        .filter(|h| !h.id.is_empty() && seen.insert(h.id.as_str()))
+        .filter(|h| h.cond.is_empty() && !h.id.is_empty() && seen.insert(h.id.as_str()))
         .map(|h| h.id.clone())
         .collect()
 }
 
-fn headings(page: &Page) -> Vec<HeadingView> {
+fn headings(page: &Page, cond: &[String]) -> Vec<HeadingView> {
     page.headings
         .iter()
         .map(|h| HeadingView {
@@ -969,6 +1062,7 @@ fn headings(page: &Page) -> Vec<HeadingView> {
             id: h.id.clone(),
             text: h.text.clone(),
             tab: h.tab,
+            if_attr: gate::attr(&crate::conditions::joined([cond, h.cond.as_slice()])),
         })
         .collect()
 }
@@ -1002,7 +1096,10 @@ pub struct Source {
     pub description: String,
     /// The place among its siblings, lower first.
     pub weight: i64,
+    /// The Markdown, without the blocks that the render does not admit.
     pub markdown: String,
+    /// The names of the conditions of the page, its own then those of the folders above it.
+    pub cond: Vec<String>,
 }
 
 /// A section of the site, as an export reads it.
@@ -1010,6 +1107,8 @@ pub struct SectionInfo {
     pub name: String,
     pub title: String,
     pub description: String,
+    /// The names of the conditions of its index document.
+    pub cond: Vec<String>,
 }
 
 /// What an export reads of a site: its title, its sections and its documents.
@@ -1017,6 +1116,8 @@ pub struct Layout {
     pub title: String,
     pub sections: Vec<SectionInfo>,
     pub sources: Vec<Source>,
+    /// The title of the panel of each condition, by its name.
+    pub panels: HashMap<String, String>,
 }
 
 /// The properties of a site, with their includes, their data, their trees and their folders read,
@@ -1089,7 +1190,8 @@ pub(crate) fn documents(
 }
 
 /// The documents of the site that a reader sees, in the order of their weight.
-pub fn layout(config: &Path) -> Result<Layout> {
+/// A page or a block that the render does not admit is left out.
+pub fn layout(config: &Path, render: Option<&str>) -> Result<Layout> {
     let text =
         fs::read_to_string(config).with_context(|| format!("cannot read {}", config.display()))?;
     let text = include::expand(text, config)?;
@@ -1104,13 +1206,27 @@ pub fn layout(config: &Path) -> Result<Layout> {
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."))
         .to_path_buf();
+    let gate = gate::Gate::new(&cfg, &root, render)?;
     let mut found = entries(&cfg, &root, "")?;
     if let Some(home) = home_entry(&cfg, "")? {
         found.insert(0, home);
     }
     let mut sources = Vec::new();
+    // The conditions of each document that is kept.
+    let mut index_conds: HashMap<String, Vec<String>> = HashMap::new();
+    // The documents removed at build, whose section goes with its index.
+    let mut removed_indexes: HashSet<String> = HashSet::new();
     for entry in &found {
-        let markdown = read_document(&root, entry, None, None)?;
+        let raw = source_markdown(&root, entry)?;
+        let scan = gate.scan(&entry.src, &raw)?;
+        let cond = gate.page(&entry.origin, &scan)?;
+        if !gate.admit.admits(&cond) {
+            removed_indexes.insert(entry.src.clone());
+            continue;
+        }
+        index_conds.insert(entry.src.clone(), cond.clone());
+        let (kept, _) = crate::conditions::keep(&raw, &scan, &gate.admit);
+        let markdown = expand_document(&root, entry, kept, None, None)?;
         let meta = meta(entry, &page::render(&markdown, None));
         if meta.hidden {
             continue;
@@ -1122,6 +1238,7 @@ pub fn layout(config: &Path) -> Result<Layout> {
             description: meta.description,
             weight: meta.weight,
             markdown,
+            cond,
         });
     }
     sources.sort_by(|a, b| (a.weight, &a.title).cmp(&(b.weight, &b.title)));
@@ -1130,13 +1247,30 @@ pub fn layout(config: &Path) -> Result<Layout> {
         sections: cfg
             .section
             .iter()
+            .filter(|s| {
+                s.index
+                    .as_ref()
+                    .is_none_or(|src| !removed_indexes.contains(src))
+            })
             .map(|s| SectionInfo {
                 name: s.name.clone(),
                 title: s.title.clone().unwrap_or_else(|| s.name.clone()),
                 description: s.description.clone(),
+                cond: s
+                    .index
+                    .as_ref()
+                    .and_then(|src| index_conds.get(src))
+                    .cloned()
+                    .unwrap_or_default(),
             })
             .collect(),
         sources,
+        panels: gate
+            .declared
+            .conditions
+            .keys()
+            .map(|name| (name.clone(), gate.declared.title(name)))
+            .collect(),
     })
 }
 
@@ -1203,15 +1337,19 @@ fn alternate_paths(links: &[LanguageLink], root_base: &str) -> BTreeMap<String, 
 /// The menu of an embed build: the entries of `nav` in their order, a section with its groups and
 /// its pages as children, then the sections that no entry names.
 /// The addresses are paths below the base path of the site.
+/// `kept` tells the entries of `nav` that stay, and `conds` gives the names that a page needs.
 fn embed_nav(
     cfg: &Config,
     sections: &BTreeMap<String, SectionView>,
     base: &str,
+    kept: &dyn Fn(&config::Nav) -> bool,
+    conds: &HashMap<String, Vec<String>>,
 ) -> Vec<embed::NavEntry> {
     let page = |p: &PageLink| embed::NavEntry {
         title: p.nav_title.clone(),
         url: Some(embed::page_path(base, &p.url)),
         children: Vec::new(),
+        cond: p.cond.clone(),
     };
     let section = |view: &SectionView, title: &str| embed::NavEntry {
         title: title.to_string(),
@@ -1225,13 +1363,15 @@ fn embed_nav(
                     title: g.title.clone(),
                     url: None,
                     children: g.pages.iter().map(page).collect(),
+                    cond: g.cond.clone(),
                 })
                 .collect()
         },
+        cond: view.cond.clone(),
     };
     let mut named = HashSet::new();
     let mut out = Vec::new();
-    for n in &cfg.nav {
+    for n in cfg.nav.iter().filter(|n| kept(n)) {
         match n.section.as_ref().and_then(|s| sections.get(s)) {
             Some(view) => {
                 named.insert(view.name.clone());
@@ -1241,6 +1381,10 @@ fn embed_nav(
                 title: n.name.clone(),
                 url: Some(n.url.clone()),
                 children: Vec::new(),
+                cond: conds
+                    .get(&format!("{base}{}", n.url))
+                    .cloned()
+                    .unwrap_or_default(),
             }),
         }
     }
@@ -1258,7 +1402,14 @@ fn embed_nav(
 /// rules of the style elements that dkt writes into a page, which a fragment leaves out.
 /// The style of the scenes and of the sound stays apart, in the same layer, for the pages that load it.
 /// A file of the `static` folder of the site with the name of one of them replaces it.
-fn write_embed_statics(out: &Path, root: &Path, cfg: &Config, assets: bool) -> Result<()> {
+/// A file that `left` names, by its path below the output, is not copied.
+fn write_embed_statics(
+    out: &Path,
+    root: &Path,
+    cfg: &Config,
+    assets: bool,
+    left: &HashSet<String>,
+) -> Result<()> {
     let own = |name: &str| -> Option<String> {
         let dir = cfg.site.static_dir.as_ref()?;
         fs::read_to_string(root.join(dir).join(name)).ok()
@@ -1275,12 +1426,17 @@ fn write_embed_statics(out: &Path, root: &Path, cfg: &Config, assets: bool) -> R
         })
     };
     if let Some(dir) = &cfg.site.static_dir {
-        embed::copy_dir(&root.join(dir), out, &[])?;
+        embed::copy_dir(&root.join(dir), out, &[], &|rel| left.contains(rel))?;
     }
     if assets {
         for asset in &cfg.asset {
             let to = asset.url.trim_matches('/');
-            embed::copy_dir(&root.join(&asset.src), &out.join(to), &asset.exclude)?;
+            embed::copy_dir(
+                &root.join(&asset.src),
+                &out.join(to),
+                &asset.exclude,
+                &|rel| left.contains(&format!("{to}/{rel}")),
+            )?;
         }
     }
     let mut sheets: Vec<String> = crate::theme::EMBED_CSS.iter().map(|n| text(n)).collect();
@@ -1328,6 +1484,7 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
         .unwrap_or(Path::new("."))
         .to_path_buf();
     let codes = cfg.site.languages.clone();
+    let gate = gate::Gate::new(&cfg, &root, opts.render.as_deref())?;
     // The theme `embed` writes fragments and a manifest instead of pages.
     let embed = resolve_theme(&root, cfg.site.theme.as_deref())?
         .1
@@ -1453,16 +1610,62 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
             .push((from, to.clone()));
         Some(format!("{to}?v={version}"))
     };
-    // Each document is read and converted once, and the three passes below share the result.
-    let documents = parallel::map(&entries, |entry| {
-        let hook = |id: &str| clip_of(entry, id);
-        scope
-            .covers(entry)
-            .then(|| read_document(&root, entry, Some(&sound_links), Some(&hook)))
-            .transpose()
+    // The conditions of every document are read, also outside the scope, so that a link to a page
+    // knows whether it is removed or shown to some readers only.
+    // A document outside the scope is read when it is a file that is there.
+    let raws = parallel::map(&entries, |entry| -> Result<Raw> {
+        let readable = !crate::fetch::is_url(&entry.src) && root.join(&entry.src).is_file();
+        if !scope.covers(entry) && !readable {
+            return Ok(None);
+        }
+        let md = source_markdown(&root, entry)?;
+        let scan = gate.scan(&entry.src, &md)?;
+        Ok(Some((md, scan)))
     })
     .into_iter()
-    .collect::<Result<Vec<Option<String>>>>()?;
+    .collect::<Result<Vec<_>>>()?;
+    let conds = entries
+        .iter()
+        .zip(&raws)
+        .map(|(entry, raw)| match raw {
+            Some((_, scan)) => gate.page(&entry.origin, scan),
+            None => gate.sections(&entry.origin),
+        })
+        .collect::<Result<Vec<Vec<String>>>>()?;
+    // Each document is read and converted once, without the blocks the render does not admit,
+    // and the three passes below share the result.
+    // A page that the render does not admit is not read further, and what it holds is left.
+    let jobs: Vec<(&Entry, &Raw, &Vec<String>)> = entries
+        .iter()
+        .zip(&raws)
+        .zip(&conds)
+        .map(|((e, r), c)| (e, r, c))
+        .collect();
+    let read = parallel::map(
+        &jobs,
+        |(entry, raw, cond)| -> Result<(Option<String>, String)> {
+            let Some((md, scan)) = raw.as_ref().filter(|_| scope.covers(entry)) else {
+                return Ok((None, String::new()));
+            };
+            if !gate.admit.admits(cond) {
+                return Ok((None, md.clone()));
+            }
+            let (kept, left) = crate::conditions::keep(md, scan, &gate.admit);
+            let hook = |id: &str| clip_of(entry, id);
+            let md = expand_document(&root, entry, kept, Some(&sound_links), Some(&hook))?;
+            Ok((Some(md), left))
+        },
+    )
+    .into_iter()
+    .collect::<Result<Vec<_>>>()?;
+    drop(jobs);
+    let (documents, mut left_md): (Vec<Option<String>>, Vec<String>) = read.into_iter().unzip();
+    let removed_pages: HashSet<String> = entries
+        .iter()
+        .zip(&conds)
+        .filter(|(_, c)| !gate.admit.admits(c))
+        .flat_map(|(e, _)| [normalize_outside(&e.src), normalize_outside(&e.origin)])
+        .collect();
     let home_doc = home_entry(&cfg, &base)?
         .filter(|_| scope.builds_home())
         .map(|mut entry| {
@@ -1471,13 +1674,33 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
             }
             entry
         });
-    let home_md = home_doc
-        .as_ref()
-        .map(|entry| {
-            let hook = |id: &str| clip_of(entry, id);
-            read_document(&root, entry, Some(&sound_links), Some(&hook))
-        })
-        .transpose()?;
+    // The home page with conditions that the render does not admit shows no document.
+    let mut home_cond: Vec<String> = Vec::new();
+    let mut home_left = String::new();
+    let home_md = match &home_doc {
+        Some(entry) => {
+            let md = source_markdown(&root, entry)?;
+            let scan = gate.scan(&entry.src, &md)?;
+            home_cond = gate.page(&entry.origin, &scan)?;
+            if gate.admit.admits(&home_cond) {
+                let (kept, left) = crate::conditions::keep(&md, &scan, &gate.admit);
+                home_left = left;
+                let hook = |id: &str| clip_of(entry, id);
+                Some(expand_document(
+                    &root,
+                    entry,
+                    kept,
+                    Some(&sound_links),
+                    Some(&hook),
+                )?)
+            } else {
+                home_left = md;
+                home_cond.clear();
+                None
+            }
+        }
+        None => None,
+    };
     // What the narration rules report of the pages of the build, each page once in its language.
     let narration_lock = crate::narration::lock::Lock::read(&root)?;
     let voiced: Vec<&Entry> = entries
@@ -1557,10 +1780,24 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
     let mut kept = Vec::new();
     let mut kept_meta = Vec::new();
     let mut kept_md = Vec::new();
+    let mut kept_cond = Vec::new();
+    let mut kept_left = Vec::new();
+    // The pages removed at build, with what they hold, whose files the build does not copy.
+    let mut removed_docs: Vec<(Entry, String)> = Vec::new();
     let mut served_entries = Vec::new();
     // The documents of the default language whose twin a page of the build is read from.
     let mut twins = Vec::new();
-    for ((entry, meta), md) in entries.drain(..).zip(metas).zip(documents) {
+    for ((((entry, meta), md), cond), left) in entries
+        .drain(..)
+        .zip(metas)
+        .zip(documents)
+        .zip(conds)
+        .zip(left_md.drain(..))
+    {
+        if !gate.admit.admits(&cond) {
+            removed_docs.push((entry, left));
+            continue;
+        }
         if meta.as_ref().is_some_and(|m| m.hidden) {
             continue;
         }
@@ -1572,8 +1809,11 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
             kept.push(entry);
             kept_meta.push(meta);
             kept_md.push(md);
+            kept_cond.push(cond);
+            kept_left.push(left);
         }
     }
+    drop(left_md);
     let entries = kept;
     // The folders whose index document names a template, which the documents below them use.
     let mut folder_templates: HashMap<String, String> = HashMap::new();
@@ -1635,7 +1875,7 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
             exclude: m.exclude.clone(),
         })
         .collect();
-    let links = LinkMap::new(&root, served, assets, mirrors);
+    let links = LinkMap::new(&root, served, assets, mirrors).with_removed(removed_pages);
     if opts.lint && !cfg.lint.disable.iter().any(|n| n == UNSERVED) {
         let mut found = Vec::new();
         for (entry, md) in entries.iter().zip(&kept_md).filter(|(e, _)| !e.missing) {
@@ -1680,10 +1920,13 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
             url
         }
     };
+    let removed_srcs: HashSet<String> =
+        removed_docs.iter().map(|(e, _)| e.origin.clone()).collect();
     let links_of_pages: Vec<PageLink> = entries
         .iter()
         .zip(&kept_meta)
-        .map(|(entry, meta)| PageLink {
+        .zip(&kept_cond)
+        .map(|((entry, meta), cond)| PageLink {
             missing: entry.missing,
             title: meta.title.clone(),
             nav_title: meta.nav_title.clone(),
@@ -1691,11 +1934,27 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
             url: entry.url.clone(),
             weight: meta.weight,
             section: entry.section.clone(),
+            if_attr: gate::attr(cond),
+            cond: cond.clone(),
         })
         .collect();
+    // The names that each page with conditions needs, by its address.
+    let mut page_conds: HashMap<String, Vec<String>> = links_of_pages
+        .iter()
+        .filter(|l| !l.cond.is_empty())
+        .map(|l| (l.url.clone(), l.cond.clone()))
+        .collect();
+    if !home_cond.is_empty() {
+        page_conds.insert(format!("{base}/"), home_cond.clone());
+    }
 
     let mut sections: BTreeMap<String, SectionView> = BTreeMap::new();
-    for s in &cfg.section {
+    // A section whose index document is removed at build is removed with it, title included.
+    for s in cfg.section.iter().filter(|s| {
+        s.index
+            .as_ref()
+            .is_none_or(|src| !removed_srcs.contains(src))
+    }) {
         let url = prefix(s.url.clone().unwrap_or_else(|| format!("/{}/", s.name)));
         sections.insert(
             s.name.clone(),
@@ -1708,14 +1967,19 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
                 url,
                 pages: Vec::new(),
                 groups: Vec::new(),
+                if_attr: String::new(),
+                cond: Vec::new(),
             },
         );
     }
     for link in &links_of_pages {
-        if let Some(view) = link.section.as_ref().and_then(|n| sections.get_mut(n))
-            && view.url != link.url
-        {
-            view.pages.push(link.clone());
+        if let Some(view) = link.section.as_ref().and_then(|n| sections.get_mut(n)) {
+            if view.url != link.url {
+                view.pages.push(link.clone());
+            } else {
+                view.cond = link.cond.clone();
+                view.if_attr = link.if_attr.clone();
+            }
         }
     }
     for view in sections.values_mut() {
@@ -1729,13 +1993,32 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
         .collect();
     for s in &cfg.section {
         if let Some(view) = sections.get_mut(&s.name) {
-            view.groups = menu_groups(s, &cfg.page, &by_src)?;
+            view.groups = menu_groups(s, &cfg.page, &by_src, &removed_srcs)?;
         }
     }
 
     // The root of the versions holds no page of its own: an entry shows there when it leads to the
     // root or out of the site, and the other entries lead to pages inside the versions.
-    let shown = |n: &config::Nav| !root_mode || n.url == "/" || n.url.contains("://");
+    // An entry that leads to a section or a page removed at build is removed with it.
+    let removed_urls: HashSet<String> = removed_docs.iter().map(|(e, _)| e.url.clone()).collect();
+    let removed_sections: HashSet<&str> = cfg
+        .section
+        .iter()
+        .filter(|s| {
+            s.index
+                .as_ref()
+                .is_some_and(|src| removed_srcs.contains(src))
+        })
+        .map(|s| s.name.as_str())
+        .collect();
+    let kept_nav = |n: &config::Nav| {
+        n.section
+            .as_deref()
+            .is_none_or(|s| !removed_sections.contains(s))
+            && !removed_urls.contains(&prefix(n.url.clone()))
+    };
+    let shown =
+        |n: &config::Nav| (!root_mode || n.url == "/" || n.url.contains("://")) && kept_nav(n);
     let site = SiteView {
         lang: code,
         root_path: &root_base,
@@ -1909,25 +2192,81 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
     );
     let mut anchors: BTreeMap<String, Vec<String>> = BTreeMap::new();
     // The second pass renders with the links of the site, and writes each page as soon as it is set.
-    let jobs: Vec<(&Entry, &PageLink, &String)> = entries
+    let jobs: Vec<(&Entry, &PageLink, &String, &String)> = entries
         .iter()
         .zip(&links_of_pages)
         .zip(&kept_md)
-        .map(|((entry, link), md)| (entry, link, md))
+        .zip(&kept_left)
+        .map(|(((entry, link), md), left)| (entry, link, md, left))
         .collect();
-    let pages = parallel::map(&jobs, |(entry, link, md)| -> Result<Searchable> {
+    // What becomes of a link from the document `from`.
+    // A link to a page removed at build becomes its text alone.
+    // A link to a page with conditions becomes a pair of a link and its text.
+    let fate_of = |from: &str, target: &str| -> page::LinkFate {
+        if links.removed(from, target) {
+            return page::LinkFate::Drop;
+        }
+        match links.resolve(from, target) {
+            Some(url) => match page_conds.get(url.split('#').next().unwrap_or_default()) {
+                Some(cond) => page::LinkFate::If(gate::attr(cond)),
+                None => page::LinkFate::Keep,
+            },
+            None => page::LinkFate::Keep,
+        }
+    };
+    // The addresses that removed Markdown cites, read as the page would read it.
+    let cited_by = |entry: &Entry, md: &str| -> Result<Vec<String>> {
+        if md.trim().is_empty() {
+            return Ok(Vec::new());
+        }
+        let md = expand_document(&root, entry, md.to_string(), None, None)?;
         let rewrite = |target: &str| links.resolve(&entry.src, target);
-        let clip = |id: &str| clip_of(entry, id);
+        let page = page::render(&md, Some(&rewrite));
+        Ok(page.citations.into_iter().map(|(url, _)| url).collect())
+    };
+    let pages = parallel::map(&jobs, |(entry, link, md, left)| -> Result<Searchable> {
+        let rewrite = |target: &str| links.resolve(&entry.src, target);
+        let fate = |target: &str| fate_of(&entry.src, target);
+        // The clips of the slides, which the page cites with its own conditions.
+        let clips: Mutex<Vec<String>> = Mutex::new(Vec::new());
+        let clip = |id: &str| {
+            let url = clip_of(entry, id);
+            if let Some(url) = &url {
+                clips
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .push(url.split('?').next().unwrap_or_default().to_string());
+            }
+            url
+        };
         let mut page = page::render_with(
             md,
             &Hooks {
                 rewrite: Some(&rewrite),
                 clip: Some(&clip),
+                fate: Some(&fate),
             },
         );
         if let Some(problem) = page.problems.first() {
             bail!("{}: {problem}", entry.src);
         }
+        let mut citations: Vec<(String, Vec<String>)> = std::mem::take(&mut page.citations)
+            .into_iter()
+            .map(|(url, cond)| {
+                (
+                    url,
+                    crate::conditions::joined([link.cond.as_slice(), &cond]),
+                )
+            })
+            .collect();
+        citations.extend(
+            clips
+                .into_inner()
+                .unwrap_or_else(|e| e.into_inner())
+                .into_iter()
+                .map(|url| (url, link.cond.clone())),
+        );
+        let left = cited_by(entry, left)?;
         // A page served from the default language says so on top, in the language of the build.
         let note = if entry.missing {
             untranslated.as_str()
@@ -1950,9 +2289,10 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
                 description: link.description.clone(),
                 fragment: embed::fragment_path(&path),
                 lang: lang.to_string(),
-                toc: embed::toc(&page.headings),
+                toc: embed::toc(&page.headings, &link.cond),
                 alternates: alternate_paths(&languages, &root_base),
                 assets: embed::page_assets(&content, sheet),
+                cond: link.cond.clone(),
             };
             return Ok(Searchable {
                 headings: page.headings,
@@ -1960,12 +2300,14 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
                 no_search: page.no_search,
                 widgets: page.widgets,
                 embedded: Some((path, info)),
+                citations,
+                left,
             });
         }
         let view = context! {
             title => &link.title,
             description => &link.description,
-            headings => Value::from_serialize(headings(&page)),
+            headings => Value::from_serialize(headings(&page, &link.cond)),
             rest => Value::from_safe_string(rest),
             content => Value::from_safe_string(content),
             lang => lang,
@@ -1998,6 +2340,7 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
             versions_of(&entry.url),
             &languages,
         )?;
+        let html = gate::mark_html(&html, &link.cond, &page_conds);
         write_page(&out, &base, &entry.url, &with_versions(html, &languages))?;
         Ok(Searchable {
             headings: page.headings,
@@ -2005,20 +2348,29 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
             no_search: page.no_search,
             widgets: page.widgets,
             embedded: None,
+            citations,
+            left,
         })
     })
     .into_iter()
     .collect::<Result<Vec<_>>>()?;
-    if cfg.site.llms && !scope.partial() {
+    // The theme embed writes no file for agents.
+    // The files for agents hold the pages without conditions, and their text outside the blocks.
+    if cfg.site.llms && !scope.partial() && !embed {
         let titles: Vec<String> = cfg
             .section
             .iter()
             .filter_map(|s| site.sections.get(&s.name))
             .map(|view| view.title.clone())
             .collect();
+        let public: Vec<String> = kept_md
+            .iter()
+            .map(|md| crate::conditions::public(md))
+            .collect();
         let listed: Vec<llms::Page> = links_of_pages
             .iter()
-            .zip(&kept_md)
+            .zip(&public)
+            .filter(|(link, _)| link.cond.is_empty())
             .map(|(link, markdown)| llms::Page {
                 title: &link.title,
                 description: &link.description,
@@ -2058,9 +2410,16 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
             } else {
                 view.groups.iter().flat_map(|g| &g.pages).collect()
             };
-            let listed: Vec<(String, String, String)> = listed
+            let listed: Vec<(String, String, String, Vec<String>)> = listed
                 .into_iter()
-                .map(|p| (p.url.clone(), p.title.clone(), p.description.clone()))
+                .map(|p| {
+                    (
+                        p.url.clone(),
+                        p.title.clone(),
+                        p.description.clone(),
+                        p.cond.clone(),
+                    )
+                })
                 .collect();
             let content = embed::section_content(&view.title, &view.description, &listed);
             let sheet = embed::write_fragment(&out, code, &path, &content, &strings_json)?;
@@ -2074,6 +2433,7 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
                     toc: Vec::new(),
                     alternates: alternate_paths(&alternates(&view.url, None), &root_base),
                     assets: embed::page_assets(&content, sheet),
+                    cond: Vec::new(),
                 },
             ));
             written += 1;
@@ -2092,26 +2452,59 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
             versions_of(&view.url),
             &languages,
         )?;
+        let html = gate::mark_html(&html, &[], &page_conds);
         write_page(&out, &base, &view.url, &with_versions(html, &languages))?;
         anchors.insert(inside(&view.url), Vec::new());
         written += 1;
     }
+    // What the home page cites, and what the blocks removed from it cite.
+    let mut home_cited: Vec<(String, Vec<String>)> = Vec::new();
+    let mut home_left_cited: Vec<String> = Vec::new();
     if let Some(home) = cfg.home.as_ref().filter(|_| scope.builds_home()) {
         // The document of the home page gives its content, and its title when it has one.
-        let doc = match (&home_doc, &home_md) {
-            (Some(entry), Some(md)) => {
-                let rewrite = |target: &str| links.resolve(&entry.src, target);
-                let clip = |id: &str| clip_of(entry, id);
-                Some(page::render_with(
-                    md,
-                    &Hooks {
-                        rewrite: Some(&rewrite),
-                        clip: Some(&clip),
-                    },
-                ))
-            }
-            _ => None,
-        };
+        let doc =
+            match (&home_doc, &home_md) {
+                (Some(entry), Some(md)) => {
+                    let rewrite = |target: &str| links.resolve(&entry.src, target);
+                    let fate = |target: &str| fate_of(&entry.src, target);
+                    let clips: Mutex<Vec<String>> = Mutex::new(Vec::new());
+                    let clip = |id: &str| {
+                        let url = clip_of(entry, id);
+                        if let Some(url) = &url {
+                            clips
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .push(url.split('?').next().unwrap_or_default().to_string());
+                        }
+                        url
+                    };
+                    let mut doc = page::render_with(
+                        md,
+                        &Hooks {
+                            rewrite: Some(&rewrite),
+                            clip: Some(&clip),
+                            fate: Some(&fate),
+                        },
+                    );
+                    home_cited.extend(std::mem::take(&mut doc.citations).into_iter().map(
+                        |(url, c)| (url, crate::conditions::joined([home_cond.as_slice(), &c])),
+                    ));
+                    home_cited.extend(
+                        clips
+                            .into_inner()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .into_iter()
+                            .map(|url| (url, home_cond.clone())),
+                    );
+                    home_left_cited = cited_by(entry, &home_left)?;
+                    Some(doc)
+                }
+                (Some(entry), None) => {
+                    home_left_cited = cited_by(entry, &home_left)?;
+                    None
+                }
+                _ => None,
+            };
         let home_missing = home_doc.as_ref().is_some_and(|e| e.missing);
         let note = if home_missing {
             untranslated.as_str()
@@ -2146,10 +2539,11 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
                     lang: lang.to_string(),
                     toc: doc
                         .as_ref()
-                        .map(|d| embed::toc(&d.headings))
+                        .map(|d| embed::toc(&d.headings, &home_cond))
                         .unwrap_or_default(),
                     alternates: alternate_paths(&languages, &root_base),
                     assets: embed::page_assets(&content, sheet),
+                    cond: home_cond.clone(),
                 },
             ));
         }
@@ -2160,7 +2554,7 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
             rest => Value::from_safe_string(format!("{note}{}", doc.as_ref().map(|d| after_lede(&d.content)).unwrap_or_default())),
             lang => if home_missing { codes.first().map_or(code, String::as_str) } else { code },
             missing => home_missing,
-            headings => Value::from_serialize(doc.as_ref().map(headings).unwrap_or_default()),
+            headings => Value::from_serialize(doc.as_ref().map(|d| headings(d, &home_cond)).unwrap_or_default()),
             url => format!("{base}/"),
         };
         let nav = nav_for(&format!("{base}/"), None);
@@ -2181,11 +2575,15 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
                 versions_of(&home_url),
                 &languages,
             )?;
+            let html = gate::mark_html(&html, &home_cond, &page_conds);
             write_page(&out, &base, &home_url, &with_versions(html, &languages))?;
         }
         anchors.insert(
             inside(&home_url),
-            doc.as_ref().map(|d| ids(&d.headings)).unwrap_or_default(),
+            doc.as_ref()
+                .filter(|_| home_cond.is_empty())
+                .map(|d| ids(&d.headings))
+                .unwrap_or_default(),
         );
         written += 1;
     }
@@ -2201,8 +2599,24 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
         }
         fs::copy(&from, &to).with_context(|| format!("cannot copy {}", from.display()))?;
     }
+    // The files that only removed content cites are not copied.
+    let removed_cited = parallel::map(&removed_docs, |(entry, md)| cited_by(entry, md))
+        .into_iter()
+        .collect::<Result<Vec<_>>>()?;
+    let removed_urls: Vec<String> = removed_cited
+        .into_iter()
+        .flatten()
+        .chain(pages.iter().flat_map(|p| p.left.iter().cloned()))
+        .chain(home_left_cited)
+        .collect();
+    let kept_cited: Vec<(String, Vec<String>)> = pages
+        .iter()
+        .flat_map(|p| p.citations.iter().cloned())
+        .chain(home_cited)
+        .collect();
+    let left = gate::left_behind(&removed_urls, &kept_cited, &root_base);
     if embed {
-        write_embed_statics(&out, &root, &cfg, !root_mode && other.is_none())?;
+        write_embed_statics(&out, &root, &cfg, !root_mode && other.is_none(), &left)?;
     } else if scope.builds_statics() {
         // Every theme gets the widgets, and its own files and the site's replace them.
         for (path, text) in crate::theme::WIDGET_FILES {
@@ -2226,12 +2640,17 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
             }
         }
         if let Some(dir) = &cfg.site.static_dir {
-            copy_dir(&root.join(dir), &out)?;
+            copy_dir_excluding(&root.join(dir), &out, &[], &|rel| left.contains(rel))?;
         }
         // The assets belong to the pages, which the root does not hold, and every language shares them.
         for asset in cfg.asset.iter().filter(|_| !root_mode && other.is_none()) {
             let to = asset.url.trim_matches('/');
-            copy_dir_excluding(&root.join(&asset.src), &out.join(to), &asset.exclude)?;
+            copy_dir_excluding(
+                &root.join(&asset.src),
+                &out.join(to),
+                &asset.exclude,
+                &|rel| left.contains(&format!("{to}/{rel}")),
+            )?;
         }
     }
     // The addresses of the pages of the site in the order of the properties, which a partial build
@@ -2261,6 +2680,7 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
                     url: &link.url,
                     headings: &page.headings,
                     aliases: &page.aliases,
+                    cond: &link.cond,
                 }),
         );
         let to = out.join(crate::search::FILE);
@@ -2281,21 +2701,28 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
     }
     if embed {
         embedded.extend(pages.iter().filter_map(|p| p.embedded.clone()));
-        let nav = embed_nav(&cfg, &site.sections, &base);
+        let nav = embed_nav(&cfg, &site.sections, &base, &kept_nav, &page_conds);
         // A site with 1 language names none, and its manifest gives the language of the build.
         let languages = if codes.is_empty() {
             vec![code.to_string()]
         } else {
             codes.clone()
         };
+        // The assets lie below the folder of the default language.
+        // `files` names them from there.
+        let root_out = other.map_or(out.as_path(), |o| o.out);
+        let files = gate::gated_files(&kept_cited, &root_base, root_out);
         embed::write_manifest(
             &out,
-            &cfg.site.title,
-            code,
-            &languages,
-            &base_url,
+            embed::SiteInfo {
+                title: &cfg.site.title,
+                lang: code,
+                languages: &languages,
+                base_url: &base_url,
+            },
             &nav,
             &embedded.into_iter().collect(),
+            gate.manifest(files),
         )?;
     }
     let mut missing: Vec<String> = entries
@@ -2339,8 +2766,11 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
             narration,
         });
     };
+    // The list of the pages of a version names no page with conditions.
     for (link, page) in links_of_pages.iter().zip(&pages) {
-        anchors.insert(inside(&link.url), ids(&page.headings));
+        if link.cond.is_empty() {
+            anchors.insert(inside(&link.url), ids(&page.headings));
+        }
     }
     let dir = version.dir().to_path_buf();
     version.finish(anchors)?;

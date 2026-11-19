@@ -1,6 +1,6 @@
 //! Where a link of a document goes once the documents are pages of a site.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 /// Normalizes a relative path, `None` when it climbs out of the root.
@@ -40,6 +40,8 @@ pub struct LinkMap {
     served: HashMap<String, String>,
     assets: Vec<Served>,
     mirrors: Vec<Mirrored>,
+    /// The documents whose page is removed at build, by their path from the root.
+    removed: HashSet<String>,
 }
 
 /// An address that the documents write for a file of the tree: its start, and the directory that
@@ -77,7 +79,22 @@ impl LinkMap {
             served,
             assets,
             mirrors,
+            removed: HashSet::new(),
         }
+    }
+
+    /// The same map, which knows the documents whose page is removed at build.
+    pub fn with_removed(mut self, removed: HashSet<String>) -> LinkMap {
+        self.removed = removed;
+        self
+    }
+
+    /// Whether `target`, written in the document `from`, is a document whose page is removed.
+    pub fn removed(&self, from: &str, target: &str) -> bool {
+        !self.removed.is_empty()
+            && self
+                .locate(from, target)
+                .is_some_and(|(rel, _)| self.removed.contains(&rel))
     }
 
     /// The path and the anchor of an address that starts like one of the mirrors.

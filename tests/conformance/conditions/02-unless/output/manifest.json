@@ -1,0 +1,189 @@
+{
+  "version": 1,
+  "site": {
+    "title": "Unless",
+    "lang": "en",
+    "languages": [
+      "en"
+    ],
+    "base_url": "https://docs.example/help"
+  },
+  "assets": {
+    "css": [
+      "dkt.css"
+    ],
+    "js": [
+      "widgets.js"
+    ]
+  },
+  "reader": {
+    "qarea": "*",
+    "qtier": [
+      "qgold",
+      "qsilver"
+    ]
+  },
+  "conditions": {
+    "cnd-f": {
+      "eq": [
+        "qtier",
+        "qsilver"
+      ]
+    },
+    "cnd-t": {
+      "eq": [
+        "qtier",
+        "qgold"
+      ]
+    },
+    "cnd-u": {
+      "eq": [
+        "qarea",
+        "qnorth"
+      ]
+    }
+  },
+  "nav": [
+    {
+      "title": "pages",
+      "url": "/pages/",
+      "children": [
+        {
+          "title": "First page",
+          "url": "/pages/first/",
+          "if": [
+            "cnd-t"
+          ]
+        },
+        {
+          "title": "Open page",
+          "url": "/pages/open/"
+        },
+        {
+          "title": "Second page",
+          "url": "/pages/second/",
+          "if": [
+            "cnd-f"
+          ]
+        },
+        {
+          "title": "Third page",
+          "url": "/pages/third/",
+          "if": [
+            "cnd-u"
+          ]
+        }
+      ]
+    }
+  ],
+  "pages": {
+    "/": {
+      "title": "Links",
+      "description": "Every reader sees this line.",
+      "fragment": "fragment.html",
+      "lang": "en",
+      "toc": [],
+      "alternates": {},
+      "assets": {
+        "css": [],
+        "js": []
+      }
+    },
+    "/pages/": {
+      "title": "pages",
+      "description": "",
+      "fragment": "pages/fragment.html",
+      "lang": "en",
+      "toc": [],
+      "alternates": {},
+      "assets": {
+        "css": [],
+        "js": []
+      }
+    },
+    "/pages/first/": {
+      "title": "First page",
+      "description": "The lede of the first page.",
+      "fragment": "pages/first/fragment.html",
+      "lang": "en",
+      "toc": [
+        {
+          "level": 2,
+          "id": "first-heading",
+          "title": "First heading",
+          "if": [
+            "cnd-t"
+          ]
+        }
+      ],
+      "alternates": {},
+      "assets": {
+        "css": [],
+        "js": []
+      },
+      "if": [
+        "cnd-t"
+      ]
+    },
+    "/pages/open/": {
+      "title": "Open page",
+      "description": "The lede of the open page.",
+      "fragment": "pages/open/fragment.html",
+      "lang": "en",
+      "toc": [],
+      "alternates": {},
+      "assets": {
+        "css": [],
+        "js": []
+      }
+    },
+    "/pages/second/": {
+      "title": "Second page",
+      "description": "The lede of the second page.",
+      "fragment": "pages/second/fragment.html",
+      "lang": "en",
+      "toc": [
+        {
+          "level": 2,
+          "id": "second-heading",
+          "title": "Second heading",
+          "if": [
+            "cnd-f"
+          ]
+        }
+      ],
+      "alternates": {},
+      "assets": {
+        "css": [],
+        "js": []
+      },
+      "if": [
+        "cnd-f"
+      ]
+    },
+    "/pages/third/": {
+      "title": "Third page",
+      "description": "The lede of the third page.",
+      "fragment": "pages/third/fragment.html",
+      "lang": "en",
+      "toc": [
+        {
+          "level": 2,
+          "id": "third-heading",
+          "title": "Third heading",
+          "if": [
+            "cnd-u"
+          ]
+        }
+      ],
+      "alternates": {},
+      "assets": {
+        "css": [],
+        "js": []
+      },
+      "if": [
+        "cnd-u"
+      ]
+    }
+  }
+}

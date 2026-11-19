@@ -2,6 +2,10 @@
 //!
 //! The index is one JSON file at the root of the site. A theme reads it in the browser and matches
 //! what the reader types against the titles.
+//!
+//! An entry of a page with conditions, or of a heading inside a conditional block, carries the
+//! full list of names a reader needs to see it, in `if`.
+//! The words of an `alias` inside a block that its heading is not in form an entry of their own.
 
 use std::collections::{HashMap, HashSet};
 
@@ -30,6 +34,8 @@ pub struct Entry {
     pub description: String,
     /// Words that find it besides its title.
     pub aliases: String,
+    /// The names a reader needs to see it.
+    pub cond: Vec<String>,
 }
 
 /// What the index needs to know of a page.
@@ -39,17 +45,44 @@ pub struct Source<'a> {
     pub url: &'a str,
     pub headings: &'a [Heading],
     pub aliases: &'a [Alias],
+    /// The names a reader needs to see the page.
+    pub cond: &'a [String],
 }
 
 /// The words given to the heading with this id, or to the page when `id` is its first level one
 /// heading or when the alias was written above every heading.
-fn words(aliases: &[Alias], matches: impl Fn(Option<&str>) -> bool) -> String {
+/// Only the aliases written under the conditions of the entry, `cond`, count.
+fn words(aliases: &[Alias], cond: &[String], matches: impl Fn(Option<&str>) -> bool) -> String {
     let found: Vec<&str> = aliases
         .iter()
-        .filter(|a| matches(a.anchor.as_deref()))
+        .filter(|a| matches(a.anchor.as_deref()) && a.cond.iter().all(|n| cond.contains(n)))
         .map(|a| a.words.as_str())
         .collect();
     found.join(" ")
+}
+
+/// The entries that the aliases written under more conditions than their heading make: one per
+/// alias, with the title and the address of the heading.
+fn gated_aliases(
+    aliases: &[Alias],
+    cond: &[String],
+    matches: impl Fn(Option<&str>) -> bool,
+    entry: &Entry,
+) -> Vec<Entry> {
+    aliases
+        .iter()
+        .filter(|a| matches(a.anchor.as_deref()) && !a.cond.iter().all(|n| cond.contains(n)))
+        .map(|a| Entry {
+            aliases: a.words.clone(),
+            cond: crate::conditions::joined([cond, a.cond.as_slice()]),
+            description: String::new(),
+            title: entry.title.clone(),
+            page: entry.page.clone(),
+            url: entry.url.clone(),
+            level: entry.level,
+            parent: entry.parent.clone(),
+        })
+        .collect()
 }
 
 /// The entries of a set of pages. A page comes first, then its sections in the order of the
@@ -62,15 +95,20 @@ pub fn entries<'a>(pages: impl IntoIterator<Item = Source<'a>>) -> Vec<Entry> {
             .iter()
             .find(|h| h.level == 1)
             .map(|h| h.id.as_str());
-        out.push(Entry {
+        let at_top = |anchor: Option<&str>| anchor.is_none() || anchor == top;
+        let first = Entry {
             title: page.title.to_string(),
             page: page.title.to_string(),
             url: page.url.to_string(),
             level: 1,
             description: page.description.to_string(),
-            aliases: words(page.aliases, |anchor| anchor.is_none() || anchor == top),
+            aliases: words(page.aliases, page.cond, at_top),
+            cond: page.cond.to_vec(),
             ..Entry::default()
-        });
+        };
+        let extra = gated_aliases(page.aliases, page.cond, at_top, &first);
+        out.push(first);
+        out.extend(extra);
         let mut above: Vec<&Heading> = Vec::new();
         for h in page
             .headings
@@ -80,15 +118,28 @@ pub fn entries<'a>(pages: impl IntoIterator<Item = Source<'a>>) -> Vec<Entry> {
             while above.last().is_some_and(|p| p.level >= h.level) {
                 above.pop();
             }
-            out.push(Entry {
+            let cond = crate::conditions::joined([page.cond, h.cond.as_slice()]);
+            // The section above is named only when a reader of this entry sees it.
+            let parent = above
+                .iter()
+                .rev()
+                .find(|p| p.cond.iter().all(|n| cond.contains(n)))
+                .map(|p| p.text.clone())
+                .unwrap_or_default();
+            let here = |anchor: Option<&str>| anchor == Some(h.id.as_str());
+            let entry = Entry {
                 title: h.text.clone(),
                 page: page.title.to_string(),
                 url: format!("{}#{}", page.url, h.id),
                 level: h.level,
-                parent: above.last().map(|p| p.text.clone()).unwrap_or_default(),
-                aliases: words(page.aliases, |anchor| anchor == Some(h.id.as_str())),
+                parent,
+                aliases: words(page.aliases, &cond, here),
+                cond: cond.clone(),
                 ..Entry::default()
-            });
+            };
+            let extra = gated_aliases(page.aliases, &cond, here, &entry);
+            out.push(entry);
+            out.extend(extra);
             above.push(h);
         }
     }
@@ -112,8 +163,8 @@ pub(crate) fn quote(text: &str, out: &mut String) {
 }
 
 /// The index as JSON: a list of objects with `t` the title, `p` the page, `u` the address and `l`
-/// the level, and when they are not empty `b` the section above, `d` the description and `a` the
-/// aliases.
+/// the level, and when they are not empty `b` the section above, `d` the description, `a` the
+/// aliases and `if` the names a reader needs.
 pub fn to_json(entries: &[Entry]) -> String {
     let mut out = String::from("[");
     for (i, e) in entries.iter().enumerate() {
@@ -132,6 +183,16 @@ pub fn to_json(entries: &[Entry]) -> String {
                 out.push_str(&format!(",\"{key}\":"));
                 quote(value, &mut out);
             }
+        }
+        if !e.cond.is_empty() {
+            out.push_str(",\"if\":[");
+            for (k, name) in e.cond.iter().enumerate() {
+                if k > 0 {
+                    out.push(',');
+                }
+                quote(name, &mut out);
+            }
+            out.push(']');
         }
         out.push('}');
     }
@@ -225,7 +286,7 @@ mod tests {
             level,
             id: id.into(),
             text: text.into(),
-            tab: false,
+            ..Heading::default()
         }
     }
 
@@ -236,6 +297,7 @@ mod tests {
             url: "/c/site/",
             headings,
             aliases,
+            cond: &[],
         }
     }
 
@@ -302,14 +364,17 @@ mod tests {
             Alias {
                 anchor: None,
                 words: "above".into(),
+                cond: Vec::new(),
             },
             Alias {
                 anchor: Some("top".into()),
                 words: "under-title".into(),
+                cond: Vec::new(),
             },
             Alias {
                 anchor: Some("theme".into()),
                 words: "skin look".into(),
+                cond: Vec::new(),
             },
         ];
         let list = entries([page(&headings, &aliases)]);
@@ -345,10 +410,55 @@ mod tests {
             parent: "up".into(),
             description: "d".into(),
             aliases: "x y".into(),
+            cond: vec!["a".into()],
         }];
         assert_eq!(
             to_json(&full),
-            "[{\"t\":\"t\",\"p\":\"p\",\"u\":\"/u/\",\"l\":3,\"b\":\"up\",\"d\":\"d\",\"a\":\"x y\"}]"
+            "[{\"t\":\"t\",\"p\":\"p\",\"u\":\"/u/\",\"l\":3,\"b\":\"up\",\"d\":\"d\",\"a\":\"x y\",\"if\":[\"a\"]}]"
         );
+    }
+
+    #[test]
+    fn the_text_under_a_block_forms_its_own_entries_with_the_full_list() {
+        let gated = |level, id: &str, text: &str, cond: &[&str]| Heading {
+            cond: cond.iter().map(|n| n.to_string()).collect(),
+            ..heading(level, id, text)
+        };
+        let headings = [
+            heading(1, "top", "dkt site"),
+            gated(2, "secret", "Secret", &["b"]),
+            heading(3, "open", "Open"),
+            gated(3, "deep", "Deep", &["b", "c"]),
+        ];
+        let aliases = [
+            Alias {
+                anchor: Some("open".into()),
+                words: "hidden-word".into(),
+                cond: vec!["d".into()],
+            },
+            Alias {
+                anchor: Some("open".into()),
+                words: "plain-word".into(),
+                cond: Vec::new(),
+            },
+        ];
+        let page_cond = ["p".to_string()];
+        let list = entries([Source {
+            cond: &page_cond,
+            ..page(&headings, &aliases)
+        }]);
+        let conds: Vec<Vec<String>> = list.iter().map(|e| e.cond.clone()).collect();
+        assert_eq!(conds[0], ["p"]);
+        assert_eq!(conds[1], ["p", "b"]);
+        assert_eq!(conds[2], ["p"]);
+        assert_eq!(
+            list[2].parent, "",
+            "the section above has a condition this one lacks"
+        );
+        assert_eq!(list[2].aliases, "plain-word");
+        assert_eq!(list[3].aliases, "hidden-word");
+        assert_eq!(conds[3], ["p", "d"]);
+        assert_eq!(conds[4], ["p", "b", "c"]);
+        assert_eq!(list[4].parent, "Secret");
     }
 }

@@ -86,19 +86,22 @@ The label of a page in the menu is its `nav-title`, or its title.
 
 It is a TOML file.
 
-| Table         | What it says                                                                                                                                       |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `[site]`      | `dir`, `title`, `description`, `base_url`, `templates`, `static`, `theme`, `search`, `previews`, `llms`, `versions`, `latest`, `languages`         |
-| `[[nav]]`     | a menu entry: `name`, `url`, and `section` to keep it current in a section                                                                         |
-| `[home]`      | the page at the root: a `src` document that the template shows, and its `template`                                                                 |
-| `[[section]]` | a group of pages with an index of its own: `name`, `url`, `title`, `description`, `template`, `sidebar`, `index`, `dir`                            |
-| `[[page]]`    | documents to serve: a `src`, a file or an address, with its `url`, `title` and `group`, or a `glob` such as `docs/guides/*.md`, and their `format` |
-| `[[asset]]`   | a directory of files the pages point at: `src`, the `url` it is served at, and `exclude`, the patterns it leaves out                               |
-| `[[mirror]]`  | an address that the documents write for a file of another tree: `url`, and the `src` directory of the tree                                         |
-| `[colors]`    | `light` and `dark`, tables of colours that replace those of the theme                                                                              |
-| `[lint]`      | `disable` and `enable`, lists of rules for the check that runs first                                                                               |
-| `[narration]` | how the voice of slides and scenes is recorded, as [narration](../01-commands/10-narration.md) tells                                               |
-| `[data]`      | anything, read by the templates as `data`                                                                                                          |
+| Table           | What it says                                                                                                                                       |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `[site]`        | `dir`, `title`, `description`, `base_url`, `templates`, `static`, `theme`, `search`, `previews`, `llms`, `versions`, `latest`, `languages`         |
+| `[[nav]]`       | a menu entry: `name`, `url`, and `section` to keep it current in a section                                                                         |
+| `[home]`        | the page at the root: a `src` document that the template shows, and its `template`                                                                 |
+| `[[section]]`   | a group of pages with an index of its own: `name`, `url`, `title`, `description`, `template`, `sidebar`, `index`, `dir`                            |
+| `[[page]]`      | documents to serve: a `src`, a file or an address, with its `url`, `title` and `group`, or a `glob` such as `docs/guides/*.md`, and their `format` |
+| `[[asset]]`     | a directory of files the pages point at: `src`, the `url` it is served at, and `exclude`, the patterns it leaves out                               |
+| `[[mirror]]`    | an address that the documents write for a file of another tree: `url`, and the `src` directory of the tree                                         |
+| `[colors]`      | `light` and `dark`, tables of colours that replace those of the theme                                                                              |
+| `[lint]`        | `disable` and `enable`, lists of rules for the check that runs first                                                                               |
+| `[narration]`   | how the voice of slides and scenes is recorded, as [narration](../01-commands/10-narration.md) tells                                               |
+| `[reader]`      | the attributes of a reader, each with the values it allows, as [Conditions](09-conditions.md) tells                                                |
+| `[conditions]`  | each condition by its name: `if`, the expression, and `title`, the title of its Confluence panel                                                   |
+| `[render.NAME]` | `conditions`, the conditions that `--render NAME` admits                                                                                           |
+| `[data]`        | anything, read by the templates as `data`                                                                                                          |
 
 For a `glob`, `section` puts the pages in a section and in its address, and `order` lists the file stems that come first.  
 The pages of a `src` come in the order they are written.  
@@ -154,16 +157,16 @@ A file `NAME.EXT` has a twin `NAME.CODE.EXT` beside it in the language CODE.
 The build of a language reads the twin of each file when it exists, and the file itself otherwise.  
 Only a declared code makes a twin, so `v1.2.md` stays a document of its own.
 
-| Text the site shows               | Its twin in French                                                     |
-| --------------------------------- | ---------------------------------------------------------------------- |
-| a document                        | `install.fr.md`, with its title, captions, slides and `scenes` blocks |
-| a title of a section or a group   | the twin of the `index.md` of its folder, `index.fr.md`                |
-| an image, a figure, a scene file  | `fig.fr.svg`, `load.fr.scenes`, when the words differ                  |
-| a narration clip or a sound       | `narration/proofing-1-1.fr.mp3`                                        |
-| a table or a session of a widget  | `rules.fr.tsv`, `run.fr.cast`                                          |
-| an included properties file       | `components/bread.fr.toml`, which replaces `components/bread.toml`     |
-| a data file                       | `data/site.fr.toml`, which replaces `data/site.toml`                   |
-| a template of the site            | `templates/index.fr.html`, which replaces `templates/index.html`       |
+| Text the site shows              | Its twin in French                                                    |
+| -------------------------------- | --------------------------------------------------------------------- |
+| a document                       | `install.fr.md`, with its title, captions, slides and `scenes` blocks |
+| a title of a section or a group  | the twin of the `index.md` of its folder, `index.fr.md`               |
+| an image, a figure, a scene file | `fig.fr.svg`, `load.fr.scenes`, when the words differ                 |
+| a narration clip or a sound      | `narration/proofing-1-1.fr.mp3`                                       |
+| a table or a session of a widget | `rules.fr.tsv`, `run.fr.cast`                                         |
+| an included properties file      | `components/bread.fr.toml`, which replaces `components/bread.toml`    |
+| a data file                      | `data/site.fr.toml`, which replaces `data/site.toml`                  |
+| a template of the site           | `templates/index.fr.html`, which replaces `templates/index.html`      |
 
 The default language is built at the addresses of a site with 1 language.  
 Another language is built below its code, at the same paths: `/bread/starter/` and `/fr/bread/starter/`.  

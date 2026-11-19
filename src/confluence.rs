@@ -1,4 +1,8 @@
 //! Writes a Markdown document in the storage format of Confluence.
+//!
+//! A conditional block that the render admits becomes a panel titled by its condition, a panel
+//! for each name, outer first.
+//! Without the titles of the conditions, no conditional block is written.
 
 use std::collections::HashMap;
 
@@ -21,7 +25,20 @@ pub struct Context<'a> {
     pub from: &'a str,
     /// The title of each page of the site, by the path of its document.
     pub titles: &'a HashMap<String, String>,
+    /// The title of the panel of each condition, by its name.
+    pub panels: Option<&'a HashMap<String, String>>,
 }
+
+/// The start of a panel with its title, whose body follows.
+pub fn panel_open(title: &str) -> String {
+    format!(
+        "<ac:structured-macro ac:name=\"panel\"><ac:parameter ac:name=\"title\">{}</ac:parameter><ac:rich-text-body>\n",
+        escape::html(title)
+    )
+}
+
+/// The end of a panel.
+pub const PANEL_CLOSE: &str = "</ac:rich-text-body></ac:structured-macro>\n";
 
 /// A page in the storage format, with the files its images name.
 pub struct Rendered {
@@ -40,9 +57,19 @@ pub fn render(md: &str) -> String {
 /// The storage format of the Markdown `md`, a page of a site when `context` is given.
 /// A link to another document of the site becomes a link to its page.
 pub fn render_in(md: &str, context: Option<&Context>) -> Rendered {
+    let panels = context.and_then(|c| c.panels);
+    let public;
+    let md = match panels {
+        Some(_) => md,
+        None => {
+            public = crate::conditions::public(md);
+            public.as_str()
+        }
+    };
     let events: Vec<Event> = Parser::new_ext(md, parser_options()).collect();
     let mut w = Writer {
         context,
+        panels,
         ..Writer::default()
     };
     for i in 0..events.len() {
@@ -146,6 +173,10 @@ struct Writer<'a> {
     comment: bool,
     /// The label of a footnote whose first paragraph is next.
     note: Option<String>,
+    /// The title of the panel of each condition, by its name.
+    panels: Option<&'a HashMap<String, String>>,
+    /// The number of panels that each open conditional block opened.
+    blocks: Vec<usize>,
 }
 
 /// A language of the code macro, from the name a fence gives.
@@ -296,6 +327,7 @@ impl Writer<'_> {
                         .push_str(&format!("<code>{}</code>", escape::html(c)));
                 }
             }
+            Event::Html(h) if self.panels.is_some() && self.condition(h) => {}
             Event::Html(h) | Event::InlineHtml(h) => {
                 let opens = h.trim_start().starts_with("<!--");
                 if opens || self.comment {
@@ -314,6 +346,40 @@ impl Writer<'_> {
                 self.push(&format!("<sup>{}</sup>", escape::html(label)));
             }
             _ => {}
+        }
+    }
+
+    /// Opens the panels of an `if`, or closes those of its `end if`, when `html` is one.
+    fn condition(&mut self, html: &str) -> bool {
+        use crate::annotation::Kind;
+        let Some(Ok(note)) = crate::annotation::from_html(html) else {
+            return false;
+        };
+        match note.kind {
+            Kind::If => {
+                let names: Vec<&str> = note
+                    .get("if")
+                    .unwrap_or_default()
+                    .split_whitespace()
+                    .collect();
+                for name in &names {
+                    let title = self
+                        .panels
+                        .and_then(|p| p.get(*name))
+                        .cloned()
+                        .unwrap_or_else(|| name.to_string());
+                    self.push(&panel_open(&title));
+                }
+                self.blocks.push(names.len());
+                true
+            }
+            Kind::EndIf => {
+                for _ in 0..self.blocks.pop().unwrap_or(0) {
+                    self.push(PANEL_CLOSE);
+                }
+                true
+            }
+            _ => false,
         }
     }
 
@@ -713,6 +779,7 @@ mod tests {
         let context = Context {
             from: "docs/a.md",
             titles: &titles,
+            panels: None,
         };
         let out = render_in("[x](b.md) [y](c.md)\n", Some(&context)).body;
         assert!(out.contains("<ri:page ri:content-title=\"Bee\" /><ac:link-body>x</ac:link-body>"));
@@ -726,10 +793,31 @@ mod tests {
         let context = Context {
             from: "docs/a.md",
             titles: &titles,
+            panels: None,
         };
         let out = render_in("[y](c.md) [z](https://e.org) [y](c.md)\n", Some(&context));
         assert_eq!(out.body, "<p>y <a href=\"https://e.org\">z</a> y</p>\n");
         assert_eq!(out.unresolved, ["c.md"]);
+    }
+
+    #[test]
+    fn an_admitted_block_becomes_nested_panels_and_none_is_written_without_titles() {
+        let titles = HashMap::new();
+        let panels = HashMap::from([("admin".to_string(), "Admins only".to_string())]);
+        let context = Context {
+            from: "docs/a.md",
+            titles: &titles,
+            panels: Some(&panels),
+        };
+        let md =
+            "Open\n\n<!-- site: if admin beta -->\n\nSecret\n\n<!-- site: end if -->\n\nAfter\n";
+        let out = render_in(md, Some(&context)).body;
+        assert_eq!(
+            out,
+            "<p>Open</p>\n<ac:structured-macro ac:name=\"panel\"><ac:parameter ac:name=\"title\">Admins only</ac:parameter><ac:rich-text-body>\n<ac:structured-macro ac:name=\"panel\"><ac:parameter ac:name=\"title\">beta</ac:parameter><ac:rich-text-body>\n<p>Secret</p>\n</ac:rich-text-body></ac:structured-macro>\n</ac:rich-text-body></ac:structured-macro>\n<p>After</p>\n"
+        );
+        let plain = render(md);
+        assert_eq!(plain, "<p>Open</p>\n<p>After</p>\n");
     }
 
     #[test]

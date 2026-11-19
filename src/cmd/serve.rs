@@ -25,6 +25,11 @@ pub struct Args {
     /// several times.
     #[arg(long = "source", value_name = "NAME=PATH")]
     sources: Vec<String>,
+
+    /// Keep the conditions that the table [render.NAME] of the properties admits. Without it, only
+    /// what has no condition is served.
+    #[arg(long, value_name = "NAME")]
+    render: Option<String>,
 }
 
 pub fn run(args: &Args) -> Result<ExitCode> {
@@ -34,6 +39,7 @@ pub fn run(args: &Args) -> Result<ExitCode> {
             output: args.output.clone(),
             address: args.address.clone(),
             sources: args.sources.clone(),
+            render: args.render.clone(),
         },
         |url| eprintln!("dkt serve: {url}"),
     )?;

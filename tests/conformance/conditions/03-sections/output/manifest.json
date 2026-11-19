@@ -1,0 +1,200 @@
+{
+  "version": 1,
+  "site": {
+    "title": "Sections",
+    "lang": "en",
+    "languages": [
+      "en"
+    ],
+    "base_url": "https://docs.example/help"
+  },
+  "assets": {
+    "css": [
+      "dkt.css"
+    ],
+    "js": [
+      "widgets.js"
+    ]
+  },
+  "reader": {
+    "qtier": [
+      "qgold",
+      "qsilver"
+    ]
+  },
+  "conditions": {
+    "cnd-inner": {
+      "eq": [
+        "qtier",
+        "qgold"
+      ]
+    },
+    "cnd-outer": {
+      "in": [
+        "qtier",
+        [
+          "qgold",
+          "qsilver"
+        ]
+      ]
+    }
+  },
+  "files": {
+    "img/inner.png": [
+      "cnd-outer",
+      "cnd-inner"
+    ],
+    "img/outer.png": [
+      "cnd-outer"
+    ],
+    "img/page.png": [
+      "cnd-inner",
+      "cnd-outer"
+    ]
+  },
+  "nav": [
+    {
+      "title": "Members",
+      "url": "/members/",
+      "children": [
+        {
+          "title": "Inner page",
+          "url": "/members/inner/",
+          "if": [
+            "cnd-inner",
+            "cnd-outer"
+          ]
+        }
+      ],
+      "if": [
+        "cnd-outer"
+      ]
+    },
+    {
+      "title": "open",
+      "url": "/open/",
+      "children": [
+        {
+          "title": "Open page",
+          "url": "/open/page/"
+        }
+      ]
+    }
+  ],
+  "pages": {
+    "/": {
+      "title": "Home",
+      "description": "The home page.",
+      "fragment": "fragment.html",
+      "lang": "en",
+      "toc": [],
+      "alternates": {},
+      "assets": {
+        "css": [],
+        "js": []
+      }
+    },
+    "/members/": {
+      "title": "Members",
+      "description": "The section of the members.",
+      "fragment": "members/fragment.html",
+      "lang": "en",
+      "toc": [],
+      "alternates": {},
+      "assets": {
+        "css": [],
+        "js": []
+      },
+      "if": [
+        "cnd-outer"
+      ]
+    },
+    "/members/inner/": {
+      "title": "Inner page",
+      "description": "The lede of the inner page.",
+      "fragment": "members/inner/fragment.html",
+      "lang": "en",
+      "toc": [
+        {
+          "level": 2,
+          "id": "inner-first",
+          "title": "Inner first",
+          "if": [
+            "cnd-inner",
+            "cnd-outer"
+          ]
+        },
+        {
+          "level": 2,
+          "id": "inner-second",
+          "title": "Inner second",
+          "if": [
+            "cnd-inner",
+            "cnd-outer"
+          ]
+        }
+      ],
+      "alternates": {},
+      "assets": {
+        "css": [],
+        "js": []
+      },
+      "if": [
+        "cnd-inner",
+        "cnd-outer"
+      ]
+    },
+    "/open/": {
+      "title": "open",
+      "description": "",
+      "fragment": "open/fragment.html",
+      "lang": "en",
+      "toc": [],
+      "alternates": {},
+      "assets": {
+        "css": [],
+        "js": []
+      }
+    },
+    "/open/page/": {
+      "title": "Open page",
+      "description": "The lede of the open page, shared.",
+      "fragment": "open/page/fragment.html",
+      "lang": "en",
+      "toc": [
+        {
+          "level": 2,
+          "id": "open-heading",
+          "title": "Open heading"
+        },
+        {
+          "level": 2,
+          "id": "outer-heading",
+          "title": "Outer heading",
+          "if": [
+            "cnd-outer"
+          ]
+        },
+        {
+          "level": 3,
+          "id": "inner-heading",
+          "title": "Inner heading",
+          "if": [
+            "cnd-outer",
+            "cnd-inner"
+          ]
+        },
+        {
+          "level": 2,
+          "id": "last-heading",
+          "title": "Last heading"
+        }
+      ],
+      "alternates": {},
+      "assets": {
+        "css": [],
+        "js": []
+      }
+    }
+  }
+}

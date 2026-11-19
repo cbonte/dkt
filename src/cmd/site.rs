@@ -40,6 +40,11 @@ pub struct Args {
     /// several times. A path is read from the folder of the properties file.
     #[arg(long = "source", value_name = "NAME=PATH")]
     sources: Vec<String>,
+
+    /// Keep the conditions that the table [render.NAME] of the properties admits. Without it, only
+    /// what has no condition is built.
+    #[arg(long, value_name = "NAME")]
+    render: Option<String>,
 }
 
 pub fn run(args: &Args) -> Result<ExitCode> {
@@ -51,6 +56,7 @@ pub fn run(args: &Args) -> Result<ExitCode> {
         only: args.only.clone(),
         docs_version: args.docs_version.clone(),
         sources: args.sources.clone(),
+        render: args.render.clone(),
     })?;
     for line in &report.missing {
         eprintln!(

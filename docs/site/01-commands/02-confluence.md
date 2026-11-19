@@ -137,13 +137,14 @@ A page whose last write did not end is written again.
 
 ### Options
 
-| Option               | Effect                                                    |
-| -------------------- | --------------------------------------------------------- |
-| `--overwrite`        | write the pages that a person edited                      |
-| `--adopt`            | take the pages of the space that have the title of a page |
-| `--adopt-id ID=PAGE` | take the page `ID` for the page `PAGE` of the site        |
-| `--orphans MODE`     | `report`, `archive` or `delete`                           |
-| `--only PAGE`        | write this page and the pages above it                    |
+| Option               | Effect                                                     |
+| -------------------- | ---------------------------------------------------------- |
+| `--overwrite`        | write the pages that a person edited                       |
+| `--adopt`            | take the pages of the space that have the title of a page  |
+| `--adopt-id ID=PAGE` | take the page `ID` for the page `PAGE` of the site         |
+| `--orphans MODE`     | `report`, `archive` or `delete`                            |
+| `--only PAGE`        | write this page and the pages above it                     |
+| `--render NAME`      | keep the conditions that `[render.NAME]` admits, in panels |
 
 `--orphans` acts on the pages that carry the property only.  
 `delete` moves a page to the trash.  
@@ -163,20 +164,27 @@ It makes no request.
 
 `dkt confluence export` clears the directory first, if it made it.
 
-| In the site                     | In Confluence                       |
-| ------------------------------- | ----------------------------------- |
-| a section                       | a page with a list of its children  |
-| a page of a section             | a child of the page of the section  |
-| a page outside any section      | a page under the root               |
-| a link to another document      | a link to its page, with its anchor |
-| a link to a file the site lacks | its text, and a warning             |
-| an image of a file              | an attachment of the page           |
-| a hidden page                   | no page                             |
+| In the site                      | In Confluence                       |
+| -------------------------------- | ----------------------------------- |
+| a section                        | a page with a list of its children  |
+| a page of a section              | a child of the page of the section  |
+| a page outside any section       | a page under the root               |
+| a link to another document       | a link to its page, with its anchor |
+| a link to a file the site lacks  | its text, and a warning             |
+| an image of a file               | an attachment of the page           |
+| a hidden page                    | no page                             |
+| a conditional block, admitted    | a panel titled by its condition     |
+| a page with conditions, admitted | a panel for each name at its top    |
+| a condition without `--render`   | nothing                             |
 
 The title of a page is unique in a space.  
 `export` stops when 2 pages have the same title, and `[confluence.titles]` sets the one to change.
 
 Each page has a `hash` in the manifest.  
 It changes when the body or an attachment changes.
+
+Every command takes `--render NAME`, as [Conditions](../03-site/09-conditions.md#confluence) tells.  
+Without it, a conditional block or page is not published.  
+`check` stops when the render is not declared.
 
 The conversion of a page is described in [convert](03-convert.md#confluence).

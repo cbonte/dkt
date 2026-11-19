@@ -4,7 +4,7 @@
 {% if page.content %}{{ page.content }}{% else %}<h1>{{ section.title }}</h1>
 {% if section.description %}<p>{{ section.description }}</p>{% endif %}{% endif %}
 <ul>
-{% for p in section.pages %}<li><a href="{{ p.url }}">{{ p.title }}</a>{% if p.description %}: {{ p.description }}{% endif %}</li>
+{% for p in section.pages %}<li{% if p["if"] %} data-dkt-if="{{ p["if"] }}"{% endif %}><a href="{{ p.url }}">{{ p.title }}</a>{% if p.description %}: {{ p.description }}{% endif %}</li>
 {% endfor %}
 </ul>
 {% endblock %}

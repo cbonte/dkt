@@ -12,7 +12,9 @@ A site can write the files that tell an agent what it holds.
 
 The Markdown is the one the site read, so a document in another format gives its conversion.  
 The annotations of the site are left out.  
-A page that is hidden has no entry and no file.
+A page that is hidden has no entry and no file.  
+A page with [conditions](09-conditions.md) has no entry and no file, and the text of a conditional block is left out.  
+The theme `embed` writes none of these files.
 
 The links of `llms.txt` are full addresses when `base_url` has a host.  
 A partial build with `--only` does not write the files.

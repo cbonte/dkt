@@ -1,0 +1,34 @@
+{
+  "assets": {
+    "css": [
+      "dkt.css"
+    ],
+    "js": [
+      "widgets.js"
+    ]
+  },
+  "nav": [],
+  "pages": {
+    "/": {
+      "alternates": {},
+      "assets": {
+        "css": [],
+        "js": []
+      },
+      "description": "Every reader sees this line.",
+      "fragment": "fragment.html",
+      "lang": "en",
+      "title": "Truth",
+      "toc": []
+    }
+  },
+  "site": {
+    "base_url": "https://docs.example/help",
+    "lang": "en",
+    "languages": [
+      "en"
+    ],
+    "title": "Truth table"
+  },
+  "version": 1
+}

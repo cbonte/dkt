@@ -6,6 +6,7 @@
 //! An annotation takes effect: a `page` one sets the title, the description and the rest, and wins
 //! over what the text gives. A `figure` one writes its figure, and a `replace` one writes it in
 //! place of the blocks up to the next `end`.
+//! An `if` one opens a `div` that names its conditions in `data-dkt-if`, closed at its `end if`.
 
 use std::collections::HashMap;
 
@@ -59,6 +60,10 @@ pub struct Page {
     /// What the slides speak, in order, each with the id of its clip: `N-1` for the slide `N`, and
     /// `N-(K+1)` for its `K`-th `say`.
     pub voices: Vec<(String, crate::narration::Speech)>,
+    /// The conditions that the `if` of a `page` annotation names.
+    pub condition: Vec<String>,
+    /// The addresses that the body cites, each with the conditions of the blocks around it.
+    pub citations: Vec<(String, Vec<String>)>,
 }
 
 /// A widget that a reader can go through, with how many things there are to do in it.
@@ -67,6 +72,8 @@ pub struct WidgetInfo {
     pub id: String,
     pub kind: String,
     pub total: usize,
+    /// The conditions of the blocks around it, outer first.
+    pub cond: Vec<String>,
 }
 
 /// The widgets of a page that a reader goes through, in order, with what each one holds.
@@ -75,11 +82,16 @@ fn inventory(events: &[Event<'_>]) -> Vec<WidgetInfo> {
     let mut position = 0;
     let mut depth = 0usize;
     let mut open = false;
+    let mut blocks: Vec<Vec<String>> = Vec::new();
     for event in events {
         match event {
             Event::Html(html) => {
                 if let Some(Ok(note)) = annotation::from_html(html) {
                     match note.kind {
+                        Kind::If => blocks.push(names(&note)),
+                        Kind::EndIf => {
+                            blocks.pop();
+                        }
                         Kind::Widget => {
                             position += 1;
                             let kind = note.get("widget").unwrap_or_default().to_string();
@@ -89,6 +101,7 @@ fn inventory(events: &[Event<'_>]) -> Vec<WidgetInfo> {
                                     .map_or_else(|| format!("w{position}"), str::to_string),
                                 total: usize::from(kind == "quiz"),
                                 kind,
+                                cond: crate::conditions::joined(blocks.iter().map(Vec::as_slice)),
                             });
                             open = true;
                         }
@@ -123,23 +136,51 @@ fn inventory(events: &[Event<'_>]) -> Vec<WidgetInfo> {
     found
 }
 
+/// The names that an `if` annotation lists.
+fn names(note: &Annotation) -> Vec<String> {
+    note.get("if")
+        .unwrap_or_default()
+        .split_whitespace()
+        .map(str::to_string)
+        .collect()
+}
+
 /// Words that find a section in a search, from an `alias` annotation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Alias {
     /// The id of the heading the annotation was written under, or none before the first heading.
     pub anchor: Option<String>,
     pub words: String,
+    /// The conditions of the blocks around the annotation, outer first.
+    pub cond: Vec<String>,
 }
 
 /// A heading of a page.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Heading {
     pub level: u8,
     pub id: String,
     pub text: String,
     /// Whether the heading names a tab of a `tabs` widget, which no menu of the page lists.
     pub tab: bool,
+    /// The conditions of the blocks around the heading, outer first.
+    pub cond: Vec<String>,
 }
+
+/// What becomes of a link to a page of the site.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LinkFate {
+    /// The link is written as it is.
+    Keep,
+    /// The page is removed at build: the link becomes its text alone.
+    Drop,
+    /// The page has conditions, space separated: the link is shown to the readers they name, and
+    /// its text alone to the others.
+    If(String),
+}
+
+/// Says what becomes of a link, from its target as written.
+pub type Fate<'a> = &'a dyn Fn(&str) -> LinkFate;
 
 /// Rewrites the target of a link or an image, or leaves it as written when it returns `None`.
 pub type Rewrite<'a> = &'a dyn Fn(&str) -> Option<String>;
@@ -150,6 +191,8 @@ pub struct Hooks<'a> {
     pub rewrite: Option<Rewrite<'a>>,
     /// Gives the address of a clip that dkt records, by its id on the page.
     pub clip: Option<crate::narration::ClipHook<'a>>,
+    /// Says what becomes of a link to a page that has conditions or that is removed.
+    pub fate: Option<Fate<'a>>,
 }
 
 /// Plain text of the events of an inline run, with breaks as spaces.
@@ -261,9 +304,128 @@ pub fn render(md: &str, rewrite: Option<Rewrite<'_>>) -> Page {
         md,
         &Hooks {
             rewrite,
-            clip: None,
+            ..Hooks::default()
         },
     )
+}
+
+/// The addresses that a run of HTML cites: the values that start with `/` after a quote, a
+/// parenthesis, a sign equal, a comma or a space.
+pub fn urls_in(html: &str) -> Vec<String> {
+    let bytes = html.as_bytes();
+    let mut out = Vec::new();
+    for (at, _) in html.match_indices('/') {
+        let before = if at == 0 { b' ' } else { bytes[at - 1] };
+        if !matches!(before, b'"' | b'\'' | b'(' | b'=' | b',' | b' ' | b'\n') {
+            continue;
+        }
+        let rest = &html[at..];
+        let end = rest
+            .find(|c: char| c.is_whitespace() || "\"'()<>,?#".contains(c))
+            .unwrap_or(rest.len());
+        if end > 1 && !rest[1..].starts_with('/') {
+            out.push(rest[..end].to_string());
+        }
+    }
+    out
+}
+
+/// The addresses that an event of the body cites.
+fn cited(event: &Event<'_>) -> Vec<String> {
+    match event {
+        Event::Start(Tag::Link { dest_url, .. } | Tag::Image { dest_url, .. }) => {
+            let url = dest_url.split(['?', '#']).next().unwrap_or_default();
+            vec![url.to_string()]
+        }
+        Event::Html(html) | Event::InlineHtml(html) => urls_in(html),
+        _ => Vec::new(),
+    }
+}
+
+/// The events of the inline run of a link with conditions: the link for the readers its
+/// conditions name, then its text alone for the others.
+fn conditional_link<'a>(
+    dest: &str,
+    title: &str,
+    names: &str,
+    inner: &[Event<'a>],
+    rewrite: Option<Rewrite<'_>>,
+) -> Vec<Event<'a>> {
+    let inner: Vec<Event<'a>> = inner
+        .iter()
+        .map(|e| match e {
+            Event::Start(Tag::Image {
+                link_type,
+                dest_url,
+                title,
+                id,
+            }) => Event::Start(Tag::Image {
+                link_type: *link_type,
+                dest_url: target(dest_url, rewrite),
+                title: title.clone(),
+                id: id.clone(),
+            }),
+            other => other.clone(),
+        })
+        .collect();
+    let names = crate::escape::html(names);
+    let title = if title.is_empty() {
+        String::new()
+    } else {
+        format!(" title=\"{}\"", crate::escape::html(title))
+    };
+    let mut out = vec![Event::InlineHtml(CowStr::from(format!(
+        "<a href=\"{}\"{title} data-dkt-if=\"{names}\">",
+        crate::escape::html(dest)
+    )))];
+    out.extend(inner.iter().cloned());
+    out.push(Event::InlineHtml(CowStr::from(format!(
+        "</a><span data-dkt-unless=\"{names}\">"
+    ))));
+    out.extend(inner);
+    out.push(Event::InlineHtml(CowStr::from("</span>")));
+    out
+}
+
+/// The events of a heading that holds a link, each link to a removed page as its text alone and
+/// each link to a page with conditions as a pair.
+fn heading_links<'a>(events: &[Event<'a>], hooks: &Hooks<'_>) -> Vec<Event<'a>> {
+    let Some(fate) = hooks.fate else {
+        return events.to_vec();
+    };
+    let mut out = Vec::with_capacity(events.len());
+    let mut i = 0;
+    while i < events.len() {
+        if let Event::Start(Tag::Link {
+            dest_url, title, ..
+        }) = &events[i]
+        {
+            let end = find_end(events, i + 1, |e| matches!(e, Event::End(TagEnd::Link)));
+            match fate(dest_url) {
+                LinkFate::Keep => {}
+                LinkFate::Drop => {
+                    out.extend(events[i + 1..end].iter().cloned());
+                    i = end + 1;
+                    continue;
+                }
+                LinkFate::If(names) => {
+                    let dest = target(dest_url, hooks.rewrite);
+                    out.extend(conditional_link(
+                        &dest,
+                        title,
+                        &names,
+                        &events[i + 1..end],
+                        hooks.rewrite,
+                    ));
+                    i = end + 1;
+                    continue;
+                }
+            }
+        }
+        out.push(events[i].clone());
+        i += 1;
+    }
+    out
 }
 
 /// Renders `md` as a page, with the changes the hooks ask for.
@@ -291,8 +453,18 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
     let mut marks: Vec<(usize, crate::slides::Frame)> = Vec::new();
     let mut narrations: Vec<(usize, crate::slides::Voice)> = Vec::new();
     let mut says: Vec<(usize, crate::slides::Say)> = Vec::new();
+    // The names of the conditional blocks that are open, outer first.
+    let mut blocks: Vec<Vec<String>> = Vec::new();
+    // The ends of the links to removed pages, which are left out.
+    let mut skip_ends: Vec<usize> = Vec::new();
+    // The place in the body from which the events have the conditions of the blocks open there.
+    let mut spans: Vec<(usize, Vec<String>)> = Vec::new();
     let mut i = 0;
     while i < events.len() {
+        let open = crate::conditions::joined(blocks.iter().map(Vec::as_slice));
+        if spans.last().is_none_or(|(_, m)| *m != open) {
+            spans.push((body.len(), open));
+        }
         match &events[i] {
             Event::Start(Tag::MetadataBlock(_)) => {
                 i = find_end(&events, i, |e| {
@@ -335,7 +507,8 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
                     body.push(Event::End(TagEnd::Link));
                     body.push(events[end].clone());
                 } else {
-                    body.extend(events[i + 1..=end].iter().cloned());
+                    body.extend(heading_links(&events[i + 1..end], hooks));
+                    body.push(events[end].clone());
                 }
                 if level_number == 1 && page.title.is_none() {
                     page.title = Some(text.clone());
@@ -352,8 +525,13 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
                     id,
                     text,
                     tab: false,
+                    cond: crate::conditions::joined(blocks.iter().map(Vec::as_slice)),
                 });
                 i = end + 1;
+            }
+            // The mark of a block removed at build leaves nothing.
+            Event::Html(html) if html.trim() == crate::conditions::REMOVED => {
+                i += 1;
             }
             Event::Html(html) if annotation::from_html(html).is_some() => {
                 i += 1;
@@ -364,6 +542,19 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
                 match note.kind {
                     Kind::Page => {
                         page_notes.push(note);
+                    }
+                    Kind::If => {
+                        let list = names(&note);
+                        body.push(Event::Html(CowStr::from(format!(
+                            "<div data-dkt-if=\"{}\">\n",
+                            crate::escape::html(&list.join(" "))
+                        ))));
+                        blocks.push(list);
+                    }
+                    Kind::EndIf => {
+                        if blocks.pop().is_some() {
+                            body.push(Event::Html(CowStr::from("</div>\n")));
+                        }
                     }
                     Kind::Figure => {
                         if let Some(figure) = figure_of(&note, rewrite) {
@@ -465,6 +656,7 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
                             page.aliases.push(Alias {
                                 anchor: under.clone(),
                                 words: words.trim().to_string(),
+                                cond: crate::conditions::joined(blocks.iter().map(Vec::as_slice)),
                             });
                         }
                     }
@@ -650,6 +842,36 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
                 i += 1;
             }
             Event::Start(Tag::Link {
+                dest_url, title, ..
+            }) if hooks
+                .fate
+                .is_some_and(|fate| fate(dest_url) != LinkFate::Keep) =>
+            {
+                let end = find_end(&events, i + 1, |e| matches!(e, Event::End(TagEnd::Link)));
+                let fate = hooks.fate.map(|f| f(dest_url)).unwrap_or(LinkFate::Keep);
+                match fate {
+                    LinkFate::If(names) => {
+                        let dest = target(dest_url, rewrite);
+                        body.extend(conditional_link(
+                            &dest,
+                            title,
+                            &names,
+                            &events[i + 1..end],
+                            rewrite,
+                        ));
+                        i = end + 1;
+                    }
+                    _ => {
+                        // A link to a removed page keeps its text, which the next events give.
+                        skip_ends.push(end);
+                        i += 1;
+                    }
+                }
+            }
+            Event::End(TagEnd::Link) if skip_ends.contains(&i) => {
+                i += 1;
+            }
+            Event::Start(Tag::Link {
                 link_type,
                 dest_url,
                 title,
@@ -725,8 +947,18 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
         if let Some(music) = note.get("music") {
             page.music = Some(music.to_string());
         }
+        page.condition =
+            crate::conditions::joined([page.condition.as_slice(), names(&note).as_slice()]);
     }
     drop(events);
+    for (n, event) in body.iter().enumerate() {
+        let at = spans.partition_point(|(start, _)| *start <= n);
+        let cond = at.checked_sub(1).map(|k| &spans[k].1);
+        for url in cited(event) {
+            page.citations
+                .push((url, cond.cloned().unwrap_or_default()));
+        }
+    }
     if page.slides {
         let cut = crate::slides::cut(
             body,
@@ -777,6 +1009,72 @@ fn coloured_block(lang: &str, text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_conditional_block_is_a_div_that_names_its_conditions() {
+        let md = "# T\n\nOpen\n\n<!-- site: if a -->\n\n## Hidden\n\n<!-- site: alias words=w -->\n\n<!-- site: if b a -->\n\n<!-- site: widget quiz answer=1 -->\n\n- x\n\n<!-- site: end -->\n\n<!-- site: end if -->\n\n<!-- site: end if -->\n\n## After\n";
+        let page = render(md, None);
+        assert!(
+            page.content
+                .contains("<div data-dkt-if=\"a\">\n<h2 id=\"hidden\">"),
+            "{}",
+            page.content
+        );
+        assert!(page.content.contains("<div data-dkt-if=\"b a\">"));
+        assert_eq!(
+            page.content.matches("</div>").count(),
+            3,
+            "{}",
+            page.content
+        );
+        let conds: Vec<&[String]> = page.headings.iter().map(|h| h.cond.as_slice()).collect();
+        assert_eq!(conds, [&[][..], &["a".to_string()], &[]]);
+        assert_eq!(page.aliases[0].cond, ["a"]);
+        assert_eq!(page.widgets[0].cond, ["a", "b"]);
+        let page = render("<!-- site: page if=\"a b\" -->\n\n# T\n", None);
+        assert_eq!(page.condition, ["a", "b"]);
+    }
+
+    #[test]
+    fn a_link_to_a_removed_page_is_its_text_and_to_a_page_with_conditions_a_pair() {
+        let fate = |target: &str| match target {
+            "gone.md" => LinkFate::Drop,
+            "kept.md" => LinkFate::If("a b".to_string()),
+            _ => LinkFate::Keep,
+        };
+        let rewrite = |target: &str| Some(format!("/s/{}/", target.trim_end_matches(".md")));
+        let page = render_with(
+            "# T\n\nSee [gone](gone.md), [kept *page*](kept.md \"K\") and [open](open.md).\n\n## [Head](gone.md)\n",
+            &Hooks {
+                rewrite: Some(&rewrite),
+                fate: Some(&fate),
+                ..Hooks::default()
+            },
+        );
+        assert!(
+            page.content.contains("<p>See gone, <a href=\"/s/kept/\" title=\"K\" data-dkt-if=\"a b\">kept <em>page</em></a><span data-dkt-unless=\"a b\">kept <em>page</em></span> and <a href=\"/s/open/\">open</a>.</p>"),
+            "{}",
+            page.content
+        );
+        assert!(
+            page.content.contains("<h2 id=\"head\">Head</h2>"),
+            "{}",
+            page.content
+        );
+    }
+
+    #[test]
+    fn the_body_cites_its_files_with_the_conditions_around_them() {
+        let md = "![a](/s/a.png)\n\n<!-- site: if x -->\n\n<img src=\"/s/b.png\">\n\n<!-- site: end if -->\n";
+        let page = render(md, None);
+        assert_eq!(
+            page.citations,
+            [
+                ("/s/a.png".to_string(), Vec::new()),
+                ("/s/b.png".to_string(), vec!["x".to_string()])
+            ]
+        );
+    }
 
     #[test]
     fn a_block_of_haproxy_syntax_has_its_brackets_coloured() {
@@ -872,6 +1170,7 @@ mod tests {
             &Hooks {
                 rewrite: None,
                 clip: Some(&clip),
+                fate: None,
             },
         );
         let html = &page.content;

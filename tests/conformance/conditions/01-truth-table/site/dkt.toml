@@ -1,0 +1,39 @@
+# Every operator under true, false and unknown.
+# For the reader of readers/absent.json, qtier = qgold is true, qtier = qsilver is false and
+# qarea = qnorth is unknown.
+
+[site]
+title = "Truth table"
+theme = "embed"
+dir = "docs"
+base_url = "https://docs.example/help"
+search = false
+
+[reader]
+qtier = ["qgold", "qsilver"]
+qarea = "*"
+
+[conditions]
+cnd-t = { if = "qtier = qgold" }
+cnd-f = { if = "qtier = qsilver" }
+cnd-u = { if = "qarea = qnorth" }
+cnd-and-tt = { if = "qtier = qgold and qtier = qgold" }
+cnd-and-tf = { if = "qtier = qgold and qtier = qsilver" }
+cnd-and-tu = { if = "qtier = qgold and qarea = qnorth" }
+cnd-and-ff = { if = "qtier = qsilver and qtier = qsilver" }
+cnd-and-fu = { if = "qtier = qsilver and qarea = qnorth" }
+cnd-and-uu = { if = "qarea = qnorth and qarea = qsouth" }
+cnd-or-tt = { if = "qtier = qgold or qtier = qgold" }
+cnd-or-tf = { if = "qtier = qgold or qtier = qsilver" }
+cnd-or-tu = { if = "qtier = qgold or qarea = qnorth" }
+cnd-or-ff = { if = "qtier = qsilver or qtier = qsilver" }
+cnd-or-fu = { if = "qtier = qsilver or qarea = qnorth" }
+cnd-or-uu = { if = "qarea = qnorth or qarea = qsouth" }
+cnd-not-t = { if = "not qtier = qgold" }
+cnd-not-f = { if = "not qtier = qsilver" }
+cnd-not-u = { if = "not qarea = qnorth" }
+cnd-ne = { if = "qarea != qnorth" }
+cnd-in = { if = "qtier in (qsilver, qgold)" }
+
+[render.host]
+conditions = ["*"]

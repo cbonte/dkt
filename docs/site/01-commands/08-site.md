@@ -11,11 +11,15 @@ dkt site --base-url http://localhost:8000/preview
 dkt site --no-lint                        # skip the check that runs first
 dkt site --only section:3.4 --only home   # build a part of the site
 dkt site --docs-version 1.1               # build a version of the documentation into public/1.1
+dkt site --render ui                      # keep the conditions that [render.ui] admits
 ```
 
 The paths of the properties file are read from the directory that holds it.  
 The output directory, which `--output` (`-o`) names, is cleared before each build, but only when `dkt site` made it, which a `.dkt-site` file inside tells.  
 Any other directory that is not empty is left alone, and the build stops.
+
+`--render NAME` keeps the [conditions](../03-site/09-conditions.md) that the table `[render.NAME]` admits.  
+Without it, only what has no condition is built.
 
 The documents are read and rendered on several threads, as many as the cores up to 8.  
 The variable `DKT_JOBS` sets the number, and `DKT_JOBS=1` builds on one thread with the least memory.
@@ -33,7 +37,8 @@ It can be given several times.
 | `static`       | the files of the theme, of the site and of the assets                                         |
 | `versions`     | the root of the [versions of a documentation](../05-publish/01-versions.md), and nothing else |
 
-The documents out of the scope are not read, so a build can run where only the documents that changed are present.  
+The documents out of the scope are not built, so a build can run where only the documents that changed are present.  
+A document out of the scope that is there is read for its [conditions](../03-site/09-conditions.md), so a link to it carries them.  
 The check runs over the documents that are built, and a link to a page that is not built goes to the address the properties give it.  
 The search index keeps its entries for the pages that are not built and replaces the others, and so does the file of the widgets.
 

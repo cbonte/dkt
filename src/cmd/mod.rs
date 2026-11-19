@@ -7,6 +7,7 @@ pub mod fmt;
 pub mod html;
 pub mod lint;
 pub mod narration;
+pub mod prune;
 pub mod serve;
 pub mod site;
 pub mod toc;

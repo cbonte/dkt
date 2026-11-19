@@ -43,7 +43,7 @@ No file or folder of the output starts with `_` or `.`, so a tool that embeds a 
 A file of `static` or of an asset with such a name, or named `index.html`, stays out.
 
 A site with `languages` writes the same files below each language code, as a site build does.  
-`llms = true` writes `llms.txt`, `llms-full.txt` and the Markdown of each page, as [Files for agents](06-agents.md) tells.
+The theme `embed` writes no `llms.txt`, no `llms-full.txt` and no Markdown of a page, even with `llms = true`.
 
 ## A fragment
 
@@ -107,9 +107,14 @@ The scripts of dkt set their styles through the style of an element, which such 
 | `toc`         | the headings below the title, the headings of tabs left out                                  |
 | `alternates`  | the path of the same page in each other language, below the `base_url` of the default one    |
 | page `assets` | the files that only this page needs, which `dkt.mount` loads by itself when they are missing |
+| `if`          | the conditions a reader needs to see a page, a menu entry or a heading                       |
+| `reader`      | the attributes of a reader, in a build that keeps conditions                                 |
+| `conditions`  | the conditions that the render admits, as trees                                              |
+| `files`       | the files cited under conditions only, each with the conditions a reader needs               |
 
 A group of a section has a title and no `url`.  
-The paths of files are relative to the folder of the manifest.
+The paths of files are relative to the folder of the manifest.  
+The fields `if`, `reader`, `conditions` and `files` come with [conditions](09-conditions.md), which the host prunes for each reader before it sends anything.
 
 ## The style
 
@@ -316,6 +321,7 @@ The page of the application loads `/help/dkt.css` and `/help/widgets.js` once.
 | Not written                         | Why                                                                  |
 | ----------------------------------- | -------------------------------------------------------------------- |
 | a home page, a header, a `404.html` | the application draws them                                           |
+| the files for agents                | the application serves the pages, and a host prunes the fragments    |
 | the previews of links               | a link leads to a page of the application                            |
 | the versions                        | `--docs-version` stops: a version is a build with its own `base_url` |
 | a part of the site                  | `--only` stops: the manifest lists the whole site                    |

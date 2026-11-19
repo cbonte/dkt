@@ -4,13 +4,13 @@
 <div class="layout"><main class="prose dkt">
 {% if page.content %}{{ page.content }}{% else %}<h1>{{ section.title }}</h1>
 {% if section.description %}<p>{{ section.description }}</p>{% endif %}{% endif %}
-{% if section.groups %}{% for g in section.groups %}<h2>{{ g.title }}</h2>
-<div class="cards">
-{% for p in g.pages %}<a class="card" href="{{ p.url }}"><b>{{ p.title }}</b>{% if p.description %}<span>{{ p.description }}</span>{% endif %}</a>
+{% if section.groups %}{% for g in section.groups %}<h2{% if g["if"] %} data-dkt-if="{{ g["if"] }}"{% endif %}>{{ g.title }}</h2>
+<div class="cards"{% if g["if"] %} data-dkt-if="{{ g["if"] }}"{% endif %}>
+{% for p in g.pages %}<a class="card" href="{{ p.url }}"{% if p["if"] %} data-dkt-if="{{ p["if"] }}"{% endif %}><b>{{ p.title }}</b>{% if p.description %}<span>{{ p.description }}</span>{% endif %}</a>
 {% endfor %}
 </div>
 {% endfor %}{% else %}<div class="cards">
-{% for p in section.pages %}<a class="card" href="{{ p.url }}"><b>{{ p.title }}</b>{% if p.description %}<span>{{ p.description }}</span>{% endif %}</a>
+{% for p in section.pages %}<a class="card" href="{{ p.url }}"{% if p["if"] %} data-dkt-if="{{ p["if"] }}"{% endif %}><b>{{ p.title }}</b>{% if p.description %}<span>{{ p.description }}</span>{% endif %}</a>
 {% endfor %}
 </div>{% endif %}
 </main></div>

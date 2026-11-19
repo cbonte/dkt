@@ -5,6 +5,10 @@
 //! `fragment.html`, so the output holds no `index.html` that a server would answer a folder with.
 //! A fragment is a `<div class="dkt">` with the content of the page, and no executable script.
 //! `dkt.mount` starts what it holds.
+//!
+//! A build that keeps conditions gives each page, menu entry, heading and file the full list of
+//! names a reader needs to see it, in a key `if`, and writes the tables `reader`, `conditions`
+//! and `files` that a host reads to prune the output for each reader.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -29,6 +33,8 @@ pub struct TocEntry {
     pub level: u8,
     pub id: String,
     pub title: String,
+    #[serde(rename = "if", skip_serializing_if = "Vec::is_empty")]
+    pub cond: Vec<String>,
 }
 
 /// The files that a page loads.
@@ -48,6 +54,9 @@ pub struct PageInfo {
     pub toc: Vec<TocEntry>,
     pub alternates: BTreeMap<String, String>,
     pub assets: Assets,
+    /// The names a reader needs to see the page.
+    #[serde(rename = "if", skip_serializing_if = "Vec::is_empty")]
+    pub cond: Vec<String>,
 }
 
 /// An entry of the menu: a link, a section or a group, with the entries it holds.
@@ -58,14 +67,27 @@ pub struct NavEntry {
     pub url: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<NavEntry>,
+    #[serde(rename = "if", skip_serializing_if = "Vec::is_empty")]
+    pub cond: Vec<String>,
 }
 
+/// What the manifest of a build that keeps conditions adds: the attributes of a reader, the
+/// conditions the render admits, and the files cited under conditions only.
 #[derive(Serialize)]
-struct SiteInfo<'a> {
-    title: &'a str,
-    lang: &'a str,
-    languages: &'a [String],
-    base_url: &'a str,
+pub struct Gated {
+    pub reader: serde_json::Value,
+    pub conditions: serde_json::Value,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub files: BTreeMap<String, Vec<String>>,
+}
+
+/// What the manifest says of the site: its title, its languages and its address.
+#[derive(Serialize)]
+pub struct SiteInfo<'a> {
+    pub title: &'a str,
+    pub lang: &'a str,
+    pub languages: &'a [String],
+    pub base_url: &'a str,
 }
 
 #[derive(Serialize)]
@@ -73,6 +95,8 @@ struct Manifest<'a> {
     version: u32,
     site: SiteInfo<'a>,
     assets: Assets,
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    gated: Option<Gated>,
     nav: &'a [NavEntry],
     pages: &'a BTreeMap<String, PageInfo>,
 }
@@ -318,11 +342,12 @@ pub fn write_fragment(
     Ok(sheet)
 }
 
-/// The content of a section that has no document of its own: its title, its description and its pages.
+/// The content of a section that has no document of its own: its title, its description and its
+/// pages, a page with conditions in an item that names them.
 pub fn section_content(
     title: &str,
     description: &str,
-    pages: &[(String, String, String)],
+    pages: &[(String, String, String, Vec<String>)],
 ) -> String {
     let mut out = format!("<h1>{}</h1>\n", crate::escape::html(title));
     if !description.is_empty() {
@@ -330,9 +355,14 @@ pub fn section_content(
     }
     if !pages.is_empty() {
         out.push_str("<ul class=\"dkt-section-pages\">\n");
-        for (url, title, description) in pages {
+        for (url, title, description, cond) in pages {
+            let gate = if cond.is_empty() {
+                String::new()
+            } else {
+                format!(" data-dkt-if=\"{}\"", crate::escape::html(&cond.join(" ")))
+            };
             out.push_str(&format!(
-                "<li><a href=\"{}\">{}</a>",
+                "<li{gate}><a href=\"{}\">{}</a>",
                 crate::escape::html(url),
                 crate::escape::html(title)
             ));
@@ -349,8 +379,9 @@ pub fn section_content(
     out
 }
 
-/// The headings of a page below its title, the headings of tabs left out.
-pub fn toc(headings: &[crate::page::Heading]) -> Vec<TocEntry> {
+/// The headings of a page below its title, the headings of tabs left out, each with the names of
+/// the page then those of the blocks around it.
+pub fn toc(headings: &[crate::page::Heading], page: &[String]) -> Vec<TocEntry> {
     headings
         .iter()
         .filter(|h| h.level >= 2 && !h.tab && !h.id.is_empty())
@@ -358,6 +389,7 @@ pub fn toc(headings: &[crate::page::Heading]) -> Vec<TocEntry> {
             level: h.level,
             id: h.id.clone(),
             title: h.text.clone(),
+            cond: crate::conditions::joined([page, h.cond.as_slice()]),
         })
         .collect()
 }
@@ -416,21 +448,15 @@ pub fn page_assets(content: &str, sheet: Option<String>) -> Assets {
 /// Writes the manifest of a build into the output folder.
 pub fn write_manifest(
     out: &Path,
-    title: &str,
-    lang: &str,
-    languages: &[String],
-    base_url: &str,
+    site: SiteInfo<'_>,
     nav: &[NavEntry],
     pages: &BTreeMap<String, PageInfo>,
+    gated: Option<Gated>,
 ) -> Result<()> {
     let manifest = Manifest {
+        gated,
         version: VERSION,
-        site: SiteInfo {
-            title,
-            lang,
-            languages,
-            base_url,
-        },
+        site,
         assets: Assets {
             css: vec!["dkt.css".to_string()],
             js: vec!["widgets.js".to_string()],
@@ -462,8 +488,20 @@ pub fn left_out(name: &str) -> bool {
 
 /// Copies the files of `from` into `to`, the ones that `left_out` names and the patterns of
 /// `exclude` left out.
-pub fn copy_dir(from: &Path, to: &Path, exclude: &[String]) -> Result<()> {
-    fn walk(from: &Path, to: &Path, rel: &str, exclude: &[String]) -> Result<()> {
+/// `skip` names the files, by their path below `from`, that are left out too.
+pub fn copy_dir(
+    from: &Path,
+    to: &Path,
+    exclude: &[String],
+    skip: &dyn Fn(&str) -> bool,
+) -> Result<()> {
+    fn walk(
+        from: &Path,
+        to: &Path,
+        rel: &str,
+        exclude: &[String],
+        skip: &dyn Fn(&str) -> bool,
+    ) -> Result<()> {
         fs::create_dir_all(to)?;
         for entry in
             fs::read_dir(from).with_context(|| format!("cannot read {}", from.display()))?
@@ -483,14 +521,14 @@ pub fn copy_dir(from: &Path, to: &Path, exclude: &[String]) -> Result<()> {
                 continue;
             }
             if is_dir {
-                walk(&entry.path(), &to.join(&name), &path, exclude)?;
-            } else {
+                walk(&entry.path(), &to.join(&name), &path, exclude, skip)?;
+            } else if !skip(&path) {
                 fs::copy(entry.path(), to.join(&name))?;
             }
         }
         Ok(())
     }
-    walk(from, to, "", exclude)
+    walk(from, to, "", exclude, skip)
 }
 
 #[cfg(test)]

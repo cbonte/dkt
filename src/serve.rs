@@ -58,6 +58,8 @@ pub struct Serve {
     pub address: String,
     /// `NAME=PATH`: where a tree of the properties file lies.
     pub sources: Vec<String>,
+    /// The render of `[render.NAME]` that sets which conditions the build keeps.
+    pub render: Option<String>,
 }
 
 fn content_type(path: &Path) -> &'static str {
@@ -337,6 +339,7 @@ fn build(options: &Serve, out: &Path, base_url: &str) -> Result<usize> {
         only: Vec::new(),
         docs_version: None,
         sources: options.sources.clone(),
+        render: options.render.clone(),
     })?;
     Ok(report.pages)
 }

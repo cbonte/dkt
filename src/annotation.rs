@@ -9,6 +9,7 @@
 //! `widget` applies to the blocks up to the next `end`, and makes a component of them.
 //! `light` applies to the step of a `scene` widget it is written in, and names the parts of the
 //! figure that the step lights or turns off.
+//! `if` applies to the blocks up to the next `end if`, which only the readers its conditions name see.
 //! A comment that does not start with `site:` is not an annotation and is left alone.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -28,6 +29,8 @@ pub enum Kind {
     Light,
     Slide,
     Say,
+    If,
+    EndIf,
 }
 
 /// The components a `widget` annotation can name, with the keys and the flags each one takes
@@ -110,7 +113,7 @@ const MAX_SHOWN: usize = 6;
 const MIN_AUTOPLAY: u32 = 500;
 
 impl Kind {
-    pub const ALL: [Kind; 9] = [
+    pub const ALL: [Kind; 10] = [
         Kind::Page,
         Kind::Figure,
         Kind::Replace,
@@ -120,6 +123,7 @@ impl Kind {
         Kind::Light,
         Kind::Slide,
         Kind::Say,
+        Kind::If,
     ];
 
     pub fn name(self) -> &'static str {
@@ -133,6 +137,8 @@ impl Kind {
             Kind::Light => "light",
             Kind::Slide => "slide",
             Kind::Say => "say",
+            Kind::If => "if",
+            Kind::EndIf => "end if",
         }
     }
 
@@ -151,9 +157,10 @@ impl Kind {
                 "class",
                 "sound",
                 "music",
+                "if",
             ],
             Kind::Figure | Kind::Replace => &["src", "dark", "alt", "caption", "title"],
-            Kind::End | Kind::Light => &[],
+            Kind::End | Kind::Light | Kind::If | Kind::EndIf => &[],
             Kind::Alias => &["words"],
             Kind::Widget => &["id"],
             Kind::Slide => &["header", "footer", "class", "narration", "audio", "caption"],
@@ -327,8 +334,27 @@ pub fn from_html(html: &str) -> Option<Result<Annotation, String>> {
 }
 
 fn parse_annotation(rest: &str) -> Result<Annotation, String> {
-    let mut words = tokens(rest)?.into_iter();
+    let mut words = tokens(rest)?.into_iter().peekable();
     let name = words.next().ok_or("it has no kind")?;
+    if name == "end" && words.peek().is_some_and(|w| w == "if") {
+        words.next();
+        if let Some(word) = words.next() {
+            return Err(format!("'end if' does not take '{word}'"));
+        }
+        return Ok(Annotation {
+            kind: Kind::EndIf,
+            args: BTreeMap::new(),
+            flags: BTreeSet::new(),
+        });
+    }
+    if name == "if" {
+        let names = crate::conditions::names_of(&words.collect::<Vec<_>>().join(" "))?;
+        return Ok(Annotation {
+            kind: Kind::If,
+            args: [("if".to_string(), names.join(" "))].into(),
+            flags: BTreeSet::new(),
+        });
+    }
     let kind = Kind::ALL
         .into_iter()
         .find(|k| k.name() == name)
@@ -532,6 +558,10 @@ fn parse_annotation(rest: &str) -> Result<Annotation, String> {
     {
         return Err(format!("weight '{weight}' is not a number"));
     }
+    if let Some(names) = annotation.get("if") {
+        let names = crate::conditions::names_of(names)?;
+        annotation.args.insert("if".to_string(), names.join(" "));
+    }
     Ok(annotation)
 }
 
@@ -694,6 +724,21 @@ mod tests {
         let c = parsed(" site: widget carousel layout=tabs autoplay=6000");
         assert_eq!(c.get("layout"), Some("tabs"));
         assert!(refused(" site: widget carousel layout=grid").contains("layout is tabs"));
+    }
+
+    #[test]
+    fn a_condition_names_conditions_and_never_holds_an_expression() {
+        let a = parsed(" site: if admin beta ");
+        assert_eq!(a.kind, Kind::If);
+        assert_eq!(a.get("if"), Some("admin beta"));
+        assert_eq!(parsed(" site: end if ").kind, Kind::EndIf);
+        assert_eq!(parsed(" site: end ").kind, Kind::End);
+        assert!(refused(" site: end if now").contains("does not take"));
+        assert!(refused(" site: if ").contains("needs the name"));
+        assert!(refused(" site: if role = staff ").contains("[conditions]"));
+        let page = parsed(r#" site: page if="admin  beta" "#);
+        assert_eq!(page.get("if"), Some("admin beta"));
+        assert!(refused(r#" site: page if="not admin" "#).contains("[conditions]"));
     }
 
     #[test]

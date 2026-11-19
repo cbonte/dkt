@@ -40,6 +40,11 @@ struct ExportArgs {
     /// Directory the pages are written to. It is cleared first, if dkt made it.
     #[arg(short, long, default_value = "confluence", value_name = "DIR")]
     output: PathBuf,
+
+    /// Keep the conditions that the table [render.NAME] of the properties admits, each block in a
+    /// panel. Without it, only what has no condition is written.
+    #[arg(long, value_name = "NAME")]
+    render: Option<String>,
 }
 
 #[derive(ClapArgs, Debug)]
@@ -52,6 +57,11 @@ struct Connect {
     /// netrc file or a prompt.
     #[arg(long, value_name = "FILE")]
     token_file: Option<PathBuf>,
+
+    /// Keep the conditions that the table [render.NAME] of the properties admits, each block in a
+    /// panel. Without it, only what has no condition is published.
+    #[arg(long, value_name = "NAME")]
+    render: Option<String>,
 }
 
 #[derive(ClapArgs, Debug)]
@@ -142,7 +152,7 @@ fn print(tree: &Tree, plan: &sync::Plan) {
 pub fn run(args: &Args) -> Result<ExitCode> {
     match &args.command {
         Command::Export(export_args) => {
-            let tree = export::build(&export_args.config)?;
+            let tree = export::build(&export_args.config, export_args.render.as_deref())?;
             warn(&tree);
             export::write(&tree, &export_args.output)?;
             eprintln!(
@@ -152,6 +162,9 @@ pub fn run(args: &Args) -> Result<ExitCode> {
             );
         }
         Command::Check(connect_args) => {
+            // A render that the properties do not declare stops the check.
+            let (cfg, root) = crate::site::read_config(&connect_args.config, &[])?;
+            crate::site::gate::Gate::new(&cfg, &root, connect_args.render.as_deref())?;
             let session = connect(connect_args)?;
             for line in check::run(&session.api)? {
                 println!("{line}");
@@ -159,7 +172,7 @@ pub fn run(args: &Args) -> Result<ExitCode> {
         }
         Command::Plan(push) => {
             let session = connect(&push.connect)?;
-            let tree = export::build(&push.connect.config)?;
+            let tree = export::build(&push.connect.config, push.connect.render.as_deref())?;
             warn(&tree);
             let plan = plan_of(&session, &tree, &options(push))?;
             print(&tree, &plan);
@@ -169,7 +182,7 @@ pub fn run(args: &Args) -> Result<ExitCode> {
         }
         Command::Push(push) => {
             let session = connect(&push.connect)?;
-            let tree = export::build(&push.connect.config)?;
+            let tree = export::build(&push.connect.config, push.connect.render.as_deref())?;
             warn(&tree);
             let opts = options(push);
             let plan = plan_of(&session, &tree, &opts)?;
