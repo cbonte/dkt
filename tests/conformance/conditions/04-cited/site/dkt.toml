@@ -1,0 +1,18 @@
+# Files that the pages cite with no [[asset]] entry, under a block and a page with conditions.
+# The render admits cnd-staff and not cnd-draft.
+
+[site]
+title = "Cited"
+theme = "embed"
+dir = "docs"
+base_url = "https://docs.example/help"
+
+[reader]
+qrole = ["qstaff", "qguest"]
+
+[conditions]
+cnd-staff = { if = "qrole = qstaff" }
+cnd-draft = { if = "qrole = qguest" }
+
+[render.host]
+conditions = ["cnd-staff"]

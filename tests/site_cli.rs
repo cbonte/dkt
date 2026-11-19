@@ -765,32 +765,42 @@ fn a_built_in_theme_loads_the_widgets_once() {
 }
 
 #[test]
-fn a_link_to_a_file_the_site_does_not_serve_stops_the_build() {
+fn a_link_to_a_file_that_an_asset_directory_leaves_out_stops_the_build() {
     let dir = TempDir::new("unserved");
     site(&dir);
+    let config = CONFIG.replace(
+        "url = \"/img/\"\n",
+        "url = \"/img/\"\nexclude = [\"*.psd\"]\n",
+    );
+    dir.file("dkt.toml", &config);
+    dir.file("docs/img/raw.psd", "psd");
     dir.file(
         "docs/guides/b.md",
-        "# B\n\nlede of b\n\nSee [the code](../../src/main.rs#L1) and ![a](../img/x.png).\n",
+        "# B\n\nlede of b\n\nSee [the code](../../src/main.rs#L1), [the raw](../img/raw.psd) and ![a](../img/x.png).\n",
     );
     let out = build(&dir, &[]);
     assert!(!out.status.success());
     let err = stderr(&out);
     assert!(err.contains("docs/guides/b.md:5:"), "{err}");
     assert!(err.contains("link-unserved"), "{err}");
-    assert!(err.contains("src/main.rs"), "{err}");
+    assert!(err.contains("docs/img/raw.psd"), "{err}");
     assert!(!err.contains("img/x.png"), "an asset is served: {err}");
+    assert!(
+        !err.contains("src/main.rs"),
+        "a cited file is served: {err}"
+    );
     assert!(build(&dir, &["--no-lint"]).status.success());
 
     dir.file(
         "dkt.toml",
-        &format!("{}\n[lint]\ndisable = [\"link-unserved\"]\n", CONFIG),
+        &format!("{config}\n[lint]\ndisable = [\"link-unserved\"]\n"),
     );
     let out = build(&dir, &[]);
     assert!(out.status.success(), "{}", stderr(&out));
-    assert!(
-        dir.read("public/guides/b/index.html")
-            .contains(r#"href="../../src/main.rs#L1""#)
-    );
+    let page = dir.read("public/guides/b/index.html");
+    assert!(page.contains(r#"href="../img/raw.psd""#), "{page}");
+    assert!(page.contains(r#"href="/t/src/main.rs#L1""#), "{page}");
+    assert!(!dir.exists("public/img/raw.psd"));
 }
 
 #[test]

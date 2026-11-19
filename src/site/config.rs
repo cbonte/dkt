@@ -79,6 +79,8 @@ pub struct Colors {
 
 #[derive(Debug, Deserialize)]
 pub struct Site {
+    /// The folder of a site whose folders give its sections, from the properties file.
+    pub dir: Option<String>,
     pub title: String,
     #[serde(default)]
     pub description: String,

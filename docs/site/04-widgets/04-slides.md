@@ -126,7 +126,7 @@ An annotation before the first heading gives it a frame of its own.
 The presentation gets a Sound button and a volume in its bar, and a button for the effects, the music and the voice once the sound is on.  
 The music starts with the presentation and stops when it ends.  
 A voice stops when another slide shows, and the music is lower while it speaks.  
-A file of `music` or `audio` is looked for next to the page and served from an `[[asset]]` directory as [Sound](03-sound.md) tells, or it is an address.  
+A file of `music` or `audio` is looked for next to the page and served as a cited file with no `[[asset]]` entry, as [Sound](03-sound.md#files) tells, or it is an address.  
 A slide annotation holds a voice, a frame or both.
 
 `dkt narration record` records the voice of a `narration` into a clip beside the page, as [narration](../01-commands/10-narration.md) tells.  

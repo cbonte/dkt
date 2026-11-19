@@ -24,23 +24,25 @@ dkt gives the content of each page, the menu as data, the search index, a scoped
 
 The output keeps the paths of a site build.
 
-| File                 | Holds                                                                     |
-| -------------------- | ------------------------------------------------------------------------- |
-| `PATH/fragment.html` | the fragment of the page at `PATH`, and `fragment.html` for the home page |
-| `PATH/fragment.css`  | the styles that the markup of the page carried, for a page that has some  |
-| `manifest.json`      | the site, its menu, its pages and the files they load                     |
-| `search.json`        | the search index, in the format of a site build                           |
-| `dkt.css`            | the style of the content, inside `.dkt` and the cascade layer `dkt`       |
-| `scenes.css`         | the style of the scenes, for the pages that hold one                      |
-| `sound.css`          | the style of the sound controls, for the pages that play a sound          |
-| `widgets.js`         | the script that every page loads, with `dkt.mount` and `dkt.unmount`      |
-| the other scripts    | the widgets, the slides, the sound and the scenes, loaded when needed     |
-| the assets and clips | at the paths of a site build                                              |
+| File                                      | Holds                                                                     |
+| ----------------------------------------- | ------------------------------------------------------------------------- |
+| `PATH/fragment.html`                      | the fragment of the page at `PATH`, and `fragment.html` for the home page |
+| `PATH/fragment.css`                       | the styles that the markup of the page carried, for a page that has some  |
+| `manifest.json`                           | the site, its menu, its pages and the files they load                     |
+| `search.json`                             | the search index, in the format of a site build                           |
+| `dkt.css`                                 | the style of the content, inside `.dkt` and the cascade layer `dkt`       |
+| `scenes.css`                              | the style of the scenes, for the pages that hold one                      |
+| `sound.css`                               | the style of the sound controls, for the pages that play a sound          |
+| `widgets.js`                              | the script that every page loads, with `dkt.mount` and `dkt.unmount`      |
+| the other scripts                         | the widgets, the slides, the sound and the scenes, loaded when needed     |
+| the assets, the cited files and the clips | at the paths of a site build                                              |
 
 The output holds no `index.html`.  
 A request for a folder, such as `/help/knead/`, finds no file, so the application answers it with its own page.  
 No file or folder of the output starts with `_` or `.`, so a tool that embeds a folder takes it whole.  
-A file of `static` or of an asset with such a name, or named `index.html`, stays out.
+A file of `static` or of an asset with such a name, or named `index.html`, stays out.  
+A [cited file](01-properties.md#cited-files) with such a name stops the build.  
+The files that a page cites only under conditions are listed in `files` of the manifest, as [Conditions](09-conditions.md#files) tells.
 
 A site with `languages` writes the same files below each language code, as a site build does.  
 The theme `embed` writes no `llms.txt`, no `llms-full.txt` and no Markdown of a page, even with `llms = true`.

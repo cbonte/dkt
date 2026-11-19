@@ -135,22 +135,24 @@ An audio file is never written into the page.
 The page names it, and the browser fetches it when it plays, a moment before its turn.  
 The build refuses a name that is not audio and a file that is not there.
 
-| Written as             | Is                                                                       |
-| ---------------------- | ------------------------------------------------------------------------ |
-| `"voice.mp3"`          | a file next to the page, which the site serves from an `[[asset]]` entry |
-| `"https://host/a.mp3"` | an address, played as it is                                              |
-| `"/media/a.mp3"`       | an address of the site, played as it is                                  |
+| Written as             | Is                                                             |
+| ---------------------- | -------------------------------------------------------------- |
+| `"voice.mp3"`          | a file next to the page, which the site serves as a cited file |
+| `"https://host/a.mp3"` | an address, played as it is                                    |
+| `"/media/a.mp3"`       | an address of the site, played as it is                        |
 
-The `[[asset]]` entry names the directory that holds the files and the address that serves them.
+The page keeps writing the path of the file, and the site turns it into the address.  
+A file of the folder of the site needs no `[[asset]]` entry.  
+The site serves it alone, as [Cited files](../03-site/01-properties.md#cited-files) tells.  
+A file that an `[[asset]]` directory holds is served at the address of the directory.  
+A file outside the folder of the site needs an `[[asset]]` entry, and the build stops without one.
 
 ```toml
 [[asset]]
-src = "docs/narration"
-url = "/narration"
+src = "shared/sounds"
+url = "/sounds"
 ```
 
-The page keeps writing the path of the file, and the site turns it into the address.  
-A file that no `[[asset]]` directory holds stops the build.  
 A page that no site builds keeps the path as written, and the file stays next to it.
 
 The address of a file that the site serves ends in `?v=` and the first 10 hexadecimal digits of the SHA-256 of the file.  

@@ -14,9 +14,70 @@ The properties file says what a site is, and which documents it serves.
 
 A relative link to a served document becomes a link to its page, with its anchor.  
 A link to a file of an asset directory points to where the site serves it.  
-A link to any other file that exists is refused by the check as `link-unserved`, since it would leave the site: publish the file, or write the link as a full address.  
+A link to any other file is a [cited file](#cited-files), which the site serves alone.  
+A link to a document that the site does not serve is refused by the check as `link-unserved`, since it would leave the site.  
+A link to a file that an asset directory leaves out is refused the same way.  
 `[lint] disable = ["link-unserved"]` leaves such a link as written.  
-A target that does not exist is left as written, and the check reports it.
+A target without an extension that does not exist is left as written, and the check reports it.
+
+## Cited files
+
+A cited file is a local file that a page points at.
+
+| The page writes                       | Cites                     |
+| ------------------------------------- | ------------------------- |
+| `![screen](img/screen.png)`           | an image                  |
+| `<!-- site: figure src=img/a.png -->` | the image of a figure     |
+| `music=pad.ogg`, `audio=intro.mp3`    | a sound                   |
+| `[the demo](media/demo.mp4)`          | a video                   |
+| `[the manual](files/manual.pdf)`      | a file that is not a page |
+
+The site serves each cited file alone, with no `[[asset]]` entry.  
+The folder of the site is the `dir` of `[site]`, or the folder of the properties file for a site with a list of pages.  
+A cited file is written at its path from that folder, below the root of the output.  
+Its path keeps the numbers that order the folders.  
+The link of the page becomes the address of the file, so the same link works on GitHub and on the site.
+
+| In the folder `docs` of the site | Served at                          |
+| -------------------------------- | ---------------------------------- |
+| `guide/install.md`               | `/guide/install/`, a page          |
+| `guide/img/screen.png`           | `/guide/img/screen.png`, its image |
+
+| Case                                            | The build                                                                                        |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| a file that several pages cite                  | writes it once                                                                                   |
+| a file of the folder that no page cites         | does not write it                                                                                |
+| a file that an `[[asset]]` directory serves     | leaves it to the directory, at the address of the directory                                      |
+| a sound                                         | ends its address with the version of the file, as [Sound](../04-widgets/03-sound.md#files) tells |
+| a file with a twin in the language of the build | serves the twin beside it, and every language shares both                                        |
+| a file cited only under a condition             | follows the render, as [Conditions](09-conditions.md#files) tells                                |
+
+These citations stop the build, each with the document and the target.
+
+| Case                                                               | The message says                                    |
+| ------------------------------------------------------------------ | --------------------------------------------------- |
+| a file that does not exist                                         | it does not exist                                   |
+| a path that climbs out of the folder of the site                   | it lies outside the folder, and names `[[asset]]`   |
+| a symbolic link to a file outside the folder of the site           | it leads outside the folder through a symbolic link |
+| a file at an address where an `[[asset]]` directory serves another | the address and the other file                      |
+| a file at a path where the output already holds another file       | the path                                            |
+
+These targets are not cited files.
+
+| Target                                                       | Becomes                                          |
+| ------------------------------------------------------------ | ------------------------------------------------ |
+| an address, such as `https://host/a.png` or `mailto:`        | itself                                           |
+| an anchor, such as `#install`                                | itself                                           |
+| an address of the site, such as `/media/a.mp3`               | itself                                           |
+| a document, such as `other.md`                               | a link to its page, or a `link-unserved` finding |
+| a folder, or a target without an extension that is not there | itself                                           |
+| a path in raw HTML, such as `<img src="a.png">`              | itself                                           |
+
+`[[asset]]` serves a directory whole.  
+It stays for these files:
+
+- the files that a template names by their address, such as an icon
+- the files of a folder outside the folder of the site
 
 ## A folder as a site
 
@@ -28,6 +89,7 @@ The key `dir` of `[site]` names the folder of the site.
 | another `.md` document             | a page outside any section, in the menu at its place in the folder |
 | a subfolder that holds a document  | a section, named and titled by its own `index.md`                  |
 | a number and a hyphen, as in `01-` | the order of the name, and left out of the address                 |
+| any other file                     | a [cited file](#cited-files) when a page cites it                  |
 
 A subfolder holds a document when a `.md` file lies in it or in a folder below it.  
 A subfolder without one is no section, and it stays out of the menu.  
@@ -98,7 +160,7 @@ It is a TOML file.
 | `[home]`        | the page at the root: a `src` document that the template shows, and its `template`                                                                 |
 | `[[section]]`   | a group of pages with an index of its own: `name`, `url`, `title`, `description`, `template`, `sidebar`, `index`, `dir`                            |
 | `[[page]]`      | documents to serve: a `src`, a file or an address, with its `url`, `title` and `group`, or a `glob` such as `docs/guides/*.md`, and their `format` |
-| `[[asset]]`     | a directory of files the pages point at: `src`, the `url` it is served at, and `exclude`, the patterns it leaves out                               |
+| `[[asset]]`     | a directory that the site serves whole: `src`, the `url` it is served at, and `exclude`, the patterns it leaves out                                |
 | `[[mirror]]`    | an address that the documents write for a file of another tree: `url`, and the `src` directory of the tree                                         |
 | `[colors]`      | `light` and `dark`, tables of colours that replace those of the theme                                                                              |
 | `[lint]`        | `disable` and `enable`, lists of rules for the check that runs first                                                                               |
@@ -175,7 +237,7 @@ Only a declared code makes a twin, so `v1.2.md` stays a document of its own.
 
 The default language is built at the addresses of a site with 1 language.  
 Another language is built below its code, at the same paths: `/bread/starter/` and `/fr/bread/starter/`.  
-The assets are served once, at the root, and every language shares them.  
+The assets and the cited files are served once, at the root, and every language shares them.  
 The static files of the theme and of the site are copied below each language, with its own search index, `llms.txt` and `widgets.json`.
 
 Every page knows the same page in each language.  

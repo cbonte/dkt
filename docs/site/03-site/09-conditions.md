@@ -158,8 +158,21 @@ What is not admitted is removed at build from every output.
 | the headings of a page and the search index            | the headings and the entries              |
 | `widgets.json`                                         | the widgets and the pages                 |
 | `llms.txt`, `llms-full.txt`, the Markdown of each page | the blocks and the pages                  |
-| the assets                                             | the files that only removed content cites |
+| the assets and the cited files                         | the files that only removed content cites |
 | a link to a removed page                               | its text alone, with no condition         |
+
+### Files
+
+A file that a page cites follows the content that cites it, a [cited file](01-properties.md#cited-files) as well as a file of an `[[asset]]` directory.
+
+| Citations of the file                    | Without a render | With a render                                                  |
+| ---------------------------------------- | ---------------- | -------------------------------------------------------------- |
+| 1 or more outside any condition          | written          | written, for every reader                                      |
+| only under conditions                    | not written      | written when the render keeps 1 of them, and listed in `files` |
+| only under conditions the render removes | not written      | not written                                                    |
+
+A reader who sees none of the citations of a file of `files` does not get it.  
+[`dkt prune`](../01-commands/11-prune.md) leaves it out of what it writes for that reader.
 
 ## The output of what is admitted
 

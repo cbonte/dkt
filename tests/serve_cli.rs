@@ -198,3 +198,25 @@ fn the_theme_embed_shows_each_fragment_in_a_bare_page() {
     let (head, _) = get(&server, "/manifest.json");
     assert!(head.contains("application/json"), "{head}");
 }
+
+#[test]
+fn a_file_that_a_page_cites_is_served_without_an_asset_entry() {
+    let dir = TempDir::new("cited");
+    dir.file(
+        "dkt.toml",
+        "[site]\ntitle = \"T\"\ntheme = \"docs\"\ndir = \"docs\"\n",
+    );
+    dir.file("docs/index.md", "# Home\n\nThe home.\n");
+    dir.file("docs/guide/a.md", "# A\n\n![shot](img/shot.png)\n");
+    dir.file("docs/guide/img/shot.png", "shot");
+    dir.file("docs/guide/img/unused.png", "unused");
+    let server = start(&dir);
+    let (head, body) = get(&server, "/guide/a/");
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    assert!(body.contains("src=\"/guide/img/shot.png\""), "{body}");
+    let (head, body) = get(&server, "/guide/img/shot.png");
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    assert_eq!(body, "shot");
+    let (head, _) = get(&server, "/guide/img/unused.png");
+    assert!(head.starts_with("HTTP/1.1 404"), "{head}");
+}

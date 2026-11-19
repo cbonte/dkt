@@ -4,6 +4,7 @@
 //! serves and where, and a template sets each page. A link between documents becomes a link
 //! between pages, and the check of `dkt lint` runs before anything is written.
 
+pub(crate) mod cited;
 pub mod config;
 mod contrast;
 mod data;
@@ -26,7 +27,7 @@ pub mod versions;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result, anyhow, bail};
 use clap::ValueEnum;
@@ -278,13 +279,14 @@ fn expand_document(
     let path = root.join(&entry.src);
     let at_address = crate::fetch::is_url(&entry.src);
     let dir = if at_address { None } else { path.parent() };
-    // An audio file is played from the address that an asset directory serves it at.
+    // An audio file is played from the address that an asset directory or the site serves it at.
     let served = |file: &str| -> Result<String> {
         links
-            .and_then(|links| links.resolve(&entry.src, file))
-            .ok_or_else(|| {
-                anyhow!("{file} is in no directory that the site serves, add it as an [[asset]]")
-            })
+            .map(|links| links.address(&entry.src, file))
+            .transpose()
+            .map_err(|why| anyhow!("{file}: {why}"))?
+            .flatten()
+            .ok_or_else(|| anyhow!("{file} is left out by the [[asset]] entry of its folder"))
     };
     let markdown = fromfile::expand_with(
         &markdown,
@@ -1627,10 +1629,29 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
                 src: a.src.trim_matches('/').to_string(),
                 url: format!("{root_base}{}", a.url),
                 exclude: a.exclude.clone(),
+                dir: root.join(&a.src),
             })
             .collect()
     };
-    let sound_links = LinkMap::new(&root, HashMap::new(), asset_dirs(&cfg), Vec::new());
+    // The files that the documents cite, served alone at their path from the folder of the site.
+    let documents: HashSet<String> = entries
+        .iter()
+        .flat_map(|e| [normalize_outside(&e.src), normalize_outside(&e.origin)])
+        .chain(
+            cfg.home
+                .iter()
+                .filter_map(|h| h.src.as_deref())
+                .map(normalize_outside),
+        )
+        .collect();
+    let cited = Arc::new(cited::Cited::new(
+        &root,
+        cfg.site.dir.as_deref().unwrap_or_default(),
+        &root_base,
+        documents,
+    ));
+    let sound_links =
+        LinkMap::new(&root, HashMap::new(), asset_dirs(&cfg), Vec::new()).with_cited(cited.clone());
     let clip_ext = cfg.narration.format.name();
     // The clips that the pages play, each with the address that serves it beside its page.
     let clip_copies: Mutex<Vec<(PathBuf, String)>> = Mutex::new(Vec::new());
@@ -1921,7 +1942,9 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
             exclude: m.exclude.clone(),
         })
         .collect();
-    let links = LinkMap::new(&root, served, assets, mirrors).with_removed(removed_pages);
+    let links = LinkMap::new(&root, served, assets, mirrors)
+        .with_removed(removed_pages)
+        .with_cited(cited.clone());
     if opts.lint && !cfg.lint.disable.iter().any(|n| n == UNSERVED) {
         let mut found = Vec::new();
         for (entry, md) in entries.iter().zip(&kept_md).filter(|(e, _)| !e.missing) {
@@ -2660,6 +2683,7 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
         .flat_map(|p| p.citations.iter().cloned())
         .chain(home_cited)
         .collect();
+    cited.check()?;
     let left = gate::left_behind(&removed_urls, &kept_cited, &root_base);
     if embed {
         write_embed_statics(&out, &root, &cfg, !root_mode && other.is_none(), &left)?;
@@ -2745,6 +2769,15 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
     } else {
         write_widgets(&out, &links_of_pages, &pages, None)?;
     }
+    // The files that the kept content cites, below the folder of the default language.
+    // They are written after every other file of the build.
+    // A cited file at the path of another file of the build stops the build.
+    let root_out = other.map_or(out.as_path(), |o| o.out);
+    let wanted: HashSet<&str> = kept_cited
+        .iter()
+        .filter_map(|(url, _)| gate::output_path(url, &root_base))
+        .collect();
+    cited.write(root_out, &wanted, scope.partial(), embed)?;
     if embed {
         embedded.extend(pages.iter().filter_map(|p| p.embedded.clone()));
         let nav = embed_nav(&cfg, &site.sections, &base, &kept_nav, &page_conds);
@@ -2756,7 +2789,6 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
         };
         // The assets lie below the folder of the default language.
         // `files` names them from there.
-        let root_out = other.map_or(out.as_path(), |o| o.out);
         let files = gate::gated_files(&kept_cited, &root_base, root_out);
         embed::write_manifest(
             &out,

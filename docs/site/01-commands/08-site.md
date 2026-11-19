@@ -38,6 +38,7 @@ It can be given several times.
 | `versions`     | the root of the [versions of a documentation](../05-publish/01-versions.md), and nothing else |
 
 The documents out of the scope are not built, so a build can run where only the documents that changed are present.  
+The files that the built pages cite are written with them.  
 A document out of the scope that is there is read for its [conditions](../03-site/09-conditions.md), so a link to it carries them.  
 The check runs over the documents that are built, and a link to a page that is not built goes to the address the properties give it.  
 The search index keeps its entries for the pages that are not built and replaces the others, and so does the file of the widgets.

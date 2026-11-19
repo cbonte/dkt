@@ -110,7 +110,7 @@ fn is_external(dest: &str) -> bool {
 }
 
 /// Percent-decodes the few sequences a local path can carry.
-fn decode_path(s: &str) -> String {
+pub(crate) fn decode_path(s: &str) -> String {
     let bytes = s.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;

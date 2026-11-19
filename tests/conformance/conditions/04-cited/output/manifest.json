@@ -1,0 +1,130 @@
+{
+  "version": 1,
+  "site": {
+    "title": "Cited",
+    "lang": "en",
+    "languages": [
+      "en"
+    ],
+    "base_url": "https://docs.example/help"
+  },
+  "assets": {
+    "css": [
+      "dkt.css"
+    ],
+    "js": [
+      "widgets.js"
+    ]
+  },
+  "reader": {
+    "qrole": [
+      "qstaff",
+      "qguest"
+    ]
+  },
+  "conditions": {
+    "cnd-staff": {
+      "eq": [
+        "qrole",
+        "qstaff"
+      ]
+    }
+  },
+  "files": {
+    "guide/img/gated.png": [
+      "cnd-staff"
+    ],
+    "guide/img/notes.pdf": [
+      "cnd-staff"
+    ],
+    "guide/img/page.png": [
+      "cnd-staff"
+    ]
+  },
+  "nav": [
+    {
+      "title": "guide",
+      "url": "/guide/",
+      "children": [
+        {
+          "title": "Guide page",
+          "url": "/guide/page/"
+        },
+        {
+          "title": "Staff page",
+          "url": "/guide/staff/",
+          "if": [
+            "cnd-staff"
+          ]
+        }
+      ]
+    }
+  ],
+  "pages": {
+    "/": {
+      "title": "Home",
+      "description": "The home, with the guide and the logo.",
+      "fragment": "fragment.html",
+      "lang": "en",
+      "toc": [],
+      "alternates": {},
+      "assets": {
+        "css": [],
+        "js": []
+      }
+    },
+    "/guide/": {
+      "title": "guide",
+      "description": "",
+      "fragment": "guide/fragment.html",
+      "lang": "en",
+      "toc": [],
+      "alternates": {},
+      "assets": {
+        "css": [],
+        "js": []
+      }
+    },
+    "/guide/page/": {
+      "title": "Guide page",
+      "description": "The lede of the guide page, shared.",
+      "fragment": "guide/page/fragment.html",
+      "lang": "en",
+      "toc": [
+        {
+          "level": 2,
+          "id": "open-heading",
+          "title": "Open heading"
+        },
+        {
+          "level": 2,
+          "id": "staff-heading",
+          "title": "Staff heading",
+          "if": [
+            "cnd-staff"
+          ]
+        }
+      ],
+      "alternates": {},
+      "assets": {
+        "css": [],
+        "js": []
+      }
+    },
+    "/guide/staff/": {
+      "title": "Staff page",
+      "description": "The lede of the staff page, a picture.",
+      "fragment": "guide/staff/fragment.html",
+      "lang": "en",
+      "toc": [],
+      "alternates": {},
+      "assets": {
+        "css": [],
+        "js": []
+      },
+      "if": [
+        "cnd-staff"
+      ]
+    }
+  }
+}

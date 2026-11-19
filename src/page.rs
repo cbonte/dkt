@@ -537,6 +537,11 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
             }
             Event::Html(html) if annotation::from_html(html).is_some() => {
                 i += 1;
+                // The addresses that an annotation names, such as the audio of a slide, are cited
+                // under the blocks open where it stands.
+                let open = crate::conditions::joined(blocks.iter().map(Vec::as_slice));
+                page.citations
+                    .extend(urls_in(html).into_iter().map(|url| (url, open.clone())));
                 let Some(Ok(note)) = annotation::from_html(html) else {
                     body.push(Event::Html(html.clone()));
                     continue;
@@ -1089,6 +1094,24 @@ mod tests {
                 ("/s/a.png".to_string(), Vec::new()),
                 ("/s/b.png".to_string(), vec!["x".to_string()])
             ]
+        );
+    }
+
+    #[test]
+    fn an_annotation_cites_the_addresses_it_names() {
+        let md = "<!-- site: page slides music=\"/s/pad.ogg?v=1\" -->\n\n# T\n\n<!-- site: if x -->\n\n<!-- site: figure src=\"/s/f.png\" -->\n\n<!-- site: end if -->\n";
+        let page = render(md, None);
+        let x = vec!["x".to_string()];
+        assert!(
+            page.citations
+                .contains(&("/s/pad.ogg".to_string(), Vec::new())),
+            "{:?}",
+            page.citations
+        );
+        assert!(
+            page.citations.contains(&("/s/f.png".to_string(), x)),
+            "{:?}",
+            page.citations
         );
     }
 

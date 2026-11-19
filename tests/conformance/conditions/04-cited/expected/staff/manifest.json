@@ -1,0 +1,96 @@
+{
+  "assets": {
+    "css": [
+      "dkt.css"
+    ],
+    "js": [
+      "widgets.js"
+    ]
+  },
+  "nav": [
+    {
+      "children": [
+        {
+          "title": "Guide page",
+          "url": "/guide/page/"
+        },
+        {
+          "title": "Staff page",
+          "url": "/guide/staff/"
+        }
+      ],
+      "title": "guide",
+      "url": "/guide/"
+    }
+  ],
+  "pages": {
+    "/": {
+      "alternates": {},
+      "assets": {
+        "css": [],
+        "js": []
+      },
+      "description": "The home, with the guide and the logo.",
+      "fragment": "fragment.html",
+      "lang": "en",
+      "title": "Home",
+      "toc": []
+    },
+    "/guide/": {
+      "alternates": {},
+      "assets": {
+        "css": [],
+        "js": []
+      },
+      "description": "",
+      "fragment": "guide/fragment.html",
+      "lang": "en",
+      "title": "guide",
+      "toc": []
+    },
+    "/guide/page/": {
+      "alternates": {},
+      "assets": {
+        "css": [],
+        "js": []
+      },
+      "description": "The lede of the guide page, shared.",
+      "fragment": "guide/page/fragment.html",
+      "lang": "en",
+      "title": "Guide page",
+      "toc": [
+        {
+          "id": "open-heading",
+          "level": 2,
+          "title": "Open heading"
+        },
+        {
+          "id": "staff-heading",
+          "level": 2,
+          "title": "Staff heading"
+        }
+      ]
+    },
+    "/guide/staff/": {
+      "alternates": {},
+      "assets": {
+        "css": [],
+        "js": []
+      },
+      "description": "The lede of the staff page, a picture.",
+      "fragment": "guide/staff/fragment.html",
+      "lang": "en",
+      "title": "Staff page",
+      "toc": []
+    }
+  },
+  "site": {
+    "base_url": "https://docs.example/help",
+    "lang": "en",
+    "languages": [
+      "en"
+    ],
+    "title": "Cited"
+  },
+  "version": 1
+}

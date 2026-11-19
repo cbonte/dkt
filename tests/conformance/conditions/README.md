@@ -39,6 +39,7 @@ A host compares by meaning, since its HTML and JSON writers differ from those of
 | `01-truth-table` | true, false and unknown under `and`, `or` and `not`, `!=` and `in`, the empty set against an absent attribute                                                          |
 | `02-unless`      | `data-dkt-unless` against true, false and unknown, a page with conditions in a list of a section and in the menu                                                       |
 | `03-sections`    | nested blocks, a section with conditions, a page with conditions with its search entries and its headings, a file cited only under conditions, a widget inside a block |
+| `04-cited`       | files cited with no `[[asset]]` entry: under a block, under a page with conditions, under a condition the render drops, public and under a block, cited by no page     |
 
 ## Run them against a host
 

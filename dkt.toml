@@ -13,15 +13,6 @@ url = "/brand"
 src = "examples/img"
 url = "/img"
 
-[[asset]]
-src = "docs/site/04-widgets/scenes"
-url = "/media/scenes"
-exclude = ["*.svg", "*.scenes", "*.css"]
-
-[[asset]]
-src = "docs/site/04-widgets/slides"
-url = "/media/slides"
-
 [[nav]]
 name = "HAProxy demo"
 url = "/demos/haproxy/"
