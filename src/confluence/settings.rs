@@ -35,23 +35,28 @@ struct File {
 
 #[derive(Deserialize)]
 struct Loose {
-    confluence: Option<Titles>,
+    confluence: Option<Pages>,
 }
 
-#[derive(Deserialize)]
-struct Titles {
+/// What the `[confluence]` table says of the pages, which an export reads without an address or a space.
+#[derive(Debug, Default, Deserialize)]
+pub struct Pages {
+    /// The titles that the properties file gives to pages, by the path of the document or `section:NAME`.
     #[serde(default)]
-    titles: std::collections::BTreeMap<String, String>,
+    pub titles: std::collections::BTreeMap<String, String>,
+    /// The labels of every page.
+    #[serde(default)]
+    pub labels: Vec<String>,
 }
 
-/// The titles that the properties file gives to pages, by the path of the document or `section:NAME`.
-/// A site with no [confluence] table gives none.
-pub fn titles(config: &Path) -> Result<std::collections::BTreeMap<String, String>> {
+/// What the properties file says of the pages.
+/// A site with no `[confluence]` table says nothing.
+pub fn pages(config: &Path) -> Result<Pages> {
     let text = std::fs::read_to_string(config)
         .with_context(|| format!("cannot read {}", config.display()))?;
     let file: Loose = toml::from_str(&text)
         .with_context(|| format!("cannot read the properties in {}", config.display()))?;
-    Ok(file.confluence.map(|c| c.titles).unwrap_or_default())
+    Ok(file.confluence.unwrap_or_default())
 }
 
 /// The settings of the properties file.
@@ -95,6 +100,20 @@ mod tests {
         assert_eq!(s.kind, Kind::Cloud);
         assert_eq!(s.host(), "x.atlassian.net");
         assert!(s.parent.is_none());
+    }
+
+    #[test]
+    fn the_pages_take_labels() {
+        let pages: Pages = toml::from_str::<Loose>("[confluence]\nlabels = [\"a\", \"b\"]\n")
+            .unwrap()
+            .confluence
+            .unwrap();
+        assert_eq!(pages.labels, ["a", "b"]);
+        let none: Pages = toml::from_str::<Loose>("[site]\ntitle = \"T\"\n")
+            .unwrap()
+            .confluence
+            .unwrap_or_default();
+        assert!(none.labels.is_empty());
     }
 
     #[test]

@@ -26,6 +26,7 @@ The `[confluence]` table of the properties file says where the pages go.
 | `space`  | the key of the space                                |
 | `parent` | the identifier of the page the pages go under       |
 | `kind`   | `cloud`, or `datacenter` for Confluence Data Center |
+| `labels` | the labels of every page                            |
 
 Without `parent`, the pages of the site go to the root of the space.  
 The order of the pages at the root of a space is not set.
@@ -36,6 +37,24 @@ url = "https://example.atlassian.net/wiki"
 space = "DOC"
 parent = "123456"
 ```
+
+### Labels
+
+A page takes the labels of `labels`, and those of the key `labels` of its `page` annotation.  
+The names are separated by spaces.  
+A label is written in lower case.
+
+```
+[confluence]
+labels = ["recipes", "doc"]
+```
+
+```
+<!-- site: page labels="pastry baking" -->
+```
+
+Every command stops on a label with a space or a character that Confluence refuses: `:`, `;`, `,`, `.`, `?`, `&`, `[`, `]`, `(`, `)`, `#`, `^`, `*`, `@`, `!`, `<`, `>`.  
+A section takes the labels of `labels` only.
 
 ### Titles
 
@@ -96,27 +115,39 @@ parent   123456 "Home"
 
 `plan` and `push` compare the pages of the site with the pages of the space.
 
-| Line        | Meaning                                                  |
-| ----------- | -------------------------------------------------------- |
-| `create`    | the page does not exist                                  |
-| `update`    | the title, the body, the parent or an attachment changed |
-| `adopt`     | an existing page becomes the page of the site            |
-| `conflict`  | the page cannot be written                               |
-| `unchanged` | nothing to write                                         |
-| `orphan`    | a page the site no longer holds                          |
+| Line        | Meaning                                                              |
+| ----------- | -------------------------------------------------------------------- |
+| `create`    | the page does not exist                                              |
+| `update`    | the title, the body, the parent, an attachment or the labels changed |
+| `adopt`     | an existing page becomes the page of the site                        |
+| `conflict`  | the page cannot be written                                           |
+| `unchanged` | nothing to write                                                     |
+| `orphan`    | a page the site no longer holds                                      |
+
+A line that changes labels ends with them in brackets, `+` for a label added and `-` for a label removed.
+
+```
+update    labels [+pastry -baking]  Pies (page:docs/pies.md)
+```
 
 A section is a page that lists its children.  
 A page is written under the page of its section.  
 Siblings follow their `weight`, then their title.
 
-`push` writes the pages, the attachments that changed and the order of the siblings.  
-It writes nothing for a page that is unchanged.
+`push` writes the pages, the attachments that changed, the labels and the order of the siblings.  
+It writes nothing for a page that is unchanged.  
+A change of labels alone writes the labels and keeps the version of the page.  
+An attachment that a page no longer shows stays on the page.
 
 ### Ownership
 
 Each page that `push` writes carries a property `dkt`.  
 The property holds the site, the page, its hash and the version that the push wrote.  
+It also holds the hash of each attachment and the labels that dkt added.  
 `push` never changes a page without it, unless it is adopted.
+
+`push` removes a label only when dkt added it and the site no longer asks for it.  
+A label that a person added first stays, even when the site asks for it then stops.
 
 ### Conflicts
 
@@ -156,11 +187,11 @@ A page whose last write did not end is written again.
 `export` reads the site as `dkt site` does and writes the pages to a directory.  
 It makes no request.
 
-| Path            | Holds                                     |
-| --------------- | ----------------------------------------- |
-| `manifest.json` | the pages, their parents and their hashes |
-| `pages/`        | the storage format of each page           |
-| `attachments/`  | the images of each page                   |
+| Path            | Holds                                                   |
+| --------------- | ------------------------------------------------------- |
+| `manifest.json` | the pages, their parents, their labels and their hashes |
+| `pages/`        | the storage format of each page                         |
+| `attachments/`  | the images of each page                                 |
 
 `dkt confluence export` clears the directory first, if it made it.
 
@@ -181,7 +212,7 @@ The title of a page is unique in a space.
 `export` stops when 2 pages have the same title, and `[confluence.titles]` sets the one to change.
 
 Each page has a `hash` in the manifest.  
-It changes when the body or an attachment changes.
+It changes when the body, an attachment or a label changes.
 
 Every command takes `--render NAME`, as [Conditions](../03-site/09-conditions.md#confluence) tells.  
 Without it, a conditional block or page is not published.  

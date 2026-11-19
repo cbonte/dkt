@@ -22,6 +22,7 @@ pub struct Page {
     pub status: String,
     pub props: HashMap<String, (Value, u64)>,
     pub attachments: Vec<(String, String, Vec<u8>)>,
+    pub labels: Vec<String>,
 }
 
 #[derive(Default)]
@@ -80,6 +81,7 @@ impl Fake {
             status: "current".into(),
             props: HashMap::new(),
             attachments: Vec::new(),
+            labels: Vec::new(),
         });
         s.order.push(id.clone());
         id
@@ -91,6 +93,13 @@ impl Fake {
         let page = s.pages.iter_mut().find(|p| p.title == title).expect("page");
         page.body = body.into();
         page.version += 1;
+    }
+
+    /// Adds a label to a page as a person would.
+    pub fn label(&self, title: &str, label: &str) {
+        let mut s = self.state.lock().unwrap();
+        let page = s.pages.iter_mut().find(|p| p.title == title).expect("page");
+        page.labels.push(label.into());
     }
 
     pub fn page(&self, title: &str) -> Option<Page> {
@@ -278,7 +287,10 @@ fn view(s: &State, p: &Page) -> Value {
         "version": {"number": p.version},
         "ancestors": ancestors,
         "history": {"createdBy": {"accountId": p.created_by}},
-        "metadata": {"properties": props},
+        "metadata": {
+            "properties": props,
+            "labels": {"results": p.labels.iter().map(|l| json!({"prefix": "global", "name": l})).collect::<Vec<_>>()},
+        },
         "body": {"storage": {"value": p.body}},
     })
 }
@@ -357,6 +369,7 @@ fn route(s: &mut State, r: &Request) -> (u16, Value) {
                 status: "current".into(),
                 props: HashMap::new(),
                 attachments: Vec::new(),
+                labels: Vec::new(),
             };
             let out = view(s, &page);
             s.pages.push(page);
@@ -482,6 +495,30 @@ fn route(s: &mut State, r: &Request) -> (u16, Value) {
                 })
                 .unwrap_or_default();
             (200, json!({"results": found}))
+        }
+        ("POST", ["rest", "api", "content", id, "label"]) => {
+            let b = json_body();
+            let Some(p) = s.pages.iter_mut().find(|p| p.id == *id) else {
+                return (404, json!({}));
+            };
+            for label in b.as_array().cloned().unwrap_or_default() {
+                let name = label["name"].as_str().unwrap_or_default().to_string();
+                if !p.labels.contains(&name) {
+                    p.labels.push(name);
+                }
+            }
+            (200, json!({"results": []}))
+        }
+        ("DELETE", ["rest", "api", "content", id, "label"]) => {
+            let name = r.query.get("name").cloned().unwrap_or_default();
+            let Some(p) = s.pages.iter_mut().find(|p| p.id == *id) else {
+                return (404, json!({}));
+            };
+            if !p.labels.contains(&name) {
+                return (404, json!({"message": "no label"}));
+            }
+            p.labels.retain(|l| *l != name);
+            (204, Value::Null)
         }
         ("POST", ["rest", "api", "content", id, "child", "attachment"]) => attach(s, r, id, None),
         (

@@ -41,8 +41,13 @@ pub struct Page {
     pub body_file: String,
     #[serde(skip)]
     pub body: String,
-    /// Changes when the body or an attachment changes.
+    /// Changes when the body, an attachment or a label changes.
     pub hash: String,
+    /// Changes when the body or an attachment changes, and not with the labels.
+    #[serde(skip)]
+    pub content: String,
+    /// The labels of the page, sorted, each once.
+    pub labels: Vec<String>,
     pub attachments: Vec<Attachment>,
 }
 
@@ -61,6 +66,62 @@ pub fn sha256(bytes: &[u8]) -> String {
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect()
+}
+
+/// The characters that Confluence refuses in a label.
+const NOT_IN_LABEL: &[char] = &[
+    ':', ';', ',', '.', '?', '&', '[', ']', '(', ')', '#', '^', '*', '@', '!', '<', '>',
+];
+
+/// The labels of a page: those of every page then its own, in lower case, sorted, each once.
+fn labels_of(every: &[String], own: &[String], id: &str) -> Result<Vec<String>> {
+    let mut out: Vec<String> = Vec::new();
+    for label in every.iter().chain(own) {
+        let label = label.trim().to_lowercase();
+        if label.is_empty() || label.contains(char::is_whitespace) {
+            bail!("{id}: a label is one word, and '{label}' is not");
+        }
+        if let Some(c) = label.chars().find(|c| NOT_IN_LABEL.contains(c)) {
+            bail!("{id}: Confluence refuses the character '{c}' of the label '{label}'");
+        }
+        out.push(label);
+    }
+    out.sort();
+    out.dedup();
+    Ok(out)
+}
+
+/// The page of each section with an index document takes the body, the attachments and the
+/// labels of that document, followed by the list of its children.
+///
+/// The document then makes no page of its own, so the section and its index never share a title.
+fn merge_indexes(pages: &mut Vec<Page>, sections: &[site::SectionInfo]) {
+    for section in sections {
+        let Some(index) = &section.index else {
+            continue;
+        };
+        let doc_id = format!("page:{index}");
+        let section_id = format!("section:{}", section.name);
+        if !pages.iter().any(|p| p.id == section_id) {
+            continue;
+        }
+        // The document is read once as the index and once more when a [[page]] also lists it.
+        let Some(at) = pages.iter().position(|p| p.id == doc_id) else {
+            continue;
+        };
+        let doc = pages.remove(at);
+        pages.retain(|p| p.id != doc_id);
+        let Some(page) = pages.iter_mut().find(|p| p.id == section_id) else {
+            continue;
+        };
+        page.body = format!("{}<ac:structured-macro ac:name=\"children\" />\n", doc.body);
+        page.attachments = doc.attachments;
+        let mut labels = std::mem::take(&mut page.labels);
+        labels.extend(doc.labels);
+        labels.sort();
+        labels.dedup();
+        page.labels = labels;
+    }
 }
 
 fn slug(text: &str) -> String {
@@ -84,7 +145,8 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     let mut layout = site::layout(config, render)?;
-    let renamed = super::settings::titles(config)?;
+    let settings = super::settings::pages(config)?;
+    let renamed = &settings.titles;
     for source in &mut layout.sources {
         if let Some(title) = renamed.get(&source.src) {
             source.title = title.clone();
@@ -96,11 +158,19 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
         }
     }
     let mut warnings = Vec::new();
-    let titles: HashMap<String, String> = layout
+    // A link to the index document of a section leads to the page of its section.
+    let mut titles: HashMap<String, String> = layout
         .sources
         .iter()
         .map(|s| (s.src.clone(), s.title.clone()))
         .collect();
+    for section in &layout.sections {
+        if let Some(index) = &section.index
+            && let Some(title) = titles.get_mut(index)
+        {
+            *title = section.title.clone();
+        }
+    }
     let mut pages: Vec<Page> = Vec::new();
     for section in &layout.sections {
         let Some(weight) = layout
@@ -129,13 +199,16 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
             ));
         }
         body.push_str("<ac:structured-macro ac:name=\"children\" />\n");
+        let id = format!("section:{}", section.name);
         pages.push(Page {
-            id: format!("section:{}", section.name),
+            labels: labels_of(&settings.labels, &[], &id)?,
+            id,
             title: section.title.clone(),
             parent: None,
             weight,
             body_file: String::new(),
-            hash: sha256(body.as_bytes()),
+            hash: String::new(),
+            content: String::new(),
             body,
             attachments: Vec::new(),
         });
@@ -182,17 +255,21 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
                 hash: sha256(&bytes),
             });
         }
+        let id = format!("page:{}", source.src);
         pages.push(Page {
-            id: format!("page:{}", source.src),
+            labels: labels_of(&settings.labels, &source.labels, &id)?,
+            id,
             title: source.title.clone(),
             parent: source.section.as_ref().map(|s| format!("section:{s}")),
             weight: source.weight,
             body_file: String::new(),
             hash: String::new(),
+            content: String::new(),
             body: rendered.body,
             attachments,
         });
     }
+    merge_indexes(&mut pages, &layout.sections);
     let known: Vec<String> = pages.iter().map(|p| p.id.clone()).collect();
     for page in &mut pages {
         if let Some(parent) = &page.parent
@@ -227,13 +304,29 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
             hash.update(attachment.name.as_bytes());
             hash.update(attachment.hash.as_bytes());
         }
-        page.hash = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
+        page.content = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
+        page.hash = with_labels(&page.content, &page.labels);
     }
     Ok(Tree {
         site: layout.title,
         pages,
         warnings,
     })
+}
+
+/// The hash of a page from the hash of its content and its labels.
+/// A page without labels keeps the hash of its content.
+fn with_labels(content: &str, labels: &[String]) -> String {
+    if labels.is_empty() {
+        return content.to_string();
+    }
+    let mut hash = Sha256::new();
+    hash.update(content.as_bytes());
+    for label in labels {
+        hash.update(b"\nlabel ");
+        hash.update(label.as_bytes());
+    }
+    hash.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// Writes the pages, their attachments and the manifest to `out`.
@@ -265,4 +358,32 @@ pub fn write(tree: &Tree, out: &Path) -> Result<()> {
     let manifest = serde_json::to_string_pretty(tree)?;
     fs::write(out.join("manifest.json"), manifest + "\n")?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_labels_are_lower_case_sorted_and_each_once() {
+        let every = vec!["Doc".to_string(), "recipes".to_string()];
+        let own = vec!["baking".to_string(), "doc".to_string()];
+        assert_eq!(
+            labels_of(&every, &own, "page:a.md").unwrap(),
+            ["baking", "doc", "recipes"]
+        );
+        let error = labels_of(&[], &["v1.2".to_string()], "page:a.md").unwrap_err();
+        assert!(error.to_string().contains("'.'"), "{error}");
+        assert!(labels_of(&["a b".to_string()], &[], "page:a.md").is_err());
+    }
+
+    #[test]
+    fn a_page_without_labels_keeps_the_hash_of_its_content() {
+        assert_eq!(with_labels("abc", &[]), "abc");
+        assert_ne!(with_labels("abc", &["a".to_string()]), "abc");
+        assert_ne!(
+            with_labels("abc", &["a".to_string()]),
+            with_labels("abc", &["b".to_string()])
+        );
+    }
 }

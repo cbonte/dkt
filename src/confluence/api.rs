@@ -20,12 +20,15 @@ pub struct Owner {
     pub site: String,
     /// The identity of the page across exports.
     pub id: String,
-    /// The hash of the page as it was pushed.
+    /// The hash of the body and the attachments of the page as it was pushed.
     pub hash: String,
     /// The version that the push wrote.
     pub version: u64,
     /// The hash of each attachment pushed.
     pub attachments: BTreeMap<String, String>,
+    /// The labels that dkt added to the page and that the site still asks for.
+    /// A push removes only these, so a label that a person added stays.
+    pub labels: Vec<String>,
     /// The version of the property itself.
     pub property_version: u64,
 }
@@ -38,6 +41,7 @@ impl Owner {
             "hash": self.hash,
             "version": self.version,
             "attachments": self.attachments,
+            "labels": self.labels,
         })
     }
 
@@ -57,12 +61,23 @@ impl Owner {
                         .collect()
                 })
                 .unwrap_or_default(),
+            labels: names(value.get("labels")),
             property_version: property
                 .pointer("/version/number")
                 .and_then(Value::as_u64)
                 .unwrap_or(1),
         })
     }
+}
+
+/// The strings of a JSON array, an absent array giving none.
+fn names(array: Option<&Value>) -> Vec<String> {
+    array
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|v| Some(v.as_str()?.to_string()))
+        .collect()
 }
 
 /// A page of the space.
@@ -75,6 +90,8 @@ pub struct Remote {
     /// The account that created the page.
     pub created_by: Option<String>,
     pub owner: Option<Owner>,
+    /// The labels of the page, whoever added them.
+    pub labels: Vec<String>,
 }
 
 impl Remote {
@@ -101,6 +118,13 @@ impl Remote {
             owner: page
                 .pointer(&format!("/metadata/properties/{PROPERTY}"))
                 .and_then(Owner::read),
+            labels: page
+                .pointer("/metadata/labels/results")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|l| Some(l.get("name")?.as_str()?.to_string()))
+                .collect(),
         })
     }
 }
@@ -131,7 +155,7 @@ fn query(text: &str) -> String {
     out
 }
 
-const EXPAND: &str = "version,ancestors,history,metadata.properties.dkt";
+const EXPAND: &str = "version,ancestors,history,metadata.properties.dkt,metadata.labels";
 
 impl Confluence {
     pub fn new(client: Client, settings: Settings) -> Confluence {
@@ -271,6 +295,44 @@ impl Confluence {
                 "marking a page",
             )?;
         }
+        Ok(())
+    }
+
+    /// Adds global labels to a page.
+    pub fn add_labels(&self, id: &str, labels: &[String]) -> Result<()> {
+        if labels.is_empty() {
+            return Ok(());
+        }
+        let body: Vec<Value> = labels
+            .iter()
+            .map(|name| json!({"prefix": "global", "name": name}))
+            .collect();
+        self.send(
+            "POST",
+            &format!("/rest/api/content/{}/label", query(id)),
+            Value::Array(body),
+            "labelling a page",
+        )?;
+        Ok(())
+    }
+
+    /// Removes a label from a page.
+    /// A label that the page no longer has is already removed.
+    pub fn remove_label(&self, id: &str, label: &str) -> Result<()> {
+        let reply = self.client.send(
+            "DELETE",
+            &format!(
+                "/rest/api/content/{}/label?name={}",
+                query(id),
+                query(label)
+            ),
+            &[],
+            &Body::None,
+        )?;
+        if reply.status == 404 {
+            return Ok(());
+        }
+        self.ok(reply, &format!("removing the label {label}"))?;
         Ok(())
     }
 

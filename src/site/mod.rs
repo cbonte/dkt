@@ -1100,6 +1100,8 @@ pub struct Source {
     pub markdown: String,
     /// The names of the conditions of the page, its own then those of the folders above it.
     pub cond: Vec<String>,
+    /// The labels that the `page` annotations of the document name.
+    pub labels: Vec<String>,
 }
 
 /// A section of the site, as an export reads it.
@@ -1109,6 +1111,8 @@ pub struct SectionInfo {
     pub description: String,
     /// The names of the conditions of its index document.
     pub cond: Vec<String>,
+    /// The document that is its index page, as the `src` of a [`Source`].
+    pub index: Option<String>,
 }
 
 /// What an export reads of a site: its title, its sections and its documents.
@@ -1227,11 +1231,13 @@ pub fn layout(config: &Path, render: Option<&str>) -> Result<Layout> {
         index_conds.insert(entry.src.clone(), cond.clone());
         let (kept, _) = crate::conditions::keep(&raw, &scan, &gate.admit);
         let markdown = expand_document(&root, entry, kept, None, None)?;
-        let meta = meta(entry, &page::render(&markdown, None));
+        let page = page::render(&markdown, None);
+        let meta = meta(entry, &page);
         if meta.hidden {
             continue;
         }
         sources.push(Source {
+            labels: page.labels,
             src: entry.src.clone(),
             section: entry.section.clone(),
             title: meta.title,
@@ -1262,6 +1268,7 @@ pub fn layout(config: &Path, render: Option<&str>) -> Result<Layout> {
                     .and_then(|src| index_conds.get(src))
                     .cloned()
                     .unwrap_or_default(),
+                index: s.index.clone(),
             })
             .collect(),
         sources,

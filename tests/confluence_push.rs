@@ -202,3 +202,61 @@ fn a_data_center_cannot_archive_and_a_cloud_can() {
     ok(&out);
     assert!(fake.page("Alone").is_none());
 }
+
+/// Adds `extra` to the `[confluence]` table of the site.
+fn with_confluence(dir: &TempDir, extra: &str) {
+    let config = std::fs::read_to_string(dir.config()).unwrap();
+    dir.file(
+        "dkt.toml",
+        config
+            .replace(
+                "kind = \"datacenter\"\n",
+                &format!("kind = \"datacenter\"\n{extra}"),
+            )
+            .as_bytes(),
+    );
+}
+
+fn sorted(mut labels: Vec<String>) -> Vec<String> {
+    labels.sort();
+    labels
+}
+
+#[test]
+fn a_push_writes_the_labels_and_keeps_those_a_person_added() {
+    let fake = Fake::start(TOKEN);
+    let dir = TempDir::new("labels");
+    site(&dir, &fake);
+    with_confluence(&dir, "labels = [\"doc\"]\n");
+    dir.file(
+        "docs/alone.md",
+        b"<!-- site: page labels=\"pastry baking\" -->\n# Alone\n\nText.\n",
+    );
+    ok(&dkt(&dir, &["push"], TOKEN));
+    let alone = fake.page("Alone").unwrap();
+    assert_eq!(sorted(alone.labels), ["baking", "doc", "pastry"]);
+    assert_eq!(fake.page("Guide").unwrap().labels, ["doc"]);
+    fake.label("Alone", "by-hand");
+    fake.label("Alone", "shared");
+    dir.file(
+        "docs/alone.md",
+        b"<!-- site: page labels=\"pastry shared\" -->\n# Alone\n\nText.\n",
+    );
+    let plan = ok(&dkt(&dir, &["plan"], TOKEN));
+    assert!(
+        plan.contains("update    labels [-baking]  Alone (page:docs/alone.md)"),
+        "{plan}"
+    );
+    fake.clear_log();
+    ok(&dkt(&dir, &["push"], TOKEN));
+    let alone = fake.page("Alone").unwrap();
+    assert_eq!(sorted(alone.labels), ["by-hand", "doc", "pastry", "shared"]);
+    assert_eq!(alone.version, 1, "a change of labels alone keeps the body");
+    dir.file("docs/alone.md", b"# Alone\n\nText.\n");
+    ok(&dkt(&dir, &["push"], TOKEN));
+    let alone = fake.page("Alone").unwrap();
+    assert_eq!(sorted(alone.labels), ["by-hand", "doc", "shared"]);
+    fake.clear_log();
+    ok(&dkt(&dir, &["push"], TOKEN));
+    assert_eq!(writes(&fake), Vec::<String>::new());
+}

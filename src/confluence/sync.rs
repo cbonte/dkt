@@ -60,6 +60,25 @@ pub struct Step {
     pub conflict: Option<String>,
     /// The attachments to send.
     pub attachments: Vec<String>,
+    /// The labels to add.
+    pub add_labels: Vec<String>,
+    /// The labels that dkt added before and that the site no longer asks for.
+    pub remove_labels: Vec<String>,
+}
+
+impl Step {
+    fn labels_change(&self) -> bool {
+        !self.add_labels.is_empty() || !self.remove_labels.is_empty()
+    }
+}
+
+/// The labels of `page` that `remote` lacks.
+fn missing_labels(page: &Page, remote: Option<&Remote>) -> Vec<String> {
+    page.labels
+        .iter()
+        .filter(|l| remote.is_none_or(|r| !r.labels.contains(l)))
+        .cloned()
+        .collect()
 }
 
 #[derive(Debug)]
@@ -153,9 +172,12 @@ pub fn plan(
                     remote: None,
                     conflict: None,
                     attachments: page.attachments.iter().map(|a| a.name.clone()).collect(),
+                    add_labels: page.labels.clone(),
+                    remove_labels: Vec::new(),
                 };
                 if let Some(remote) = adopted {
                     step.change = Change::Adopt(remote.id.clone());
+                    step.add_labels = missing_labels(page, Some(remote));
                     step.remote = Some(remote.clone());
                 } else if let Some(remote) = same_title {
                     let mine = remote.owner.as_ref().is_some_and(|o| o.site == tree.site);
@@ -165,6 +187,7 @@ pub fn plan(
                         && remote.parent == expected_parent;
                     if recovered || (opts.adopt && !mine) {
                         step.change = Change::Adopt(remote.id.clone());
+                        step.add_labels = missing_labels(page, Some(remote));
                         step.remote = Some(remote.clone());
                     } else {
                         step.conflict = Some(if mine {
@@ -216,6 +239,13 @@ fn owned_step(
         remote: Some(remote.clone()),
         conflict: None,
         attachments,
+        add_labels: missing_labels(page, Some(remote)),
+        remove_labels: owner
+            .labels
+            .iter()
+            .filter(|l| !page.labels.contains(l) && remote.labels.contains(l))
+            .cloned()
+            .collect(),
     };
     if remote.version > owner.version && !opts.overwrite {
         step.conflict = Some("a person edited the page since the last push".into());
@@ -226,7 +256,7 @@ fn owned_step(
         return step;
     }
     let title = remote.title != page.title;
-    let body = owner.hash != page.hash || remote.version > owner.version;
+    let body = owner.hash != page.content || remote.version > owner.version;
     let parent = !parent_known || remote.parent.as_deref() != expected_parent;
     if title || body || parent {
         step.change = Change::Update {
@@ -248,7 +278,15 @@ pub struct Outcome {
     pub orphans: usize,
 }
 
-fn owner_of(tree: &Tree, page: &Page, version: u64, previous: Option<&Remote>) -> Owner {
+/// The property of a page after a push of `step`.
+/// The labels it holds are those that dkt added and that the page still asks for.
+fn owner_of(
+    tree: &Tree,
+    page: &Page,
+    step: &Step,
+    version: u64,
+    previous: Option<&Remote>,
+) -> Owner {
     let mut attachments: BTreeMap<String, String> = previous
         .and_then(|r| r.owner.as_ref())
         .map(|o| o.attachments.clone())
@@ -256,12 +294,24 @@ fn owner_of(tree: &Tree, page: &Page, version: u64, previous: Option<&Remote>) -
     for a in &page.attachments {
         attachments.insert(a.name.clone(), a.hash.clone());
     }
+    let mut labels: Vec<String> = previous
+        .and_then(|r| r.owner.as_ref())
+        .map(|o| o.labels.clone())
+        .unwrap_or_default();
+    labels.retain(|l| page.labels.contains(l));
+    for label in &step.add_labels {
+        if !labels.contains(label) {
+            labels.push(label.clone());
+        }
+    }
+    labels.sort();
     Owner {
         site: tree.site.clone(),
         id: page.id.clone(),
-        hash: page.hash.clone(),
+        hash: page.content.clone(),
         version,
         attachments,
+        labels,
         property_version: previous
             .and_then(|r| r.owner.as_ref())
             .map_or(1, |o| o.property_version),
@@ -272,6 +322,14 @@ fn send_attachments(api: &Confluence, page: &Page, id: &str, names: &[String]) -
     for attachment in page.attachments.iter().filter(|a| names.contains(&a.name)) {
         let bytes = fs::read(&attachment.path)?;
         api.attach(id, &attachment.name, &bytes)?;
+    }
+    Ok(())
+}
+
+fn send_labels(api: &Confluence, id: &str, step: &Step) -> Result<()> {
+    api.add_labels(id, &step.add_labels)?;
+    for label in &step.remove_labels {
+        api.remove_label(id, label)?;
     }
     Ok(())
 }
@@ -352,7 +410,8 @@ fn write(
         Change::Create => {
             let created = api.create(&page.title, &page.body, parent)?;
             send_attachments(api, page, &created.id, &all)?;
-            let owner = owner_of(tree, page, created.version, None);
+            send_labels(api, &created.id, step)?;
+            let owner = owner_of(tree, page, step, created.version, None);
             api.mark(&created.id, &owner, false)?;
             outcome.created += 1;
             Ok(created.id)
@@ -360,9 +419,10 @@ fn write(
         Change::Adopt(_) | Change::Update { .. } | Change::Redo => {
             let remote = step.remote.as_ref().expect("a written page has a remote");
             let version = remote.version + 1;
-            let owner = owner_of(tree, page, version, Some(remote));
+            let owner = owner_of(tree, page, step, version, Some(remote));
             api.mark(&remote.id, &owner, remote.owner.is_some())?;
             send_attachments(api, page, &remote.id, &step.attachments)?;
+            send_labels(api, &remote.id, step)?;
             api.update(&remote.id, version, &page.title, &page.body, parent)?;
             outcome.updated += 1;
             Ok(remote.id.clone())
@@ -372,9 +432,10 @@ fn write(
                 .remote
                 .as_ref()
                 .expect("an unchanged page has a remote");
-            if !step.attachments.is_empty() {
+            if !step.attachments.is_empty() || step.labels_change() {
                 send_attachments(api, page, &remote.id, &step.attachments)?;
-                let owner = owner_of(tree, page, remote.version, Some(remote));
+                send_labels(api, &remote.id, step)?;
+                let owner = owner_of(tree, page, step, remote.version, Some(remote));
                 api.mark(&remote.id, &owner, true)?;
                 outcome.updated += 1;
             } else {
@@ -436,10 +497,10 @@ fn order(
     Ok(())
 }
 
-/// A line that says what the plan does to a page.
+/// A line that says what the plan does to a page, with the labels it adds and removes.
 pub fn describe(tree: &Tree, step: &Step) -> String {
     let page = &tree.pages[step.page];
-    let what = match (&step.conflict, &step.change) {
+    let mut what = match (&step.conflict, &step.change) {
         (Some(reason), _) => format!("conflict  {reason}"),
         (None, Change::Create) => "create".to_string(),
         (None, Change::Adopt(_)) => "adopt".to_string(),
@@ -462,11 +523,35 @@ pub fn describe(tree: &Tree, step: &Step) -> String {
             if *parent {
                 parts.push("parent");
             }
+            if step.labels_change() {
+                parts.push("labels");
+            }
             format!("update    {}", parts.join(", "))
         }
-        (None, Change::Unchanged) if !step.attachments.is_empty() => "update    attachments".into(),
-        (None, Change::Unchanged) => "unchanged".to_string(),
+        (None, Change::Unchanged) => {
+            let mut parts = Vec::new();
+            if !step.attachments.is_empty() {
+                parts.push("attachments");
+            }
+            if step.labels_change() {
+                parts.push("labels");
+            }
+            if parts.is_empty() {
+                "unchanged".to_string()
+            } else {
+                format!("update    {}", parts.join(", "))
+            }
+        }
     };
+    if step.conflict.is_none() && step.labels_change() {
+        let signed: Vec<String> = step
+            .add_labels
+            .iter()
+            .map(|l| format!("+{l}"))
+            .chain(step.remove_labels.iter().map(|l| format!("-{l}")))
+            .collect();
+        what.push_str(&format!(" [{}]", signed.join(" ")));
+    }
     format!("{what}  {} ({})", page.title, page.id)
 }
 
@@ -494,6 +579,8 @@ mod tests {
             body_file: String::new(),
             body: String::new(),
             hash: hash.into(),
+            content: hash.into(),
+            labels: Vec::new(),
             attachments: Vec::new(),
         }
     }
@@ -519,8 +606,10 @@ mod tests {
                 hash: "h".into(),
                 version: pushed,
                 attachments: BTreeMap::new(),
+                labels: Vec::new(),
                 property_version: 1,
             }),
+            labels: Vec::new(),
         }
     }
 
@@ -570,6 +659,61 @@ mod tests {
         let plan = plan(&t, &remotes, "me", None, &Options::default()).unwrap();
         let titles: Vec<&str> = plan.orphans.iter().map(|r| r.title.as_str()).collect();
         assert_eq!(titles, ["Gone"]);
+    }
+
+    #[test]
+    fn a_label_change_alone_writes_the_labels_and_not_the_body() {
+        let mut p = page("page:a", "A", "h");
+        p.labels = vec!["new".into(), "kept".into()];
+        p.hash = "h+labels".into();
+        let t = tree(vec![p]);
+        let mut r = remote("1", "A", 3, Some(("page:a", 3)));
+        r.labels = vec!["kept".into(), "old".into(), "by-hand".into()];
+        if let Some(owner) = r.owner.as_mut() {
+            owner.labels = vec!["kept".into(), "old".into()];
+        }
+        let step = change(&t, &[r.clone()]);
+        assert_eq!(step.change, Change::Unchanged);
+        assert_eq!(step.add_labels, ["new"]);
+        assert_eq!(step.remove_labels, ["old"]);
+        assert_eq!(
+            describe(&t, &step),
+            "update    labels [+new -old]  A (page:a)"
+        );
+        let owner = owner_of(&t, &t.pages[0], &step, 3, Some(&r));
+        assert_eq!(owner.labels, ["kept", "new"]);
+        assert_eq!(owner.hash, "h");
+    }
+
+    #[test]
+    fn a_label_that_a_person_added_is_never_removed_nor_taken() {
+        let mut p = page("page:a", "A", "h");
+        p.labels = vec!["shared".into()];
+        let t = tree(vec![p]);
+        let mut r = remote("1", "A", 3, Some(("page:a", 3)));
+        r.labels = vec!["shared".into(), "by-hand".into()];
+        let step = change(&t, &[r.clone()]);
+        assert_eq!(step.change, Change::Unchanged);
+        assert!(step.add_labels.is_empty() && step.remove_labels.is_empty());
+        assert!(
+            owner_of(&t, &t.pages[0], &step, 3, Some(&r))
+                .labels
+                .is_empty()
+        );
+        let t = tree(vec![page("page:a", "A", "h")]);
+        let step = change(&t, &[r]);
+        assert!(step.remove_labels.is_empty(), "{:?}", step.remove_labels);
+    }
+
+    #[test]
+    fn a_new_page_gets_all_its_labels() {
+        let mut p = page("page:a", "A", "h");
+        p.labels = vec!["a".into(), "b".into()];
+        let t = tree(vec![p]);
+        let step = change(&t, &[]);
+        assert_eq!(step.change, Change::Create);
+        assert_eq!(step.add_labels, ["a", "b"]);
+        assert_eq!(describe(&t, &step), "create [+a +b]  A (page:a)");
     }
 
     #[test]

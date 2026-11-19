@@ -206,3 +206,111 @@ fn a_link_to_a_file_that_the_site_lacks_is_reported() {
         "{message}"
     );
 }
+
+#[test]
+fn a_page_holds_its_labels_and_a_top_in_order() {
+    let dir = TempDir::new("extras");
+    site(&dir);
+    let config = CONFIG.replace(
+        "[site]\ntitle = \"T\"\n",
+        "[site]\ntitle = \"T\"\n\n[reader]\nrole = [\"staff\"]\n\n[conditions]\nadmin = { if = \"role = staff\", title = \"Staff only\" }\n\n[render.ui]\nconditions = [\"*\"]\n\n[confluence]\nlabels = [\"Doc\"]\n",
+    );
+    dir.file("dkt.toml", config.as_bytes());
+    dir.file(
+        "docs/alone.md",
+        b"<!-- site: page if=admin labels=\"pastry\" -->\n# Alone\n\n## Flow\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\n## Graph\n\n```dot\ndigraph { a -> b }\n```\n",
+    );
+    let out = dir.path("out");
+    let run = Command::new(env!("CARGO_BIN_EXE_dkt"))
+        .args(["confluence", "export", "--render", "ui"])
+        .arg(dir.path("dkt.toml"))
+        .arg("-o")
+        .arg(&out)
+        .output()
+        .expect("run dkt");
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let manifest = manifest(&out);
+    let alone = &manifest["pages"][3];
+    assert_eq!(alone["labels"], serde_json::json!(["doc", "pastry"]));
+    assert_eq!(manifest["pages"][0]["labels"], serde_json::json!(["doc"]));
+    let body = std::fs::read_to_string(out.join(alone["body_file"].as_str().unwrap())).unwrap();
+    let expected = "<ac:structured-macro ac:name=\"panel\"><ac:parameter ac:name=\"title\">Staff only</ac:parameter><ac:rich-text-body>\n\
+</ac:rich-text-body></ac:structured-macro>\n";
+    assert!(body.starts_with(expected), "{body}");
+}
+
+#[test]
+fn the_hash_of_a_page_changes_with_its_labels() {
+    let dir = TempDir::new("hashes");
+    site(&dir);
+    dir.file(
+        "docs/alone.md",
+        b"# Alone\n\n```dot\ndigraph { a -> b }\n```\n",
+    );
+    let out = dir.path("out");
+    assert!(export(&dir, &out).status.success());
+    let first = manifest(&out)["pages"][3]["hash"].clone();
+    dir.file(
+        "docs/alone.md",
+        b"<!-- site: page labels=x -->\n# Alone\n\n```dot\ndigraph { a -> b }\n```\n",
+    );
+    assert!(export(&dir, &out).status.success());
+    assert_ne!(manifest(&out)["pages"][3]["hash"], first);
+}
+
+#[test]
+fn the_index_document_of_a_section_is_the_page_of_its_section() {
+    let dir = TempDir::new("index");
+    dir.file(
+        "dkt.toml",
+        br#"
+[site]
+title = "T"
+
+[[section]]
+name = "guide"
+title = "Guide"
+index = "docs/guide/index.md"
+
+[[page]]
+src = "docs/guide/start.md"
+section = "guide"
+"#,
+    );
+    dir.file(
+        "docs/guide/index.md",
+        b"<!-- site: page labels=\"intro\" -->\n\n# Guide\n\nThe guide, with ![map](map.png).\n",
+    );
+    dir.file(
+        "docs/guide/start.md",
+        b"# Start\n\nBack to the [guide](index.md).\n",
+    );
+    dir.file("docs/guide/map.png", b"png bytes");
+    let out = dir.path("out");
+    let run = export(&dir, &out);
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let manifest = manifest(&out);
+    let pages = manifest["pages"].as_array().expect("pages");
+    let ids: Vec<&str> = pages.iter().map(|p| p["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["section:guide", "page:docs/guide/start.md"]);
+    let section = &pages[0];
+    assert_eq!(section["title"], "Guide");
+    assert_eq!(section["labels"], serde_json::json!(["intro"]));
+    assert_eq!(section["attachments"][0]["name"], "map.png");
+    let body = std::fs::read_to_string(out.join(section["body_file"].as_str().unwrap())).unwrap();
+    assert!(body.contains("The guide, with"), "{body}");
+    assert!(
+        body.ends_with("<ac:structured-macro ac:name=\"children\" />\n"),
+        "{body}"
+    );
+    let start = std::fs::read_to_string(out.join(pages[1]["body_file"].as_str().unwrap())).unwrap();
+    assert!(start.contains("ri:content-title=\"Guide\""), "{start}");
+}

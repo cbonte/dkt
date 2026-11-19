@@ -62,6 +62,8 @@ pub struct Page {
     pub voices: Vec<(String, crate::narration::Speech)>,
     /// The conditions that the `if` of a `page` annotation names.
     pub condition: Vec<String>,
+    /// The labels that the `labels` of a `page` annotation names, for Confluence.
+    pub labels: Vec<String>,
     /// The addresses that the body cites, each with the conditions of the blocks around it.
     pub citations: Vec<(String, Vec<String>)>,
 }
@@ -949,6 +951,10 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
         }
         page.condition =
             crate::conditions::joined([page.condition.as_slice(), names(&note).as_slice()]);
+        if let Some(labels) = note.get("labels") {
+            page.labels
+                .extend(labels.split_whitespace().map(str::to_string));
+        }
     }
     drop(events);
     for (n, event) in body.iter().enumerate() {
@@ -1033,6 +1039,16 @@ mod tests {
         assert_eq!(page.widgets[0].cond, ["a", "b"]);
         let page = render("<!-- site: page if=\"a b\" -->\n\n# T\n", None);
         assert_eq!(page.condition, ["a", "b"]);
+    }
+
+    #[test]
+    fn the_labels_of_a_page_annotation_are_kept_in_order() {
+        let page = render(
+            "<!-- site: page labels=\"pastry baking\" -->\n<!-- site: page labels=doc -->\n\n# T\n",
+            None,
+        );
+        assert_eq!(page.labels, ["pastry", "baking", "doc"]);
+        assert!(!page.content.contains("labels"));
     }
 
     #[test]
