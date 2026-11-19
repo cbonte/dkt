@@ -153,7 +153,10 @@ fn slug(text: &str) -> String {
 
 /// The pages of the site that the properties file describes, with the conditions that the render
 /// `render` admits as panels.
-/// A page with conditions starts with a panel for each name of its list, outer first.
+///
+/// The top of a page holds, in this order and each when it applies:
+/// - a panel for each name of the conditions of the page, outer first,
+/// - the table of contents.
 pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
     let root = config
         .parent()
@@ -235,8 +238,8 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
             panels: render.map(|_| &layout.panels),
         };
         let mut rendered = render_in(&source.markdown, Some(&context));
+        let mut top = String::new();
         if !source.cond.is_empty() {
-            let mut top = String::new();
             for name in &source.cond {
                 top.push_str(&super::panel_open(
                     layout
@@ -246,8 +249,11 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
                 ));
             }
             top.push_str(&super::PANEL_CLOSE.repeat(source.cond.len()));
-            rendered.body = top + &rendered.body;
         }
+        if settings.toc && rendered.headings >= 2 {
+            top.push_str(super::TOC);
+        }
+        rendered.body = top + &rendered.body;
         for target in &rendered.unresolved {
             warnings.push(format!(
                 "{}: the link to {target} is not a page of the site and is written as text",

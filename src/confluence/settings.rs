@@ -47,6 +47,9 @@ pub struct Pages {
     /// The labels of every page.
     #[serde(default)]
     pub labels: Vec<String>,
+    /// Whether a page with 2 headings or more below its title starts with a table of contents.
+    #[serde(default)]
+    pub toc: bool,
 }
 
 /// What the properties file says of the pages.
@@ -103,17 +106,19 @@ mod tests {
     }
 
     #[test]
-    fn the_pages_take_labels() {
-        let pages: Pages = toml::from_str::<Loose>("[confluence]\nlabels = [\"a\", \"b\"]\n")
-            .unwrap()
-            .confluence
-            .unwrap();
+    fn the_pages_take_labels_and_a_table_of_contents() {
+        let pages: Pages =
+            toml::from_str::<Loose>("[confluence]\nlabels = [\"a\", \"b\"]\ntoc = true\n")
+                .unwrap()
+                .confluence
+                .unwrap();
         assert_eq!(pages.labels, ["a", "b"]);
+        assert!(pages.toc);
         let none: Pages = toml::from_str::<Loose>("[site]\ntitle = \"T\"\n")
             .unwrap()
             .confluence
             .unwrap_or_default();
-        assert!(none.labels.is_empty());
+        assert!(none.labels.is_empty() && !none.toc);
     }
 
     #[test]

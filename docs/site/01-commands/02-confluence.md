@@ -20,13 +20,14 @@ dkt confluence export dkt.toml -o confluence
 
 The `[confluence]` table of the properties file says where the pages go.
 
-| Key      | Meaning                                             |
-| -------- | --------------------------------------------------- |
-| `url`    | the address of Confluence, with its context path    |
-| `space`  | the key of the space                                |
-| `parent` | the identifier of the page the pages go under       |
-| `kind`   | `cloud`, or `datacenter` for Confluence Data Center |
-| `labels` | the labels of every page                            |
+| Key      | Meaning                                              |
+| -------- | ---------------------------------------------------- |
+| `url`    | the address of Confluence, with its context path     |
+| `space`  | the key of the space                                 |
+| `parent` | the identifier of the page the pages go under        |
+| `kind`   | `cloud`, or `datacenter` for Confluence Data Center  |
+| `labels` | the labels of every page                             |
+| `toc`    | `true` puts a table of contents at the top of a page |
 
 Without `parent`, the pages of the site go to the root of the space.  
 The order of the pages at the root of a space is not set.
@@ -55,6 +56,21 @@ labels = ["recipes", "doc"]
 
 Every command stops on a label with a space or a character that Confluence refuses: `:`, `;`, `,`, `.`, `?`, `&`, `[`, `]`, `(`, `)`, `#`, `^`, `*`, `@`, `!`, `<`, `>`.  
 A section takes the labels of `labels` only.
+
+### Top of a page
+
+| Order | Block                      | When                                                     |
+| ----- | -------------------------- | -------------------------------------------------------- |
+| 1     | a panel for each condition | the page has conditions and `--render` admits them       |
+| 2     | a `toc` macro              | `toc = true` and the page has 2 headings below its title |
+
+```
+[confluence]
+toc = true
+```
+
+A heading counts when it is not the first heading of the page at level 1, which is the title.  
+A section has no table of contents.
 
 ### Titles
 

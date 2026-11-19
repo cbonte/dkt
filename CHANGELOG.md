@@ -4,6 +4,7 @@
 
 - confluence: write the labels of a page and of every page, with labels.
 - confluence: attach the diagrams that dkt draws as SVG images.
+- confluence: start a page with a table of contents, with toc.
 - site: show a block, a page or a section to some readers only, with renders.
 - prune: write what a host sends a reader from an embed build with conditions.
 - site: write a site as fragments and a manifest for an application, with embed.

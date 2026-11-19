@@ -298,3 +298,23 @@ fn a_diagram_is_an_svg_attachment_updated_when_it_changes() {
     assert_eq!(alone.attachments.len(), 1);
     assert_ne!(&alone.attachments[0].2, data);
 }
+
+#[test]
+fn a_page_starts_with_its_table_of_contents() {
+    let fake = Fake::start(TOKEN);
+    let dir = TempDir::new("top");
+    site(&dir, &fake);
+    with_confluence(&dir, "toc = true\n");
+    dir.file("docs/alone.md", b"# Alone\n\n## One\n\n## Two\n");
+    ok(&dkt(&dir, &["push"], TOKEN));
+    let alone = fake.page("Alone").unwrap();
+    assert!(
+        alone
+            .body
+            .starts_with("<ac:structured-macro ac:name=\"toc\" />\n"),
+        "{}",
+        alone.body
+    );
+    let next = fake.page("Next").unwrap();
+    assert!(!next.body.contains("ac:name=\"toc\""), "{}", next.body);
+}

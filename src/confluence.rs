@@ -44,6 +44,9 @@ pub fn panel_open(title: &str) -> String {
 /// The end of a panel.
 pub const PANEL_CLOSE: &str = "</ac:rich-text-body></ac:structured-macro>\n";
 
+/// The table of contents of a page.
+pub const TOC: &str = "<ac:structured-macro ac:name=\"toc\" />\n";
+
 /// A page in the storage format, with the files its images name.
 pub struct Rendered {
     pub body: String,
@@ -53,6 +56,8 @@ pub struct Rendered {
     pub unresolved: Vec<String>,
     /// The diagrams drawn as SVG files, each with the name of its attachment, in their order.
     pub diagrams: Vec<(String, String)>,
+    /// The number of headings below the title of the page.
+    pub headings: usize,
 }
 
 /// The storage format of the Markdown `md`.
@@ -86,6 +91,7 @@ pub fn render_in(md: &str, context: Option<&Context>) -> Rendered {
         images: w.images,
         unresolved: w.unresolved,
         diagrams: w.diagrams,
+        headings: w.headings,
     }
 }
 
@@ -188,6 +194,10 @@ struct Writer<'a> {
     diagrams: Vec<(String, String)>,
     /// The number of blocks of a kind of diagram met so far, drawn or not.
     drawings: usize,
+    /// The number of headings, the first one left out when it is of level 1.
+    headings: usize,
+    /// Whether a heading was met.
+    headed: bool,
 }
 
 /// A language of the code macro, from the name a fence gives.
@@ -449,6 +459,10 @@ impl Writer<'_> {
                 Open::Plain("</p>\n")
             }
             Tag::Heading { level, .. } => {
+                if self.headed || *level != HeadingLevel::H1 {
+                    self.headings += 1;
+                }
+                self.headed = true;
                 let n = *level as usize;
                 self.heading = Some((std::mem::take(&mut self.out), String::new()));
                 self.push(&format!("<h{n}>"));
@@ -877,6 +891,14 @@ mod tests {
         assert!(out.images.is_empty());
         let alone = render(md);
         assert!(!alone.contains("ac:image"), "{alone}");
+    }
+
+    #[test]
+    fn the_headings_below_the_title_are_counted() {
+        assert_eq!(render_in("# T\n\n## A\n\n## B\n", None).headings, 2);
+        assert_eq!(render_in("# T\n\n## A\n", None).headings, 1);
+        assert_eq!(render_in("## A\n\n## B\n", None).headings, 2);
+        assert_eq!(render_in("# A\n\n# B\n", None).headings, 1);
     }
 
     #[test]

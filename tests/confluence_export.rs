@@ -213,7 +213,7 @@ fn a_page_holds_its_labels_its_diagrams_and_a_top_in_order() {
     site(&dir);
     let config = CONFIG.replace(
         "[site]\ntitle = \"T\"\n",
-        "[site]\ntitle = \"T\"\n\n[reader]\nrole = [\"staff\"]\n\n[conditions]\nadmin = { if = \"role = staff\", title = \"Staff only\" }\n\n[render.ui]\nconditions = [\"*\"]\n\n[confluence]\nlabels = [\"Doc\"]\n",
+        "[site]\ntitle = \"T\"\n\n[reader]\nrole = [\"staff\"]\n\n[conditions]\nadmin = { if = \"role = staff\", title = \"Staff only\" }\n\n[render.ui]\nconditions = [\"*\"]\n\n[confluence]\nlabels = [\"Doc\"]\ntoc = true\n",
     );
     dir.file("dkt.toml", config.as_bytes());
     dir.file(
@@ -249,8 +249,12 @@ fn a_page_holds_its_labels_its_diagrams_and_a_top_in_order() {
     assert!(svg.starts_with("<svg") && svg.contains("svg:root"), "{svg}");
     let body = std::fs::read_to_string(out.join(alone["body_file"].as_str().unwrap())).unwrap();
     let expected = "<ac:structured-macro ac:name=\"panel\"><ac:parameter ac:name=\"title\">Staff only</ac:parameter><ac:rich-text-body>\n\
-</ac:rich-text-body></ac:structured-macro>\n";
+</ac:rich-text-body></ac:structured-macro>\n\
+<ac:structured-macro ac:name=\"toc\" />\n";
     assert!(body.starts_with(expected), "{body}");
+    let start = &manifest["pages"][1];
+    let body = std::fs::read_to_string(out.join(start["body_file"].as_str().unwrap())).unwrap();
+    assert!(!body.contains("ac:name=\"toc\""), "{body}");
 }
 
 #[test]
