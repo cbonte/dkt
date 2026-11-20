@@ -2,7 +2,7 @@
 
 mod support;
 
-use support::{Fake, TOKEN, TempDir, dkt, err, ok, site, writes};
+use support::{Fake, TOKEN, TempDir, dkt, dkt_cloud, err, ok, on_cloud_under, site, writes};
 
 #[test]
 fn a_push_creates_the_pages_under_their_sections_and_marks_them() {
@@ -17,6 +17,137 @@ fn a_push_creates_the_pages_under_their_sections_and_marks_them() {
     assert!(start.props.contains_key("dkt"));
     assert_eq!(start.attachments[0].1, "shot.png");
     assert_eq!(start.attachments[0].2, b"png bytes");
+    assert_eq!(fake.comment("Start", "shot.png").unwrap(), SHOT);
+}
+
+/// The comment that dkt gives the file `docs/img/shot.png` of the site.
+const SHOT: &str = "dkt sha256:d013614dc14a37ee20fe92005737ab7d3427e7e93580ad56ef8a42205e7f7a4e";
+
+#[test]
+fn the_plan_names_the_attachments_that_a_push_sends() {
+    let fake = Fake::start(TOKEN);
+    let dir = TempDir::new("plan-attachments");
+    site(&dir, &fake);
+    let plan = ok(&dkt(&dir, &["plan"], TOKEN));
+    assert!(
+        plan.contains("create    attachments [shot.png]  Start (page:docs/start.md)"),
+        "{plan}"
+    );
+    assert!(plan.contains("create  Next (page:docs/next.md)"), "{plan}");
+}
+
+#[test]
+fn an_interrupted_push_sends_the_attachments_that_its_property_claims() {
+    let fake = Fake::start(TOKEN);
+    let dir = TempDir::new("interrupted-attachments");
+    site(&dir, &fake);
+    ok(&dkt(&dir, &["push"], TOKEN));
+    let before = fake.page("Start").unwrap();
+    // The property holds the hash of the file, and the attachment holds an older file.
+    fake.set_attachment(
+        "Start",
+        "shot.png",
+        b"old bytes",
+        &format!("dkt sha256:{}", "0".repeat(64)),
+    );
+    fake.mark_ahead("Start");
+    let plan = ok(&dkt(&dir, &["plan"], TOKEN));
+    assert!(
+        plan.contains(
+            "update    interrupted push, attachments [shot.png]  Start (page:docs/start.md)"
+        ),
+        "{plan}"
+    );
+    assert_eq!(plan.matches("unchanged").count(), 3, "{plan}");
+    fake.clear_log();
+    ok(&dkt(&dir, &["push"], TOKEN));
+    let start = fake.page("Start").unwrap();
+    assert_eq!(start.attachments.len(), 1);
+    assert_eq!(start.attachments[0].0, before.attachments[0].0);
+    assert_eq!(start.attachments[0].2, b"png bytes");
+    assert_eq!(fake.comment("Start", "shot.png").unwrap(), SHOT);
+    assert_eq!(start.version, before.version + 1);
+    let log = writes(&fake);
+    let data = log
+        .iter()
+        .position(|l| l.ends_with("/data"))
+        .expect("a replacement");
+    let property = log
+        .iter()
+        .position(|l| l.contains("/property/"))
+        .expect("a property");
+    assert!(data < property, "{log:?}");
+    fake.clear_log();
+    ok(&dkt(&dir, &["push"], TOKEN));
+    assert_eq!(writes(&fake), Vec::<String>::new());
+}
+
+#[test]
+fn an_attachment_without_the_comment_of_dkt_is_written_again() {
+    let fake = Fake::start(TOKEN);
+    let dir = TempDir::new("hand-attachment");
+    site(&dir, &fake);
+    ok(&dkt(&dir, &["push"], TOKEN));
+    let id = fake.page("Start").unwrap().attachments[0].0.clone();
+    fake.set_attachment("Start", "shot.png", b"png bytes", "uploaded by hand");
+    let plan = ok(&dkt(&dir, &["plan"], TOKEN));
+    assert!(
+        plan.contains("update    attachments [shot.png]  Start (page:docs/start.md)"),
+        "{plan}"
+    );
+    fake.clear_log();
+    ok(&dkt(&dir, &["push"], TOKEN));
+    let start = fake.page("Start").unwrap();
+    assert_eq!(
+        writes(&fake),
+        [
+            format!(
+                "POST /rest/api/content/{}/child/attachment/{id}/data",
+                start.id
+            ),
+            format!("PUT /rest/api/content/{}/property/dkt", start.id),
+        ]
+    );
+    assert_eq!(start.version, 1);
+    assert_eq!(fake.comment("Start", "shot.png").unwrap(), SHOT);
+    fake.clear_log();
+    ok(&dkt(&dir, &["push"], TOKEN));
+    assert_eq!(writes(&fake), Vec::<String>::new());
+    let plan = ok(&dkt(&dir, &["plan"], TOKEN));
+    assert_eq!(plan.matches("unchanged").count(), 4, "{plan}");
+}
+
+#[test]
+fn an_adopted_page_gets_the_attachments_that_dkt_did_not_write() {
+    let fake = Fake::start(TOKEN);
+    let dir = TempDir::new("adopt-attachments");
+    site(&dir, &fake);
+    dir.file(
+        "docs/alone.md",
+        b"# Alone\n\n```mermaid\nflowchart LR\n  A --> B\n```\n",
+    );
+    fake.add("Alone", None, "someone");
+    fake.set_attachment("Alone", "alone-1.svg", b"<svg>by hand</svg>", "");
+    let id = fake.page("Alone").unwrap().attachments[0].0.clone();
+    let plan = ok(&dkt(&dir, &["plan", "--adopt"], TOKEN));
+    assert!(
+        plan.contains("adopt     attachments [alone-1.svg]  Alone (page:docs/alone.md)"),
+        "{plan}"
+    );
+    ok(&dkt(&dir, &["push", "--adopt"], TOKEN));
+    let alone = fake.page("Alone").unwrap();
+    assert_eq!(alone.attachments.len(), 1);
+    assert_eq!(alone.attachments[0].0, id);
+    assert!(alone.attachments[0].2.starts_with(b"<svg"));
+    assert_ne!(alone.attachments[0].2, b"<svg>by hand</svg>");
+    assert!(
+        fake.comment("Alone", "alone-1.svg")
+            .unwrap()
+            .starts_with("dkt sha256:")
+    );
+    fake.clear_log();
+    ok(&dkt(&dir, &["push"], TOKEN));
+    assert_eq!(writes(&fake), Vec::<String>::new());
 }
 
 #[test]
@@ -290,13 +421,49 @@ fn a_diagram_is_an_svg_attachment_updated_when_it_changes() {
     );
     let plan = ok(&dkt(&dir, &["plan"], TOKEN));
     assert!(
-        plan.contains("update    body  Alone (page:docs/alone.md)"),
+        plan.contains("update    body, attachments [alone-1.svg]  Alone (page:docs/alone.md)"),
         "{plan}"
     );
     ok(&dkt(&dir, &["push"], TOKEN));
     let alone = fake.page("Alone").unwrap();
     assert_eq!(alone.attachments.len(), 1);
     assert_ne!(&alone.attachments[0].2, data);
+}
+
+#[test]
+fn a_changed_diagram_replaces_its_attachment_on_confluence_cloud() {
+    let fake = Fake::start(TOKEN);
+    let dir = TempDir::new("cloud-diagram");
+    site(&dir, &fake);
+    let home = fake.add("Home", None, "someone");
+    on_cloud_under(&dir, &home);
+    dir.file(
+        "docs/alone.md",
+        b"# Alone\n\n```mermaid\nflowchart LR\n  A --> B\n```\n",
+    );
+    ok(&dkt_cloud(&dir, &["push"]));
+    let before = fake.page("Alone").unwrap().attachments[0].clone();
+    dir.file(
+        "docs/alone.md",
+        b"# Alone\n\n```mermaid\nflowchart LR\n  A --> C\n```\n",
+    );
+    fake.clear_log();
+    ok(&dkt_cloud(&dir, &["push"]));
+    let alone = fake.page("Alone").unwrap();
+    assert_eq!(alone.attachments.len(), 1);
+    assert_eq!(alone.attachments[0].0, before.0);
+    assert_ne!(alone.attachments[0].2, before.2);
+    assert!(
+        writes(&fake).contains(&format!(
+            "PUT /rest/api/content/{}/child/attachment",
+            alone.id
+        )),
+        "{:?}",
+        writes(&fake)
+    );
+    fake.clear_log();
+    ok(&dkt_cloud(&dir, &["push"]));
+    assert_eq!(writes(&fake), Vec::<String>::new());
 }
 
 #[test]
@@ -321,4 +488,97 @@ fn a_page_starts_with_its_banner_and_its_table_of_contents() {
     let next = fake.page("Next").unwrap();
     assert!(!next.body.contains("ac:name=\"toc\""), "{}", next.body);
     assert!(next.body.contains("ac:name=\"note\""));
+}
+
+/// The writes of the log that go through the REST API v2.
+fn writes_v2(fake: &Fake) -> Vec<String> {
+    writes(fake)
+        .into_iter()
+        .filter(|l| l.contains("/api/v2/"))
+        .collect()
+}
+
+#[test]
+fn a_push_under_a_folder_creates_the_root_pages_with_v2_and_marks_them() {
+    let fake = Fake::start(TOKEN);
+    let folder = fake.add_other("folder", "2026");
+    let dir = TempDir::new("folder");
+    site(&dir, &fake);
+    on_cloud_under(&dir, &folder);
+    ok(&dkt_cloud(&dir, &["push"]));
+    assert_eq!(fake.children(Some("2026")), ["Guide", "Alone"]);
+    assert_eq!(fake.children(Some("Guide")), ["Start", "Next"]);
+    assert_eq!(
+        writes_v2(&fake),
+        ["POST /api/v2/pages", "POST /api/v2/pages"]
+    );
+    for title in ["Guide", "Start", "Next", "Alone"] {
+        let page = fake.page(title).unwrap();
+        assert!(page.props.contains_key("dkt"), "{title}");
+    }
+    assert!(fake.page("Alone").unwrap().body.contains("Text."));
+}
+
+#[test]
+fn a_second_push_under_a_folder_writes_nothing() {
+    let fake = Fake::start(TOKEN);
+    let folder = fake.add_other("folder", "2026");
+    let dir = TempDir::new("folderagain");
+    site(&dir, &fake);
+    on_cloud_under(&dir, &folder);
+    ok(&dkt_cloud(&dir, &["push"]));
+    fake.clear_log();
+    ok(&dkt_cloud(&dir, &["push"]));
+    assert_eq!(writes(&fake), Vec::<String>::new());
+    let plan = ok(&dkt_cloud(&dir, &["plan"]));
+    assert_eq!(plan.matches("unchanged").count(), 4, "{plan}");
+}
+
+#[test]
+fn an_update_under_a_folder_goes_through_v2_and_keeps_the_folder() {
+    let fake = Fake::start(TOKEN);
+    let folder = fake.add_other("folder", "2026");
+    let dir = TempDir::new("folderupdate");
+    site(&dir, &fake);
+    on_cloud_under(&dir, &folder);
+    ok(&dkt_cloud(&dir, &["push"]));
+    dir.file("docs/alone.md", b"# Alone\n\nNew text.\n");
+    fake.clear_log();
+    ok(&dkt_cloud(&dir, &["push"]));
+    let alone = fake.page("Alone").unwrap();
+    assert!(alone.body.contains("New text."));
+    assert_eq!(alone.version, 2);
+    assert_eq!(alone.parent.as_deref(), Some(folder.as_str()));
+    assert_eq!(
+        writes_v2(&fake),
+        [format!("PUT /api/v2/pages/{}", alone.id)]
+    );
+    assert!(
+        !writes(&fake).contains(&format!("PUT /rest/api/content/{}", alone.id)),
+        "{:?}",
+        writes(&fake)
+    );
+}
+
+#[test]
+fn the_root_pages_under_a_folder_follow_their_weights() {
+    let fake = Fake::start(TOKEN);
+    let folder = fake.add_other("folder", "2026");
+    let dir = TempDir::new("folderorder");
+    site(&dir, &fake);
+    on_cloud_under(&dir, &folder);
+    ok(&dkt_cloud(&dir, &["push"]));
+    assert_eq!(fake.children(Some("2026")), ["Guide", "Alone"]);
+    dir.file(
+        "docs/alone.md",
+        b"<!-- site: page weight=-50 -->\n# Alone\n\nText.\n",
+    );
+    fake.clear_log();
+    ok(&dkt_cloud(&dir, &["push"]));
+    assert_eq!(fake.children(Some("2026")), ["Alone", "Guide"]);
+    assert!(
+        writes(&fake).iter().any(|l| l.contains("/move/before/")),
+        "{:?}",
+        writes(&fake)
+    );
 }

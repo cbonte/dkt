@@ -4,7 +4,7 @@ use std::process::ExitCode;
 use anyhow::{Result, bail};
 use clap::{Args as ClapArgs, Subcommand};
 
-use crate::confluence::api::Confluence;
+use crate::confluence::api::{Confluence, Parent};
 use crate::confluence::check;
 use crate::confluence::credentials::{self, Sources};
 use crate::confluence::export::{self, Tree};
@@ -101,6 +101,8 @@ struct Session {
     api: Confluence,
     settings: Settings,
     me: String,
+    /// The parent of the settings, read once for the run.
+    parent: Option<Parent>,
 }
 
 fn connect(args: &Connect) -> Result<Session> {
@@ -108,9 +110,15 @@ fn connect(args: &Connect) -> Result<Session> {
     let sources = Sources::of_process(args.token_file.clone(), settings.host());
     let credentials = credentials::resolve(settings.kind, &sources)?;
     let client = Client::new(&settings.url, Some(credentials.auth(settings.kind)))?;
-    let api = Confluence::new(client, settings.clone());
+    let mut api = Confluence::new(client, settings.clone());
     let me = check::account_id(&api.current_user()?).unwrap_or_default();
-    Ok(Session { api, settings, me })
+    let parent = api.read_parent()?;
+    Ok(Session {
+        api,
+        settings,
+        me,
+        parent,
+    })
 }
 
 fn options(args: &PushArgs) -> Options {
@@ -124,7 +132,8 @@ fn options(args: &PushArgs) -> Options {
 }
 
 fn plan_of(session: &Session, tree: &Tree, opts: &Options) -> Result<sync::Plan> {
-    let remotes = session.api.pages()?;
+    let mut remotes = session.api.pages()?;
+    sync::read_attachments(tree, &mut remotes, opts, |id| session.api.attachments(id))?;
     sync::plan(
         tree,
         &remotes,
@@ -166,7 +175,7 @@ pub fn run(args: &Args) -> Result<ExitCode> {
             let (cfg, root) = crate::site::read_config(&connect_args.config, &[])?;
             crate::site::gate::Gate::new(&cfg, &root, connect_args.render.as_deref())?;
             let session = connect(connect_args)?;
-            for line in check::run(&session.api)? {
+            for line in check::run(&session.api, session.parent.as_ref())? {
                 println!("{line}");
             }
         }

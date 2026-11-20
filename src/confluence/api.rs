@@ -1,17 +1,25 @@
 //! The calls to Confluence that a push needs, on the REST API that Cloud and Data Center share.
-
-use std::collections::BTreeMap;
+//!
+//! A page is written with the REST API v1.
+//! A page under a folder is created and updated with the REST API v2 of Confluence Cloud.
 
 use anyhow::{Result, bail};
 use serde_json::{Value, json};
 
-use super::settings::Settings;
+use super::settings::{Kind, Settings};
 use crate::http::{Body, Client, multipart};
 
 /// The key of the property that marks a page as written by dkt.
 pub const PROPERTY: &str = "dkt";
 /// The number of pages asked for at once.
 const BATCH: usize = 100;
+/// The start of the comment that dkt gives an attachment, followed by the SHA-256 of its file.
+pub const COMMENT: &str = "dkt sha256:";
+
+/// The comment that dkt gives an attachment whose file has the SHA-256 `hash`.
+pub fn comment(hash: &str) -> String {
+    format!("{COMMENT}{hash}")
+}
 
 /// What the property of a page says about the last push.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,8 +32,6 @@ pub struct Owner {
     pub hash: String,
     /// The version that the push wrote.
     pub version: u64,
-    /// The hash of each attachment pushed.
-    pub attachments: BTreeMap<String, String>,
     /// The labels that dkt added to the page and that the site still asks for.
     /// A push removes only these, so a label that a person added stays.
     pub labels: Vec<String>,
@@ -40,7 +46,6 @@ impl Owner {
             "id": self.id,
             "hash": self.hash,
             "version": self.version,
-            "attachments": self.attachments,
             "labels": self.labels,
         })
     }
@@ -52,15 +57,6 @@ impl Owner {
             id: value.get("id")?.as_str()?.to_string(),
             hash: value.get("hash")?.as_str()?.to_string(),
             version: value.get("version")?.as_u64()?,
-            attachments: value
-                .get("attachments")
-                .and_then(Value::as_object)
-                .map(|m| {
-                    m.iter()
-                        .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string())))
-                        .collect()
-                })
-                .unwrap_or_default(),
             labels: names(value.get("labels")),
             property_version: property
                 .pointer("/version/number")
@@ -92,6 +88,9 @@ pub struct Remote {
     pub owner: Option<Owner>,
     /// The labels of the page, whoever added them.
     pub labels: Vec<String>,
+    /// The attachments of the page.
+    /// Read only for a page that a page of the site with attachments may write.
+    pub attachments: Vec<RemoteAttachment>,
 }
 
 impl Remote {
@@ -125,21 +124,71 @@ impl Remote {
                 .flatten()
                 .filter_map(|l| Some(l.get("name")?.as_str()?.to_string()))
                 .collect(),
+            attachments: Vec::new(),
         })
     }
 }
 
 /// An attachment of a page.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoteAttachment {
     pub id: String,
+    /// The name of the file.
     pub title: String,
+    /// The comment of its last version, empty when it has none.
+    pub comment: String,
+}
+
+impl RemoteAttachment {
+    /// Reads an attachment of a listing.
+    /// The comment is `metadata.comment`, or `version.message` when the first is absent or empty.
+    fn read(attachment: &Value) -> Option<RemoteAttachment> {
+        let text = |pointer: &str| {
+            attachment
+                .pointer(pointer)
+                .and_then(Value::as_str)
+                .filter(|c| !c.is_empty())
+                .map(str::to_string)
+        };
+        Some(RemoteAttachment {
+            id: attachment.get("id")?.as_str()?.to_string(),
+            title: attachment.get("title")?.as_str()?.to_string(),
+            comment: text("/metadata/comment")
+                .or_else(|| text("/version/message"))
+                .unwrap_or_default(),
+        })
+    }
+
+    /// The SHA-256 that dkt wrote in the comment, none for a comment that dkt did not write.
+    pub fn hash(&self) -> Option<&str> {
+        self.comment.trim().strip_prefix(COMMENT)
+    }
+}
+
+/// The content that the pages of the site go under, the `parent` of the settings.
+#[derive(Debug, Clone)]
+pub struct Parent {
+    pub id: String,
+    pub title: String,
+    /// The folder the parent is, none for a page.
+    pub folder: Option<Folder>,
+}
+
+/// A folder of Confluence Cloud.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Folder {
+    pub id: String,
+    /// The identifier of its space, which the REST API v2 takes in place of the key.
+    pub space_id: String,
 }
 
 /// Confluence, as one space of it is written to.
 pub struct Confluence {
     pub client: Client,
     pub settings: Settings,
+    /// The folder that the parent of the settings is, once `read_parent` found it.
+    /// A page whose parent is this folder is written with the REST API v2.
+    pub folder: Option<Folder>,
 }
 
 fn query(text: &str) -> String {
@@ -159,7 +208,11 @@ const EXPAND: &str = "version,ancestors,history,metadata.properties.dkt,metadata
 
 impl Confluence {
     pub fn new(client: Client, settings: Settings) -> Confluence {
-        Confluence { client, settings }
+        Confluence {
+            client,
+            settings,
+            folder: None,
+        }
     }
 
     fn ok(&self, reply: crate::http::Reply, what: &str) -> Result<Value> {
@@ -203,6 +256,79 @@ impl Confluence {
         Ok(Remote::read(&self.ok(reply, "reading a page")?))
     }
 
+    /// Reads the parent of the settings and keeps the folder it is.
+    /// None when the settings name no parent.
+    ///
+    /// A page is a parent everywhere.
+    /// A folder is a parent on Confluence Cloud only.
+    /// Any other content stops the run.
+    pub fn read_parent(&mut self) -> Result<Option<Parent>> {
+        let Some(id) = self.settings.parent.clone() else {
+            return Ok(None);
+        };
+        let reply = self
+            .client
+            .get(&format!("/rest/api/content/{}?expand={EXPAND}", query(&id)))?;
+        if reply.status == 404 {
+            bail!("the parent {id} that the pages go under does not exist");
+        }
+        let content = self.ok(reply, "reading the parent")?;
+        // A content without a type is read as a page.
+        let kind = content
+            .get("type")
+            .and_then(Value::as_str)
+            .unwrap_or("page");
+        let title = content
+            .get("title")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let folder = match (kind, self.settings.kind) {
+            ("page", _) => None,
+            (_, Kind::Datacenter) => bail!(
+                "the parent {id} is a {kind}: on Confluence Data Center the pages go under a page"
+            ),
+            ("folder", Kind::Cloud) => Some(self.folder_of(&id)?),
+            (_, Kind::Cloud) => {
+                bail!("the parent {id} is a {kind}: the pages go under a page or a folder")
+            }
+        };
+        self.folder = folder.clone();
+        Ok(Some(Parent { id, title, folder }))
+    }
+
+    /// The folder with this identifier, read with the REST API v2.
+    fn folder_of(&self, id: &str) -> Result<Folder> {
+        let path = format!("/api/v2/folders/{}", query(id));
+        let answer = self.ok(self.client.get(&path)?, "reading the folder")?;
+        let space_id = match answer.get("spaceId") {
+            Some(Value::String(s)) => s.clone(),
+            Some(Value::Number(n)) => n.to_string(),
+            _ => bail!("reading the folder {id}: the answer holds no space"),
+        };
+        Ok(Folder {
+            id: id.to_string(),
+            space_id,
+        })
+    }
+
+    /// The folder that a page goes under, when its parent is the folder of the settings.
+    fn folder_for(&self, parent: Option<&str>) -> Option<&Folder> {
+        self.folder
+            .as_ref()
+            .filter(|f| parent == Some(f.id.as_str()))
+    }
+
+    /// The body of a page for the REST API v2, under a folder.
+    fn body_v2(title: &str, body: &str, folder: &Folder) -> Value {
+        json!({
+            "status": "current",
+            "title": title,
+            "parentId": folder.id,
+            "body": {"representation": "storage", "value": body},
+        })
+    }
+
     /// The pages of the space, each with the property that marks it.
     pub fn pages(&self) -> Result<Vec<Remote>> {
         let mut out = Vec::new();
@@ -240,7 +366,25 @@ impl Confluence {
     }
 
     /// Creates a page and returns it.
+    /// A page under the folder is created with the REST API v2, then read back with v1.
     pub fn create(&self, title: &str, body: &str, parent: Option<&str>) -> Result<Remote> {
+        if let Some(folder) = self.folder_for(parent) {
+            let mut page = Self::body_v2(title, body, folder);
+            page["spaceId"] = json!(folder.space_id);
+            let answer = self.send(
+                "POST",
+                "/api/v2/pages",
+                page,
+                &format!("creating '{title}'"),
+            )?;
+            let Some(id) = answer.get("id").and_then(Value::as_str) else {
+                bail!("creating '{title}': the answer holds no page");
+            };
+            return match self.page(id)? {
+                Some(remote) => Ok(remote),
+                None => bail!("creating '{title}': the page {id} cannot be read back"),
+            };
+        }
         let answer = self.send(
             "POST",
             "/rest/api/content",
@@ -254,6 +398,7 @@ impl Confluence {
     }
 
     /// Writes a page at `version`.
+    /// A page under the folder is written with the REST API v2.
     pub fn update(
         &self,
         id: &str,
@@ -262,6 +407,18 @@ impl Confluence {
         body: &str,
         parent: Option<&str>,
     ) -> Result<()> {
+        if let Some(folder) = self.folder_for(parent) {
+            let mut page = Self::body_v2(title, body, folder);
+            page["id"] = json!(id);
+            page["version"] = json!({"number": version});
+            self.send(
+                "PUT",
+                &format!("/api/v2/pages/{}", query(id)),
+                page,
+                &format!("updating '{title}'"),
+            )?;
+            return Ok(());
+        }
         let mut page = self.body(title, body, parent);
         page["id"] = json!(id);
         page["version"] = json!({"number": version});
@@ -379,45 +536,65 @@ impl Confluence {
         }
     }
 
-    /// The attachment of a page that has this name.
-    pub fn attachment(&self, id: &str, name: &str) -> Result<Option<RemoteAttachment>> {
-        let path = format!(
-            "/rest/api/content/{}/child/attachment?filename={}",
-            query(id),
-            query(name)
-        );
-        let answer = self.ok(self.client.get(&path)?, "listing the attachments")?;
-        Ok(answer
-            .get("results")
-            .and_then(Value::as_array)
-            .and_then(|r| r.first())
-            .and_then(|a| {
-                Some(RemoteAttachment {
-                    id: a.get("id")?.as_str()?.to_string(),
-                    title: a.get("title")?.as_str()?.to_string(),
-                })
-            }))
+    /// The attachments of a page, with the comment of each.
+    pub fn attachments(&self, id: &str) -> Result<Vec<RemoteAttachment>> {
+        let mut out = Vec::new();
+        let mut start = 0;
+        loop {
+            let path = format!(
+                "/rest/api/content/{}/child/attachment?expand=version&limit={BATCH}&start={start}",
+                query(id)
+            );
+            let answer = self.ok(self.client.get(&path)?, "listing the attachments")?;
+            let results = answer
+                .get("results")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            out.extend(results.iter().filter_map(RemoteAttachment::read));
+            if results.len() < BATCH {
+                return Ok(out);
+            }
+            start += results.len();
+        }
     }
 
-    /// Adds an attachment to a page, or replaces the data of the one with this name.
-    pub fn attach(&self, id: &str, name: &str, bytes: &[u8]) -> Result<()> {
-        let existing = self.attachment(id, name)?;
-        let path = match &existing {
-            Some(a) => format!(
+    /// Adds an attachment to the page `id`, or replaces the data of the attachment `existing`.
+    /// The comment of the attachment holds `hash`, the SHA-256 of `bytes`.
+    ///
+    /// Confluence Cloud takes both in 1 request, which finds the attachment by its name.
+    /// Confluence Data Center adds an attachment, or replaces the data of `existing`.
+    /// The answer is not read: it is a list or a single attachment.
+    pub fn attach(
+        &self,
+        id: &str,
+        existing: Option<&str>,
+        name: &str,
+        bytes: &[u8],
+        hash: &str,
+    ) -> Result<()> {
+        let comment = comment(hash);
+        let body = multipart(
+            ("file", name, bytes),
+            crate::serve::content_type(std::path::Path::new(name)),
+            &[("comment", &comment), ("minorEdit", "true")],
+        );
+        let headers = [("X-Atlassian-Token", "no-check")];
+        if self.settings.kind == Kind::Cloud {
+            let path = format!("/rest/api/content/{}/child/attachment", query(id));
+            let reply = self.client.send("PUT", &path, &headers, &body)?;
+            self.ok(reply, &format!("attaching {name}"))?;
+            return Ok(());
+        }
+        let path = match existing {
+            Some(attachment) => format!(
                 "/rest/api/content/{}/child/attachment/{}/data",
                 query(id),
-                query(&a.id)
+                query(attachment)
             ),
             None => format!("/rest/api/content/{}/child/attachment", query(id)),
         };
-        let body = multipart(
-            &[("minorEdit", "true")],
-            ("file", name, bytes),
-            crate::serve::content_type(std::path::Path::new(name)),
-        );
-        let reply = self
-            .client
-            .send("POST", &path, &[("X-Atlassian-Token", "nocheck")], &body)?;
+        let reply = self.client.send("POST", &path, &headers, &body)?;
         self.ok(reply, &format!("attaching {name}"))?;
         Ok(())
     }

@@ -3,7 +3,7 @@
 use anyhow::{Result, bail};
 use serde_json::Value;
 
-use super::api::Confluence;
+use super::api::{Confluence, Parent};
 
 /// The identifier of the account in Confluence, which a page keeps as its creator.
 pub fn account_id(user: &Value) -> Option<String> {
@@ -22,9 +22,10 @@ fn can_create(space: &Value) -> Option<bool> {
     }))
 }
 
-/// Lines that say who pushes, to which space and under which page.
+/// Lines that say who pushes, to which space and under which page or folder.
+/// `parent` is the parent of the settings, as `Confluence::read_parent` found it.
 /// An error says what stops the push.
-pub fn run(api: &Confluence) -> Result<Vec<String>> {
+pub fn run(api: &Confluence, parent: Option<&Parent>) -> Result<Vec<String>> {
     let mut lines = Vec::new();
     let user = api.current_user()?;
     let name = user
@@ -51,11 +52,16 @@ pub fn run(api: &Confluence) -> Result<Vec<String>> {
         None => "unknown",
     };
     lines.push(format!("create   {create}"));
-    if let Some(id) = &api.settings.parent {
-        match api.page(id)? {
-            Some(page) => lines.push(format!("parent   {} \"{}\"", page.id, page.title)),
-            None => bail!("the page {id} that the pages go under does not exist"),
-        }
+    if let Some(parent) = parent {
+        let folder = if parent.folder.is_some() {
+            " (folder)"
+        } else {
+            ""
+        };
+        lines.push(format!(
+            "parent   {} \"{}\"{folder}",
+            parent.id, parent.title
+        ));
     }
     if create == "no" {
         bail!(

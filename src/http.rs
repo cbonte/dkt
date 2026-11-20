@@ -185,6 +185,7 @@ impl Client {
     /// Sends a request to `path` and returns the answer, whatever its status.
     /// A server that asks to wait is waited for, and the request is sent again.
     /// A GET that the connection cuts is sent again after `WAIT`.
+    /// A DELETE that the server fails with a status of 500 or more is sent again after `WAIT`.
     /// A request that writes is never sent twice after a cut.
     pub fn send(
         &self,
@@ -256,14 +257,22 @@ impl Client {
             self.agent.run(sent).map_err(|e| failed(e.to_string()))?
         };
         let status = response.status().as_u16();
-        let wait = matches!(status, 429 | 503).then(|| {
-            response
-                .headers()
-                .get("retry-after")
-                .and_then(|v| v.to_str().ok())
-                .and_then(|v| v.trim().parse::<u64>().ok())
-                .map_or(WAIT, Duration::from_secs)
-        });
+        // A deletion changes nothing more when it is sent again, so a failure of the server is
+        // tried again.
+        let wait = if matches!(status, 429 | 503) {
+            Some(
+                response
+                    .headers()
+                    .get("retry-after")
+                    .and_then(|v| v.to_str().ok())
+                    .and_then(|v| v.trim().parse::<u64>().ok())
+                    .map_or(WAIT, Duration::from_secs),
+            )
+        } else if method == "DELETE" && status >= 500 {
+            Some(WAIT)
+        } else {
+            None
+        };
         let bytes = response
             .body_mut()
             .read_to_vec()
@@ -301,8 +310,8 @@ impl Client {
     }
 }
 
-/// A body of `multipart/form-data` with some fields and a file of the media type `media`.
-pub fn multipart(fields: &[(&str, &str)], file: (&str, &str, &[u8]), media: &str) -> Body {
+/// A body of `multipart/form-data` with a file of the media type `media`, then some fields.
+pub fn multipart(file: (&str, &str, &[u8]), media: &str, fields: &[(&str, &str)]) -> Body {
     let boundary = format!("dkt{:016x}", {
         let mut h = 0xcbf29ce484222325u64;
         for b in file.2.iter().chain(file.0.as_bytes()) {
@@ -311,14 +320,6 @@ pub fn multipart(fields: &[(&str, &str)], file: (&str, &str, &[u8]), media: &str
         h
     });
     let mut bytes = Vec::new();
-    for (name, value) in fields {
-        bytes.extend_from_slice(
-            format!(
-                "--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n"
-            )
-            .as_bytes(),
-        );
-    }
     let (field, name, data) = file;
     bytes.extend_from_slice(
         format!(
@@ -327,7 +328,16 @@ pub fn multipart(fields: &[(&str, &str)], file: (&str, &str, &[u8]), media: &str
         .as_bytes(),
     );
     bytes.extend_from_slice(data);
-    bytes.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    bytes.extend_from_slice(b"\r\n");
+    for (name, value) in fields {
+        bytes.extend_from_slice(
+            format!(
+                "--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n"
+            )
+            .as_bytes(),
+        );
+    }
+    bytes.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
     Body::Raw {
         content_type: format!("multipart/form-data; boundary={boundary}"),
         bytes,
@@ -449,6 +459,32 @@ mod tests {
     }
 
     #[test]
+    fn a_deletion_that_the_server_fails_is_sent_again() {
+        let (origin, seen) = serve(vec![
+            answer("500 Internal Server Error", "", "rolled back"),
+            answer("204 No Content", "", ""),
+        ]);
+        let reply = fast(&origin, None)
+            .send("DELETE", "/a", &[], &Body::None)
+            .unwrap();
+        assert_eq!(reply.status, 204);
+        assert_eq!(seen.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn a_write_that_the_server_fails_is_not_sent_again() {
+        let (origin, seen) = serve(vec![
+            answer("500 Internal Server Error", "", "rolled back"),
+            answer("200 OK", "", "ok"),
+        ]);
+        let reply = fast(&origin, None)
+            .send("POST", "/a", &[], &Body::None)
+            .unwrap();
+        assert_eq!(reply.status, 500);
+        assert_eq!(seen.lock().unwrap().len(), 1);
+    }
+
+    #[test]
     fn a_failure_is_returned_with_its_status() {
         let (origin, _) = serve(vec![answer("404 Not Found", "", "no such page")]);
         let client = fast(&origin, None);
@@ -511,14 +547,14 @@ mod tests {
     }
 
     #[test]
-    fn a_multipart_body_holds_the_fields_and_the_file() {
+    fn a_multipart_body_holds_the_file_then_the_fields() {
         let Body::Raw {
             content_type,
             bytes,
         } = multipart(
-            &[("minorEdit", "true")],
             ("file", "a.png", b"DATA"),
             "image/png",
+            &[("comment", "dkt sha256:00"), ("minorEdit", "true")],
         )
         else {
             panic!("raw");
@@ -526,9 +562,11 @@ mod tests {
         let text = String::from_utf8_lossy(&bytes);
         let boundary = content_type.split("boundary=").nth(1).unwrap();
         assert!(text.starts_with(&format!("--{boundary}\r\n")));
-        assert!(text.contains("name=\"minorEdit\"\r\n\r\ntrue"));
-        assert!(text.contains("name=\"file\"; filename=\"a.png\"\r\nContent-Type: image/png\r\n"));
-        assert!(text.contains("\r\n\r\nDATA\r\n"));
+        assert!(text.starts_with(&format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.png\"\r\nContent-Type: image/png\r\n\r\nDATA\r\n--{boundary}\r\n"
+        )));
+        assert!(text.contains("name=\"comment\"\r\n\r\ndkt sha256:00\r\n"));
+        assert!(text.contains("name=\"minorEdit\"\r\n\r\ntrue\r\n"));
         assert!(text.ends_with(&format!("--{boundary}--\r\n")));
     }
 }

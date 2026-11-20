@@ -24,7 +24,7 @@ The `[confluence]` table of the properties file says where the pages go.
 | -------- | --------------------------------------------------------------- |
 | `url`    | the address of Confluence, with its context path                |
 | `space`  | the key of the space                                            |
-| `parent` | the identifier of the page the pages go under                   |
+| `parent` | the identifier of the page or the folder the pages go under     |
 | `kind`   | `cloud`, or `datacenter` for Confluence Data Center             |
 | `labels` | the labels of every page                                        |
 | `toc`    | `true` puts a table of contents at the top of a page            |
@@ -32,6 +32,13 @@ The `[confluence]` table of the properties file says where the pages go.
 
 Without `parent`, the pages of the site go to the root of the space.  
 The order of the pages at the root of a space is not set.
+
+The parent is a page, or a folder on Confluence Cloud.  
+The folder must exist, and dkt does not create it.  
+dkt reads the type of the parent from its identifier.  
+A page whose parent is the folder is created and updated with the REST API v2.  
+Confluence Data Center has no folder.  
+A parent of another type stops `check`, `plan` and `push`.
 
 ```
 [confluence]
@@ -127,11 +134,13 @@ An error message shows the secret as `***`.
 | answer 429 or 503 | the request waits for the time given and is sent again   |
 | cut read          | a read that the connection cuts waits and is sent again  |
 | cut write         | a write that the connection cuts stops the run           |
+| failed deletion   | a deletion that fails with 500 or more is sent again     |
 | requests          | kept apart by a short delay                              |
 
 ## Check
 
-`check` makes 3 reads: the account, the space and the parent page.  
+`check` reads the account, the space and the parent.  
+A folder takes 1 more read, for the identifier of its space.  
 It stops when the account may not create pages in the space.
 
 ```
@@ -141,22 +150,35 @@ create   yes
 parent   123456 "Home"
 ```
 
+A parent folder ends its line with `(folder)`.
+
+```
+parent   3657662503 "2026" (folder)
+```
+
 ## Push
 
 `plan` and `push` compare the pages of the site with the pages of the space.
 
-| Line        | Meaning                                                              |
-| ----------- | -------------------------------------------------------------------- |
-| `create`    | the page does not exist                                              |
-| `update`    | the title, the body, the parent, an attachment or the labels changed |
-| `adopt`     | an existing page becomes the page of the site                        |
-| `conflict`  | the page cannot be written                                           |
-| `unchanged` | nothing to write                                                     |
-| `orphan`    | a page the site no longer holds                                      |
+| Line                         | Meaning                                                              |
+| ---------------------------- | -------------------------------------------------------------------- |
+| `create`                     | the page does not exist                                              |
+| `update`                     | the title, the body, the parent, an attachment or the labels changed |
+| `update    interrupted push` | the last push of the page did not end                                |
+| `adopt`                      | an existing page becomes the page of the site                        |
+| `conflict`                   | the page cannot be written                                           |
+| `unchanged`                  | nothing to write                                                     |
+| `orphan`                     | a page the site no longer holds                                      |
 
+A line that sends attachments names them in brackets after `attachments`.  
 A line that changes labels ends with them in brackets, `+` for a label added and `-` for a label removed.
 
 ```
+create    attachments [shot.png] [+guide]  Start (page:docs/start.md)
+update    body, attachments [alerts-1.svg]  Pies (page:docs/pies.md)
+update    attachments [shot.png]  Start (page:docs/start.md)
+update    interrupted push, attachments [alerts-1.svg]  Pies (page:docs/pies.md)
+adopt     attachments [map.png]  Map (page:docs/map.md)
 update    labels [+pastry -baking]  Pies (page:docs/pies.md)
 ```
 
@@ -167,14 +189,45 @@ Siblings follow their `weight`, then their title.
 `push` writes the pages, the attachments that changed, the labels and the order of the siblings.  
 It writes nothing for a page that is unchanged.  
 A change of labels alone writes the labels and keeps the version of the page.  
+A change of attachments alone writes the attachments and keeps the version of the page.  
 An attachment that a page no longer shows stays on the page.
+
+### Attachments
+
+dkt writes the SHA-256 of the file in the comment of each attachment it sends.
+
+```
+dkt sha256:d013614dc14a37ee20fe92005737ab7d3427e7e93580ad56ef8a42205e7f7a4e
+```
+
+`plan` and `push` list the attachments of each page of the space that a page of the site with attachments may write.  
+The comment is read from `metadata.comment`, or from `version.message` when the first is empty.  
+An attachment is sent in 2 cases:
+
+- the page has no attachment of its name
+- the comment of the attachment does not hold the hash of the file
+
+A comment that does not start with `dkt sha256:` counts as different.  
+An attachment that a person or an older dkt added is then sent again.
+
+| Request                                                  | Where       | Use                                    |
+| -------------------------------------------------------- | ----------- | -------------------------------------- |
+| `GET /rest/api/content/ID/child/attachment`              | both        | list the attachments                   |
+| `PUT /rest/api/content/ID/child/attachment`              | Cloud       | add or replace the attachment by name  |
+| `POST /rest/api/content/ID/child/attachment`             | Data Center | add an attachment                      |
+| `POST /rest/api/content/ID/child/attachment/ATTACH/data` | Data Center | replace the data of `ATTACH`           |
+
+`ATTACH` is the identifier that the listing gives.  
+A write sends the header `X-Atlassian-Token: no-check` and the fields `file`, `comment` and `minorEdit` set to `true`.  
+`push` sends the attachments of a page before its property.
 
 ### Ownership
 
 Each page that `push` writes carries a property `dkt`.  
 The property holds the site, the page, its hash and the version that the push wrote.  
-It also holds the hash of each attachment and the labels that dkt added.  
-`push` never changes a page without it, unless it is adopted.
+It also holds the labels that dkt added.  
+`push` never changes a page without it, unless it is adopted.  
+The hash of each attachment is in the comment of the attachment.
 
 `push` removes a label only when dkt added it and the site no longer asks for it.  
 A label that a person added first stays, even when the site asks for it then stops.
@@ -194,7 +247,8 @@ The other pages are written.
 
 A run that stopped is resumed by running it again.  
 A page that the run made and did not mark is taken back when nobody edited it and the same account made it.  
-A page whose last write did not end is written again.
+A page whose last write did not end is written again.  
+Its attachments are compared with the files of the site, and each one that differs is sent.
 
 ### Options
 

@@ -22,7 +22,8 @@ pub struct Settings {
     pub url: String,
     /// The key of the space the pages go to.
     pub space: String,
-    /// The identifier of the page the pages go under. The root of the space when omitted.
+    /// The identifier of the page the pages go under, or of a folder on Confluence Cloud.
+    /// The root of the space when omitted.
     pub parent: Option<String>,
     #[serde(default)]
     pub kind: Kind,

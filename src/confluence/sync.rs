@@ -1,10 +1,10 @@
 //! What a push changes in a space: the plan from the pages of a site and the pages of the space, and its application.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use anyhow::{Result, anyhow, bail};
 
-use super::api::{Confluence, Owner, Remote};
+use super::api::{Confluence, Owner, Remote, RemoteAttachment};
 use super::export::{Page, Tree};
 use super::settings::Kind;
 
@@ -57,7 +57,7 @@ pub struct Step {
     pub remote: Option<Remote>,
     /// Why the page cannot be written.
     pub conflict: Option<String>,
-    /// The attachments to send.
+    /// The attachments to send, by name.
     pub attachments: Vec<String>,
     /// The labels to add.
     pub add_labels: Vec<String>,
@@ -69,6 +69,65 @@ impl Step {
     fn labels_change(&self) -> bool {
         !self.add_labels.is_empty() || !self.remove_labels.is_empty()
     }
+}
+
+/// The attachments of `page` that `remote` lacks, by name.
+/// An attachment is lacking when `remote` has none of its name.
+/// It is lacking too when the comment of the one of its name does not hold its hash.
+/// A page without remote lacks all its attachments.
+fn missing_attachments(page: &Page, remote: Option<&Remote>) -> Vec<String> {
+    page.attachments
+        .iter()
+        .filter(|a| {
+            remote.is_none_or(|r| {
+                !r.attachments
+                    .iter()
+                    .any(|x| x.title == a.name && x.hash() == Some(a.hash.as_str()))
+            })
+        })
+        .map(|a| a.name.clone())
+        .collect()
+}
+
+/// Fills the attachments of the remotes that a page of the site with attachments may write.
+/// `read` lists the attachments of a page by its identifier.
+///
+/// A remote is read when it is the page of the site, the page that `--adopt-id` names, or a page with its title.
+/// The other remotes keep no attachment.
+pub fn read_attachments(
+    tree: &Tree,
+    remotes: &mut [Remote],
+    opts: &Options,
+    mut read: impl FnMut(&str) -> Result<Vec<RemoteAttachment>>,
+) -> Result<()> {
+    let only = selected(tree, &opts.only)?;
+    let pages: Vec<&Page> = tree
+        .pages
+        .iter()
+        .filter(|p| !p.attachments.is_empty())
+        .filter(|p| only.as_ref().is_none_or(|o| o.contains(&p.id)))
+        .collect();
+    let mut wanted: HashSet<String> = HashSet::new();
+    for page in &pages {
+        for remote in remotes.iter() {
+            let owned = remote
+                .owner
+                .as_ref()
+                .is_some_and(|o| o.site == tree.site && o.id == page.id);
+            let named = opts.adopt_ids.iter().any(|(id, local)| {
+                *id == remote.id && (*local == page.id || format!("page:{local}") == page.id)
+            });
+            if owned || named || remote.title == page.title {
+                wanted.insert(remote.id.clone());
+            }
+        }
+    }
+    for remote in remotes.iter_mut() {
+        if wanted.contains(&remote.id) {
+            remote.attachments = read(&remote.id)?;
+        }
+    }
+    Ok(())
 }
 
 /// The labels of `page` that `remote` lacks.
@@ -170,12 +229,13 @@ pub fn plan(
                     change: Change::Create,
                     remote: None,
                     conflict: None,
-                    attachments: page.attachments.iter().map(|a| a.name.clone()).collect(),
+                    attachments: missing_attachments(page, None),
                     add_labels: page.labels.clone(),
                     remove_labels: Vec::new(),
                 };
                 if let Some(remote) = adopted {
                     step.change = Change::Adopt(remote.id.clone());
+                    step.attachments = missing_attachments(page, Some(remote));
                     step.add_labels = missing_labels(page, Some(remote));
                     step.remote = Some(remote.clone());
                 } else if let Some(remote) = same_title {
@@ -186,6 +246,7 @@ pub fn plan(
                         && remote.parent == expected_parent;
                     if recovered || (opts.adopt && !mine) {
                         step.change = Change::Adopt(remote.id.clone());
+                        step.attachments = missing_attachments(page, Some(remote));
                         step.add_labels = missing_labels(page, Some(remote));
                         step.remote = Some(remote.clone());
                     } else {
@@ -226,18 +287,12 @@ fn owned_step(
     opts: &Options,
 ) -> Step {
     let owner = remote.owner.as_ref().expect("an owned page has an owner");
-    let attachments: Vec<String> = page
-        .attachments
-        .iter()
-        .filter(|a| owner.attachments.get(&a.name) != Some(&a.hash))
-        .map(|a| a.name.clone())
-        .collect();
     let mut step = Step {
         page: index,
         change: Change::Unchanged,
         remote: Some(remote.clone()),
         conflict: None,
-        attachments,
+        attachments: missing_attachments(page, Some(remote)),
         add_labels: missing_labels(page, Some(remote)),
         remove_labels: owner
             .labels
@@ -286,13 +341,6 @@ fn owner_of(
     version: u64,
     previous: Option<&Remote>,
 ) -> Owner {
-    let mut attachments: BTreeMap<String, String> = previous
-        .and_then(|r| r.owner.as_ref())
-        .map(|o| o.attachments.clone())
-        .unwrap_or_default();
-    for a in &page.attachments {
-        attachments.insert(a.name.clone(), a.hash.clone());
-    }
     let mut labels: Vec<String> = previous
         .and_then(|r| r.owner.as_ref())
         .map(|o| o.labels.clone())
@@ -309,7 +357,6 @@ fn owner_of(
         id: page.id.clone(),
         hash: page.content.clone(),
         version,
-        attachments,
         labels,
         property_version: previous
             .and_then(|r| r.owner.as_ref())
@@ -317,9 +364,31 @@ fn owner_of(
     }
 }
 
-fn send_attachments(api: &Confluence, page: &Page, id: &str, names: &[String]) -> Result<()> {
-    for attachment in page.attachments.iter().filter(|a| names.contains(&a.name)) {
-        api.attach(id, &attachment.name, &attachment.bytes()?)?;
+/// Sends the attachments of `step` to the page `id`.
+/// An attachment that `remote` has under the same name gets its data replaced.
+/// The other attachments are added.
+fn send_attachments(
+    api: &Confluence,
+    page: &Page,
+    step: &Step,
+    remote: Option<&Remote>,
+    id: &str,
+) -> Result<()> {
+    for attachment in page
+        .attachments
+        .iter()
+        .filter(|a| step.attachments.contains(&a.name))
+    {
+        let existing = remote
+            .and_then(|r| r.attachments.iter().find(|x| x.title == attachment.name))
+            .map(|x| x.id.as_str());
+        api.attach(
+            id,
+            existing,
+            &attachment.name,
+            &attachment.bytes()?,
+            &attachment.hash,
+        )?;
     }
     Ok(())
 }
@@ -403,11 +472,12 @@ fn write(
     parent: Option<&str>,
     outcome: &mut Outcome,
 ) -> Result<String> {
-    let all: Vec<String> = page.attachments.iter().map(|a| a.name.clone()).collect();
+    // The attachments are sent before the property is written.
+    // A property never holds the hash of a page whose attachments were not all sent.
     match &step.change {
         Change::Create => {
             let created = api.create(&page.title, &page.body, parent)?;
-            send_attachments(api, page, &created.id, &all)?;
+            send_attachments(api, page, step, None, &created.id)?;
             send_labels(api, &created.id, step)?;
             let owner = owner_of(tree, page, step, created.version, None);
             api.mark(&created.id, &owner, false)?;
@@ -418,8 +488,8 @@ fn write(
             let remote = step.remote.as_ref().expect("a written page has a remote");
             let version = remote.version + 1;
             let owner = owner_of(tree, page, step, version, Some(remote));
+            send_attachments(api, page, step, Some(remote), &remote.id)?;
             api.mark(&remote.id, &owner, remote.owner.is_some())?;
-            send_attachments(api, page, &remote.id, &step.attachments)?;
             send_labels(api, &remote.id, step)?;
             api.update(&remote.id, version, &page.title, &page.body, parent)?;
             outcome.updated += 1;
@@ -431,7 +501,7 @@ fn write(
                 .as_ref()
                 .expect("an unchanged page has a remote");
             if !step.attachments.is_empty() || step.labels_change() {
-                send_attachments(api, page, &remote.id, &step.attachments)?;
+                send_attachments(api, page, step, Some(remote), &remote.id)?;
                 send_labels(api, &remote.id, step)?;
                 let owner = owner_of(tree, page, step, remote.version, Some(remote));
                 api.mark(&remote.id, &owner, true)?;
@@ -495,14 +565,26 @@ fn order(
     Ok(())
 }
 
-/// A line that says what the plan does to a page, with the labels it adds and removes.
+/// A line that says what the plan does to a page.
+/// It names the attachments to send in brackets, then the labels it adds and removes.
 pub fn describe(tree: &Tree, step: &Step) -> String {
     let page = &tree.pages[step.page];
+    let files = (!step.attachments.is_empty())
+        .then(|| format!("attachments [{}]", step.attachments.join(" ")));
     let mut what = match (&step.conflict, &step.change) {
         (Some(reason), _) => format!("conflict  {reason}"),
-        (None, Change::Create) => "create".to_string(),
-        (None, Change::Adopt(_)) => "adopt".to_string(),
-        (None, Change::Redo) => "update    interrupted push".to_string(),
+        (None, Change::Create) => match &files {
+            Some(files) => format!("create    {files}"),
+            None => "create".to_string(),
+        },
+        (None, Change::Adopt(_)) => match &files {
+            Some(files) => format!("adopt     {files}"),
+            None => "adopt".to_string(),
+        },
+        (None, Change::Redo) => match &files {
+            Some(files) => format!("update    interrupted push, {files}"),
+            None => "update    interrupted push".to_string(),
+        },
         (
             None,
             Change::Update {
@@ -511,28 +593,26 @@ pub fn describe(tree: &Tree, step: &Step) -> String {
                 parent,
             },
         ) => {
-            let mut parts = Vec::new();
+            let mut parts: Vec<String> = Vec::new();
             if *title {
-                parts.push("title");
+                parts.push("title".into());
             }
             if *body {
-                parts.push("body");
+                parts.push("body".into());
             }
             if *parent {
-                parts.push("parent");
+                parts.push("parent".into());
             }
+            parts.extend(files);
             if step.labels_change() {
-                parts.push("labels");
+                parts.push("labels".into());
             }
             format!("update    {}", parts.join(", "))
         }
         (None, Change::Unchanged) => {
-            let mut parts = Vec::new();
-            if !step.attachments.is_empty() {
-                parts.push("attachments");
-            }
+            let mut parts: Vec<String> = files.into_iter().collect();
             if step.labels_change() {
-                parts.push("labels");
+                parts.push("labels".into());
             }
             if parts.is_empty() {
                 "unchanged".to_string()
@@ -603,11 +683,11 @@ mod tests {
                 id: page.into(),
                 hash: "h".into(),
                 version: pushed,
-                attachments: BTreeMap::new(),
                 labels: Vec::new(),
                 property_version: 1,
             }),
             labels: Vec::new(),
+            attachments: Vec::new(),
         }
     }
 
@@ -712,6 +792,134 @@ mod tests {
         assert_eq!(step.change, Change::Create);
         assert_eq!(step.add_labels, ["a", "b"]);
         assert_eq!(describe(&t, &step), "create [+a +b]  A (page:a)");
+    }
+
+    fn with_attachment(mut p: Page, name: &str, hash: &str) -> Page {
+        p.attachments.push(super::super::export::Attachment {
+            name: name.into(),
+            path: Default::default(),
+            drawn: Some(String::new()),
+            file: String::new(),
+            hash: hash.into(),
+        });
+        p
+    }
+
+    fn attached(mut r: Remote, name: &str, comment: &str) -> Remote {
+        r.attachments.push(RemoteAttachment {
+            id: format!("att-{name}"),
+            title: name.into(),
+            comment: comment.into(),
+        });
+        r
+    }
+
+    #[test]
+    fn an_attachment_is_sent_unless_its_comment_holds_its_hash() {
+        let t = tree(vec![with_attachment(
+            page("page:a", "A", "h"),
+            "a.svg",
+            "x",
+        )]);
+        let r = remote("1", "A", 3, Some(("page:a", 3)));
+        let sent = |r: Remote| change(&t, &[r]).attachments;
+        assert!(sent(attached(r.clone(), "a.svg", "dkt sha256:x")).is_empty());
+        assert_eq!(
+            sent(attached(r.clone(), "a.svg", "dkt sha256:y")),
+            ["a.svg"]
+        );
+        assert_eq!(sent(attached(r.clone(), "a.svg", "")), ["a.svg"]);
+        assert_eq!(sent(attached(r.clone(), "a.svg", "x")), ["a.svg"]);
+        assert_eq!(
+            sent(attached(r.clone(), "b.svg", "dkt sha256:x")),
+            ["a.svg"]
+        );
+        assert_eq!(sent(r), ["a.svg"]);
+    }
+
+    #[test]
+    fn an_interrupted_push_sends_the_attachments_that_the_space_lacks() {
+        let t = tree(vec![with_attachment(
+            page("page:a", "A", "h"),
+            "a.svg",
+            "x",
+        )]);
+        let r = attached(remote("1", "A", 3, Some(("page:a", 4))), "a.svg", "");
+        let step = change(&t, &[r]);
+        assert_eq!(step.change, Change::Redo);
+        assert_eq!(
+            describe(&t, &step),
+            "update    interrupted push, attachments [a.svg]  A (page:a)"
+        );
+    }
+
+    #[test]
+    fn the_plan_lines_name_the_attachments_to_send() {
+        let mut p = with_attachment(page("page:a", "A", "h"), "a.svg", "x");
+        p = with_attachment(p, "b.png", "y");
+        p.labels = vec!["new".into()];
+        let t = tree(vec![p]);
+        let step = change(&t, &[]);
+        assert_eq!(
+            describe(&t, &step),
+            "create    attachments [a.svg b.png] [+new]  A (page:a)"
+        );
+        let mut r = remote("1", "A", 3, Some(("page:a", 3)));
+        r.labels = vec!["new".into()];
+        let r = attached(r, "a.svg", "dkt sha256:x");
+        let step = change(&t, std::slice::from_ref(&r));
+        assert_eq!(
+            describe(&t, &step),
+            "update    attachments [b.png]  A (page:a)"
+        );
+        let mut moved = r.clone();
+        moved.title = "Old".into();
+        moved.labels.clear();
+        let step = change(&t, &[moved]);
+        assert_eq!(
+            describe(&t, &step),
+            "update    title, attachments [b.png], labels [+new]  A (page:a)"
+        );
+        let mut hand = attached(remote("2", "A", 1, None), "a.svg", "dkt sha256:x");
+        hand.created_by = Some("someone".into());
+        let opts = Options {
+            adopt: true,
+            ..Options::default()
+        };
+        let step = plan(&t, &[hand], "me", None, &opts)
+            .unwrap()
+            .steps
+            .remove(0);
+        assert_eq!(
+            describe(&t, &step),
+            "adopt     attachments [b.png] [+new]  A (page:a)"
+        );
+    }
+
+    #[test]
+    fn the_attachments_are_read_for_the_pages_that_have_some() {
+        let t = tree(vec![
+            with_attachment(page("page:a", "A", "h"), "a.svg", "x"),
+            page("page:b", "B", "h"),
+        ]);
+        let mut remotes = vec![
+            remote("1", "A", 1, Some(("page:a", 1))),
+            remote("2", "B", 1, Some(("page:b", 1))),
+            remote("3", "C", 1, None),
+        ];
+        let mut asked = Vec::new();
+        read_attachments(&t, &mut remotes, &Options::default(), |id| {
+            asked.push(id.to_string());
+            Ok(vec![RemoteAttachment {
+                id: "att".into(),
+                title: "a.svg".into(),
+                comment: "dkt sha256:x".into(),
+            }])
+        })
+        .unwrap();
+        assert_eq!(asked, ["1"]);
+        assert_eq!(remotes[0].attachments.len(), 1);
+        assert!(remotes[1].attachments.is_empty());
     }
 
     #[test]

@@ -21,13 +21,29 @@ pub struct Page {
     pub created_by: String,
     pub status: String,
     pub props: HashMap<String, (Value, u64)>,
+    /// Each attachment as its identifier, its name and its data.
     pub attachments: Vec<(String, String, Vec<u8>)>,
+    /// The comment of each attachment, by its identifier.
+    pub comments: HashMap<String, String>,
     pub labels: Vec<String>,
 }
+
+/// A content of the space that is not a page: a folder, or another type.
+#[derive(Clone, Debug)]
+pub struct Content {
+    pub id: String,
+    pub kind: String,
+    pub title: String,
+}
+
+/// The identifier of the space in the REST API v2.
+pub const SPACE_ID: &str = "77";
 
 #[derive(Default)]
 pub struct State {
     pub pages: Vec<Page>,
+    /// The contents that are not pages.
+    pub others: Vec<Content>,
     pub order: Vec<String>,
     pub next: u64,
     /// The requests received, as `METHOD path`.
@@ -81,9 +97,23 @@ impl Fake {
             status: "current".into(),
             props: HashMap::new(),
             attachments: Vec::new(),
+            comments: HashMap::new(),
             labels: Vec::new(),
         });
         s.order.push(id.clone());
+        id
+    }
+
+    /// Adds a content that is not a page, such as a folder.
+    pub fn add_other(&self, kind: &str, title: &str) -> String {
+        let mut s = self.state.lock().unwrap();
+        s.next += 1;
+        let id = s.next.to_string();
+        s.others.push(Content {
+            id: id.clone(),
+            kind: kind.into(),
+            title: title.into(),
+        });
         id
     }
 
@@ -100,6 +130,43 @@ impl Fake {
         let mut s = self.state.lock().unwrap();
         let page = s.pages.iter_mut().find(|p| p.title == title).expect("page");
         page.labels.push(label.into());
+    }
+
+    /// Gives a page an attachment as a person would, or replaces the data and the comment of the one with this name.
+    pub fn set_attachment(&self, title: &str, name: &str, data: &[u8], comment: &str) {
+        let mut s = self.state.lock().unwrap();
+        s.next += 1;
+        let new_id = format!("att{}", s.next);
+        let page = s.pages.iter_mut().find(|p| p.title == title).expect("page");
+        let id = match page.attachments.iter_mut().find(|(_, n, _)| n == name) {
+            Some(a) => {
+                a.2 = data.to_vec();
+                a.0.clone()
+            }
+            None => {
+                page.attachments
+                    .push((new_id.clone(), name.into(), data.to_vec()));
+                new_id
+            }
+        };
+        page.comments.insert(id, comment.into());
+    }
+
+    /// Makes the property `dkt` of a page claim 1 more version than the page has.
+    /// The page then looks like a push wrote the property and stopped before the page.
+    pub fn mark_ahead(&self, title: &str) {
+        let mut s = self.state.lock().unwrap();
+        let page = s.pages.iter_mut().find(|p| p.title == title).expect("page");
+        let (value, _) = page.props.get_mut("dkt").expect("a property dkt");
+        let version = value["version"].as_u64().expect("a version");
+        value["version"] = json!(version + 1);
+    }
+
+    /// The comment of the attachment of a page that has this name.
+    pub fn comment(&self, title: &str, name: &str) -> Option<String> {
+        let page = self.page(title)?;
+        let (id, _, _) = page.attachments.iter().find(|(_, n, _)| n == name)?;
+        page.comments.get(id).cloned()
     }
 
     pub fn page(&self, title: &str) -> Option<Page> {
@@ -119,10 +186,16 @@ impl Fake {
             .collect()
     }
 
-    /// The titles under a page, in order.
+    /// The titles under a page or a folder, in order.
     pub fn children(&self, parent: Option<&str>) -> Vec<String> {
         let s = self.state.lock().unwrap();
-        let id = parent.and_then(|t| s.pages.iter().find(|p| p.title == t).map(|p| p.id.clone()));
+        let id = parent.and_then(|t| {
+            s.pages
+                .iter()
+                .find(|p| p.title == t)
+                .map(|p| p.id.clone())
+                .or_else(|| s.others.iter().find(|c| c.title == t).map(|c| c.id.clone()))
+        });
         s.order
             .iter()
             .filter_map(|i| s.pages.iter().find(|p| &p.id == i))
@@ -263,7 +336,12 @@ fn view(s: &State, p: &Page) -> Value {
     let mut ancestors = Vec::new();
     let mut at = p.parent.clone();
     while let Some(id) = at {
-        ancestors.insert(0, json!({"id": id}));
+        let kind = s
+            .others
+            .iter()
+            .find(|c| c.id == id)
+            .map_or("page", |c| c.kind.as_str());
+        ancestors.insert(0, json!({"id": id, "type": kind}));
         at = s
             .pages
             .iter()
@@ -292,6 +370,29 @@ fn view(s: &State, p: &Page) -> Value {
             "labels": {"results": p.labels.iter().map(|l| json!({"prefix": "global", "name": l})).collect::<Vec<_>>()},
         },
         "body": {"storage": {"value": p.body}},
+    })
+}
+
+fn is_folder(s: &State, id: Option<&str>) -> bool {
+    s.others
+        .iter()
+        .any(|c| Some(c.id.as_str()) == id && c.kind == "folder")
+}
+
+/// Whether a page or a folder of the space has this identifier.
+fn is_parent(s: &State, id: &str) -> bool {
+    is_folder(s, Some(id)) || s.pages.iter().any(|p| p.id == id && p.status == "current")
+}
+
+/// A page as the REST API v2 answers it.
+fn view_v2(p: &Page) -> Value {
+    json!({
+        "id": p.id,
+        "status": p.status,
+        "title": p.title,
+        "spaceId": SPACE_ID,
+        "parentId": p.parent,
+        "version": {"number": p.version},
     })
 }
 
@@ -344,6 +445,12 @@ fn route(s: &mut State, r: &Request) -> (u16, Value) {
         }
         ("POST", ["rest", "api", "content"]) => {
             let b = json_body();
+            if is_folder(s, b["ancestors"][0]["id"].as_str()) {
+                return (
+                    400,
+                    json!({"message": "v1 does not take a folder as ancestor"}),
+                );
+            }
             let title = b["title"].as_str().unwrap_or_default().to_string();
             if s.pages
                 .iter()
@@ -369,6 +476,7 @@ fn route(s: &mut State, r: &Request) -> (u16, Value) {
                 status: "current".into(),
                 props: HashMap::new(),
                 attachments: Vec::new(),
+                comments: HashMap::new(),
                 labels: Vec::new(),
             };
             let out = view(s, &page);
@@ -382,10 +490,30 @@ fn route(s: &mut State, r: &Request) -> (u16, Value) {
             .find(|p| p.id == *id && p.status == "current")
         {
             Some(p) => (200, view(s, p)),
-            None => (404, json!({"message": "not found"})),
+            None => match s.others.iter().find(|c| c.id == *id) {
+                Some(c) => (
+                    200,
+                    json!({
+                        "id": c.id,
+                        "type": c.kind,
+                        "title": c.title,
+                        "version": {"number": 1},
+                        "ancestors": [],
+                        "history": {"createdBy": {"accountId": "someone"}},
+                        "metadata": {"properties": {}, "labels": {"results": []}},
+                    }),
+                ),
+                None => (404, json!({"message": "not found"})),
+            },
         },
         ("PUT", ["rest", "api", "content", id]) => {
             let b = json_body();
+            if is_folder(s, b["ancestors"][0]["id"].as_str()) {
+                return (
+                    400,
+                    json!({"message": "v1 does not take a folder as ancestor"}),
+                );
+            }
             let Some(i) = s
                 .pages
                 .iter()
@@ -481,7 +609,17 @@ fn route(s: &mut State, r: &Request) -> (u16, Value) {
             (200, json!({"results": kids}))
         }
         ("GET", ["rest", "api", "content", id, "child", "attachment"]) => {
-            let name = r.query.get("filename").cloned().unwrap_or_default();
+            let limit: usize = r
+                .query
+                .get("limit")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(25);
+            let start: usize = r
+                .query
+                .get("start")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0);
+            let name = r.query.get("filename");
             let found: Vec<Value> = s
                 .pages
                 .iter()
@@ -489,8 +627,10 @@ fn route(s: &mut State, r: &Request) -> (u16, Value) {
                 .map(|p| {
                     p.attachments
                         .iter()
-                        .filter(|(_, n, _)| *n == name)
-                        .map(|(a, n, _)| json!({"id": a, "title": n}))
+                        .filter(|(_, n, _)| name.is_none_or(|name| n == name))
+                        .map(|(a, n, _)| attachment_view(p, a, n))
+                        .skip(start)
+                        .take(limit)
                         .collect()
                 })
                 .unwrap_or_default();
@@ -520,7 +660,113 @@ fn route(s: &mut State, r: &Request) -> (u16, Value) {
             p.labels.retain(|l| *l != name);
             (204, Value::Null)
         }
+        ("GET", ["api", "v2", "folders", id]) => {
+            match s.others.iter().find(|c| c.id == *id && c.kind == "folder") {
+                Some(c) => (
+                    200,
+                    json!({
+                        "id": c.id,
+                        "type": "folder",
+                        "title": c.title,
+                        "spaceId": SPACE_ID,
+                        "parentId": null,
+                        "parentType": null,
+                        "position": 0,
+                        "version": {"number": 1},
+                    }),
+                ),
+                None => (404, json!({"message": "not found"})),
+            }
+        }
+        ("POST", ["api", "v2", "pages"]) => {
+            let b = json_body();
+            let title = b["title"].as_str().unwrap_or_default().to_string();
+            let parent = b["parentId"].as_str().unwrap_or_default().to_string();
+            if b["spaceId"].as_str() != Some(SPACE_ID)
+                || b["status"] != "current"
+                || b["body"]["representation"] != "storage"
+                || !is_parent(s, &parent)
+            {
+                return (400, json!({"message": "invalid page"}));
+            }
+            if s.pages
+                .iter()
+                .any(|p| p.title == title && p.status == "current")
+            {
+                return (
+                    400,
+                    json!({"message": "A page with this title already exists"}),
+                );
+            }
+            s.next += 1;
+            let id = s.next.to_string();
+            let page = Page {
+                id: id.clone(),
+                title,
+                parent: Some(parent),
+                version: 1,
+                body: b["body"]["value"].as_str().unwrap_or_default().into(),
+                created_by: "acc-1".into(),
+                status: "current".into(),
+                props: HashMap::new(),
+                attachments: Vec::new(),
+                comments: HashMap::new(),
+                labels: Vec::new(),
+            };
+            let out = view_v2(&page);
+            s.pages.push(page);
+            s.order.push(id);
+            (200, out)
+        }
+        ("PUT", ["api", "v2", "pages", id]) => {
+            let b = json_body();
+            let parent = b["parentId"].as_str().unwrap_or_default().to_string();
+            if b["id"].as_str() != Some(*id)
+                || b["status"] != "current"
+                || b["body"]["representation"] != "storage"
+                || !is_parent(s, &parent)
+            {
+                return (400, json!({"message": "invalid page"}));
+            }
+            let Some(i) = s
+                .pages
+                .iter()
+                .position(|p| p.id == *id && p.status == "current")
+            else {
+                return (404, json!({"message": "not found"}));
+            };
+            let number = b["version"]["number"].as_u64().unwrap_or(0);
+            if number != s.pages[i].version + 1 {
+                return (409, json!({"message": "version conflict"}));
+            }
+            let p = &mut s.pages[i];
+            p.version = number;
+            p.title = b["title"].as_str().unwrap_or_default().into();
+            p.body = b["body"]["value"].as_str().unwrap_or_default().into();
+            p.parent = Some(parent);
+            let out = view_v2(p);
+            (200, out)
+        }
         ("POST", ["rest", "api", "content", id, "child", "attachment"]) => attach(s, r, id, None),
+        ("PUT", ["rest", "api", "content", id, "child", "attachment"]) if cloud(r) => {
+            let name = self::parts(r)
+                .into_iter()
+                .find(|(n, _, _)| n == "file")
+                .and_then(|(_, f, _)| f)
+                .unwrap_or_default();
+            let found = s
+                .pages
+                .iter()
+                .find(|p| p.id == *id)
+                .and_then(|p| p.attachments.iter().find(|(_, n, _)| *n == name))
+                .map(|(a, _, _)| a.clone());
+            let (status, answer) = attach(s, r, id, found.as_deref());
+            match answer.get("results") {
+                Some(_) => (status, answer),
+                None if status == 200 => (status, json!({"results": [answer]})),
+                None => (status, answer),
+            }
+        }
         (
             "POST",
             [
@@ -533,7 +779,13 @@ fn route(s: &mut State, r: &Request) -> (u16, Value) {
                 aid,
                 "data",
             ],
-        ) => attach(s, r, id, Some(aid)),
+        ) => {
+            // Confluence Cloud answered 400 with an empty body to this request.
+            if cloud(r) {
+                return (400, Value::Null);
+            }
+            attach(s, r, id, Some(aid))
+        }
         _ => (
             404,
             json!({"message": format!("no route {} {}", r.method, r.path)}),
@@ -541,37 +793,102 @@ fn route(s: &mut State, r: &Request) -> (u16, Value) {
     }
 }
 
+/// Whether the request comes with the account of Confluence Cloud.
+fn cloud(r: &Request) -> bool {
+    r.headers
+        .get("authorization")
+        .is_some_and(|h| h.starts_with("Basic "))
+}
+
+/// An attachment as the listing of a page answers it.
+fn attachment_view(p: &Page, id: &str, name: &str) -> Value {
+    let comment = p.comments.get(id).cloned().unwrap_or_default();
+    json!({
+        "id": id,
+        "type": "attachment",
+        "title": name,
+        "metadata": {"comment": comment},
+        "version": {"number": 1, "message": comment},
+    })
+}
+
+/// The parts of a multipart body, as their name, their file name and their data.
+fn parts(r: &Request) -> Vec<(String, Option<String>, Vec<u8>)> {
+    let Some(boundary) = r
+        .headers
+        .get("content-type")
+        .and_then(|t| t.split("boundary=").nth(1))
+    else {
+        return Vec::new();
+    };
+    let text = String::from_utf8_lossy(&r.body).into_owned();
+    let delimiter = format!("--{boundary}");
+    let attribute = |head: &str, key: &str| {
+        head.split(&format!("{key}=\""))
+            .nth(1)
+            .and_then(|t| t.split('"').next())
+            .map(str::to_string)
+    };
+    text.split(delimiter.as_str())
+        .filter_map(|part| {
+            let part = part.strip_prefix("\r\n")?;
+            let (head, data) = part.split_once("\r\n\r\n")?;
+            let data = data.strip_suffix("\r\n").unwrap_or(data);
+            Some((
+                attribute(head, " name")?,
+                attribute(head, "filename"),
+                data.as_bytes().to_vec(),
+            ))
+        })
+        .collect()
+}
+
+/// Adds an attachment to the page `id`, or replaces the data of the attachment `existing`.
+/// An addition answers a list, a replacement answers the attachment alone.
 fn attach(s: &mut State, r: &Request, id: &str, existing: Option<&str>) -> (u16, Value) {
-    if r.headers.get("x-atlassian-token").map(String::as_str) != Some("nocheck") {
+    if r.headers.get("x-atlassian-token").map(String::as_str) != Some("no-check") {
         return (403, json!({"message": "XSRF check failed"}));
     }
-    let text = String::from_utf8_lossy(&r.body).into_owned();
-    let name = text
-        .split("filename=\"")
-        .nth(1)
-        .and_then(|t| t.split('"').next())
-        .unwrap_or_default()
-        .to_string();
-    let data = text
-        .split("\r\n\r\n")
-        .nth(2)
-        .map(|t| t.rsplit_once("\r\n--").map_or(t, |(d, _)| d))
-        .unwrap_or_default()
-        .as_bytes()
-        .to_vec();
+    let parts = parts(r);
+    let Some((_, Some(name), data)) = parts.iter().find(|(n, _, _)| n == "file").cloned() else {
+        return (400, json!({"message": "no file"}));
+    };
+    let comment = parts
+        .iter()
+        .find(|(n, _, _)| n == "comment")
+        .map(|(_, _, c)| String::from_utf8_lossy(c).into_owned())
+        .unwrap_or_default();
     s.next += 1;
-    let new_id = s.next.to_string();
+    let new_id = format!("att{}", s.next);
     let Some(p) = s.pages.iter_mut().find(|p| p.id == id) else {
         return (404, json!({}));
     };
-    match existing {
+    let taken = p.attachments.iter().any(|(_, n, _)| *n == name);
+    let aid = match existing {
         Some(aid) => match p.attachments.iter_mut().find(|(a, _, _)| a == aid) {
-            Some(a) => a.2 = data,
+            Some(a) => {
+                a.2 = data;
+                aid.to_string()
+            }
             None => return (404, json!({})),
         },
-        None => p.attachments.push((format!("att{new_id}"), name, data)),
+        None if taken => {
+            return (
+                400,
+                json!({"message": format!("Cannot add a new attachment with same file name as an existing attachment: {name}")}),
+            );
+        }
+        None => {
+            p.attachments.push((new_id.clone(), name.clone(), data));
+            new_id
+        }
+    };
+    p.comments.insert(aid.clone(), comment);
+    let view = attachment_view(p, &aid, &name);
+    match existing {
+        Some(_) => (200, view),
+        None => (200, json!({"results": [view]})),
     }
-    (200, json!({"results": []}))
 }
 
 // What the tests of the commands share.
@@ -652,6 +969,34 @@ pub fn dkt(dir: &TempDir, args: &[&str], token: &str) -> Output {
         .arg(dir.config())
         .env("DKT_CONFLUENCE_TOKEN", token)
         .env_remove("DKT_CONFLUENCE_USER")
+        .env("NETRC", dir.0.join("no-netrc"))
+        .stdin(std::process::Stdio::null())
+        .output()
+        .expect("run dkt")
+}
+
+/// Makes the site go to Confluence Cloud, under the content `parent`.
+pub fn on_cloud_under(dir: &TempDir, parent: &str) {
+    let config = std::fs::read_to_string(dir.config()).expect("read the properties");
+    dir.file(
+        "dkt.toml",
+        config
+            .replace(
+                "kind = \"datacenter\"\n",
+                &format!("kind = \"cloud\"\nparent = \"{parent}\"\n"),
+            )
+            .as_bytes(),
+    );
+}
+
+/// Runs `dkt confluence` with the account and the token of Confluence Cloud.
+pub fn dkt_cloud(dir: &TempDir, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_dkt"))
+        .arg("confluence")
+        .args(args)
+        .arg(dir.config())
+        .env("DKT_CONFLUENCE_TOKEN", TOKEN)
+        .env("DKT_CONFLUENCE_USER", "me@example.org")
         .env("NETRC", dir.0.join("no-netrc"))
         .stdin(std::process::Stdio::null())
         .output()
