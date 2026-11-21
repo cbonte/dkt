@@ -121,13 +121,14 @@ fn connect(args: &Connect) -> Result<Session> {
     })
 }
 
-fn options(args: &PushArgs) -> Options {
+fn options(args: &PushArgs, session: &Session) -> Options {
     Options {
         overwrite: args.overwrite,
         adopt: args.adopt,
         adopt_ids: args.adopt_id.clone(),
         orphans: args.orphans,
         only: args.only.clone(),
+        kind: session.settings.kind,
     }
 }
 
@@ -183,7 +184,7 @@ pub fn run(args: &Args) -> Result<ExitCode> {
             let session = connect(&push.connect)?;
             let tree = export::build(&push.connect.config, push.connect.render.as_deref())?;
             warn(&tree);
-            let plan = plan_of(&session, &tree, &options(push))?;
+            let plan = plan_of(&session, &tree, &options(push, &session))?;
             print(&tree, &plan);
             if plan.conflicts() > 0 {
                 bail!("{} page(s) conflict", plan.conflicts());
@@ -193,7 +194,7 @@ pub fn run(args: &Args) -> Result<ExitCode> {
             let session = connect(&push.connect)?;
             let tree = export::build(&push.connect.config, push.connect.render.as_deref())?;
             warn(&tree);
-            let opts = options(push);
+            let opts = options(push, &session);
             let plan = plan_of(&session, &tree, &opts)?;
             let outcome = sync::apply(
                 &session.api,

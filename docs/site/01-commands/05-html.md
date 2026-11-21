@@ -299,15 +299,15 @@ A document can carry notes for the site in HTML comments, which GitHub does not 
 A comment is an annotation when it starts with `site:` and a kind.  
 The kind sets what it applies to.
 
-| Kind               | Applies to                       | Keys and flags                                                                                                                                |
-| ------------------ | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `page`             | the page, wherever it is written | `title`, `description`, `nav-title`, `weight`, `template`, `data-NAME`, `if`, `labels` for Confluence, flags `hide`, `no-search` and `slides` |
-| `figure`           | the place where it is written    | `src`, `dark`, `alt`, `caption`, `title`                                                                                                      |
-| `replace` to `end` | the blocks between them          | the keys of `figure`, and the blocks give way to its figure                                                                                   |
-| `alias`            | the section it is written in     | `words`, the words that find the section in a search                                                                                          |
-| `widget` to `end`  | the blocks between them          | the name of a [widget](../04-widgets/01-widgets.md), `id`, and `answer` for a quiz                                                            |
-| `light`            | the step of a scene it is in     | the ids of the parts that the step lights, `-id` to turn one off, `-*` to turn all off                                                        |
-| `if` to `end if`   | the blocks between them          | the names of the [conditions](../03-site/09-conditions.md) a reader needs to see them                                                         |
+| Kind               | Applies to                       | Keys and flags                                                                                                                                            |
+| ------------------ | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `page`             | the page, wherever it is written | `title`, `description`, `nav-title`, `weight`, `template`, `data-NAME`, `if`, `labels` and `width` for Confluence, flags `hide`, `no-search` and `slides` |
+| `figure`           | the place where it is written    | `src`, `dark`, `alt`, `caption`, `title`                                                                                                                  |
+| `replace` to `end` | the blocks between them          | the keys of `figure`, and the blocks give way to its figure                                                                                               |
+| `alias`            | the section it is written in     | `words`, the words that find the section in a search                                                                                                      |
+| `widget` to `end`  | the blocks between them          | the name of a [widget](../04-widgets/01-widgets.md), `id`, and `answer` for a quiz                                                                        |
+| `light`            | the step of a scene it is in     | the ids of the parts that the step lights, `-id` to turn one off, `-*` to turn all off                                                                    |
+| `if` to `end if`   | the blocks between them          | the names of the [conditions](../03-site/09-conditions.md) a reader needs to see them                                                                     |
 
 ```
 <!-- site: page title="The tour" nav-title="Tour" weight=2 -->

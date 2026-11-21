@@ -4,9 +4,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use anyhow::{Result, anyhow, bail};
 
-use super::api::{Confluence, Owner, Remote, RemoteAttachment};
+use super::api::{Confluence, Owner, Property, Remote, RemoteAttachment, appearance};
 use super::export::{Page, Tree};
-use super::settings::Kind;
+use super::settings::{Kind, Width};
 
 /// What to do with the pages that the site no longer holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, clap::ValueEnum)]
@@ -31,6 +31,8 @@ pub struct Options {
     pub orphans: Orphans,
     /// The pages to write, by path or `section:NAME`. All of them when empty.
     pub only: Vec<String>,
+    /// The Confluence the pages go to.
+    pub kind: Kind,
 }
 
 /// What a push does to a page.
@@ -63,6 +65,8 @@ pub struct Step {
     pub add_labels: Vec<String>,
     /// The labels that dkt added before and that the site no longer asks for.
     pub remove_labels: Vec<String>,
+    /// The width to write, none when the page keeps the width it has.
+    pub width: Option<Width>,
 }
 
 impl Step {
@@ -128,6 +132,20 @@ pub fn read_attachments(
         }
     }
     Ok(())
+}
+
+/// The width to write to `page`, none when it keeps the width that `remote` has.
+/// Only Confluence Cloud keeps a width.
+/// A page whose 2 properties of the width both hold the value of its width keeps it.
+/// A page without remote takes its width.
+fn width_change(page: &Page, remote: Option<&Remote>, kind: Kind) -> Option<Width> {
+    let width = page.width.filter(|_| kind == Kind::Cloud)?;
+    let held = remote.is_some_and(|r| {
+        r.appearance
+            .iter()
+            .all(|p| p.as_ref().is_some_and(|p| p.value == appearance(width)))
+    });
+    (!held).then_some(width)
 }
 
 /// The labels of `page` that `remote` lacks.
@@ -232,11 +250,13 @@ pub fn plan(
                     attachments: missing_attachments(page, None),
                     add_labels: page.labels.clone(),
                     remove_labels: Vec::new(),
+                    width: width_change(page, None, opts.kind),
                 };
                 if let Some(remote) = adopted {
                     step.change = Change::Adopt(remote.id.clone());
                     step.attachments = missing_attachments(page, Some(remote));
                     step.add_labels = missing_labels(page, Some(remote));
+                    step.width = width_change(page, Some(remote), opts.kind);
                     step.remote = Some(remote.clone());
                 } else if let Some(remote) = same_title {
                     let mine = remote.owner.as_ref().is_some_and(|o| o.site == tree.site);
@@ -248,6 +268,7 @@ pub fn plan(
                         step.change = Change::Adopt(remote.id.clone());
                         step.attachments = missing_attachments(page, Some(remote));
                         step.add_labels = missing_labels(page, Some(remote));
+                        step.width = width_change(page, Some(remote), opts.kind);
                         step.remote = Some(remote.clone());
                     } else {
                         step.conflict = Some(if mine {
@@ -300,6 +321,7 @@ fn owned_step(
             .filter(|l| !page.labels.contains(l) && remote.labels.contains(l))
             .cloned()
             .collect(),
+        width: width_change(page, Some(remote), opts.kind),
     };
     if remote.version > owner.version && !opts.overwrite {
         step.conflict = Some("a person edited the page since the last push".into());
@@ -393,6 +415,14 @@ fn send_attachments(
     Ok(())
 }
 
+/// Writes the width of `step` to the page `id`, whose properties of the width are `held`.
+fn send_width(api: &Confluence, id: &str, step: &Step, held: &[Option<Property>; 2]) -> Result<()> {
+    match step.width {
+        Some(width) => api.set_width(id, width, held),
+        None => Ok(()),
+    }
+}
+
 fn send_labels(api: &Confluence, id: &str, step: &Step) -> Result<()> {
     api.add_labels(id, &step.add_labels)?;
     for label in &step.remove_labels {
@@ -474,6 +504,9 @@ fn write(
 ) -> Result<String> {
     // The attachments are sent before the property is written.
     // A property never holds the hash of a page whose attachments were not all sent.
+    //
+    // The width is written last, once the page exists and holds its body.
+    // Its properties do not change the version of the page.
     match &step.change {
         Change::Create => {
             let created = api.create(&page.title, &page.body, parent)?;
@@ -481,6 +514,7 @@ fn write(
             send_labels(api, &created.id, step)?;
             let owner = owner_of(tree, page, step, created.version, None);
             api.mark(&created.id, &owner, false)?;
+            send_width(api, &created.id, step, &created.appearance)?;
             outcome.created += 1;
             Ok(created.id)
         }
@@ -492,6 +526,7 @@ fn write(
             api.mark(&remote.id, &owner, remote.owner.is_some())?;
             send_labels(api, &remote.id, step)?;
             api.update(&remote.id, version, &page.title, &page.body, parent)?;
+            send_width(api, &remote.id, step, &remote.appearance)?;
             outcome.updated += 1;
             Ok(remote.id.clone())
         }
@@ -505,6 +540,9 @@ fn write(
                 send_labels(api, &remote.id, step)?;
                 let owner = owner_of(tree, page, step, remote.version, Some(remote));
                 api.mark(&remote.id, &owner, true)?;
+            }
+            send_width(api, &remote.id, step, &remote.appearance)?;
+            if !step.attachments.is_empty() || step.labels_change() || step.width.is_some() {
                 outcome.updated += 1;
             } else {
                 outcome.unchanged += 1;
@@ -567,6 +605,8 @@ fn order(
 
 /// A line that says what the plan does to a page.
 /// It names the attachments to send in brackets, then the labels it adds and removes.
+/// An `update` line names the width when it changes.
+/// A line that writes the whole page, `create`, `adopt` or an interrupted push, does not name it.
 pub fn describe(tree: &Tree, step: &Step) -> String {
     let page = &tree.pages[step.page];
     let files = (!step.attachments.is_empty())
@@ -604,6 +644,9 @@ pub fn describe(tree: &Tree, step: &Step) -> String {
                 parts.push("parent".into());
             }
             parts.extend(files);
+            if step.width.is_some() {
+                parts.push("width".into());
+            }
             if step.labels_change() {
                 parts.push("labels".into());
             }
@@ -611,6 +654,9 @@ pub fn describe(tree: &Tree, step: &Step) -> String {
         }
         (None, Change::Unchanged) => {
             let mut parts: Vec<String> = files.into_iter().collect();
+            if step.width.is_some() {
+                parts.push("width".into());
+            }
             if step.labels_change() {
                 parts.push("labels".into());
             }
@@ -659,6 +705,7 @@ mod tests {
             hash: hash.into(),
             content: hash.into(),
             labels: Vec::new(),
+            width: None,
             attachments: Vec::new(),
         }
     }
@@ -688,6 +735,7 @@ mod tests {
             }),
             labels: Vec::new(),
             attachments: Vec::new(),
+            appearance: [None, None],
         }
     }
 
@@ -920,6 +968,54 @@ mod tests {
         assert_eq!(asked, ["1"]);
         assert_eq!(remotes[0].attachments.len(), 1);
         assert!(remotes[1].attachments.is_empty());
+    }
+
+    /// `remote` with both properties of the width holding `value`.
+    fn wide(mut remote: Remote, value: &str) -> Remote {
+        let held = Some(Property {
+            value: value.into(),
+            version: 1,
+        });
+        remote.appearance = [held.clone(), held];
+        remote
+    }
+
+    #[test]
+    fn the_width_changes_when_a_property_lacks_its_value() {
+        let mut p = page("page:a", "A", "h");
+        p.width = Some(Width::Full);
+        let t = tree(vec![p]);
+        let r = remote("1", "A", 3, Some(("page:a", 3)));
+        let step = change(&t, &[wide(r.clone(), "full-width")]);
+        assert_eq!((step.change, step.width), (Change::Unchanged, None));
+        let step = change(&t, &[wide(r.clone(), "fixed-width")]);
+        assert_eq!(step.width, Some(Width::Full));
+        assert_eq!(describe(&t, &step), "update    width  A (page:a)");
+        let mut half = wide(r.clone(), "full-width");
+        half.appearance[1] = None;
+        assert_eq!(change(&t, &[half]).width, Some(Width::Full));
+        let step = change(&t, &[]);
+        assert_eq!(step.width, Some(Width::Full));
+        assert_eq!(describe(&t, &step), "create  A (page:a)");
+        let opts = Options {
+            kind: Kind::Datacenter,
+            ..Options::default()
+        };
+        let step = plan(&t, &[r], "me", None, &opts).unwrap().steps.remove(0);
+        assert_eq!((step.change, step.width), (Change::Unchanged, None));
+    }
+
+    #[test]
+    fn the_width_joins_the_parts_of_an_update_before_the_labels() {
+        let mut p = page("page:a", "A", "new");
+        p.width = Some(Width::Fixed);
+        p.labels = vec!["doc".into()];
+        let t = tree(vec![p]);
+        let step = change(&t, &[remote("1", "A", 3, Some(("page:a", 3)))]);
+        assert_eq!(
+            describe(&t, &step),
+            "update    body, width, labels [+doc]  A (page:a)"
+        );
     }
 
     #[test]

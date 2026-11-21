@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// Which Confluence the pages go to.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
@@ -14,6 +14,35 @@ pub enum Kind {
     Cloud,
     /// Confluence Data Center, reached with a personal access token.
     Datacenter,
+}
+
+/// The width of a page on Confluence Cloud.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(try_from = "String", rename_all = "lowercase")]
+pub enum Width {
+    /// The page fills the width of the window.
+    Full,
+    /// The page keeps the narrow column of the editor.
+    Fixed,
+}
+
+impl Width {
+    /// The width that `text` names, none for a word that names no width.
+    pub fn parse(text: &str) -> Option<Width> {
+        match text {
+            "full" => Some(Width::Full),
+            "fixed" => Some(Width::Fixed),
+            _ => None,
+        }
+    }
+}
+
+impl TryFrom<String> for Width {
+    type Error = String;
+
+    fn try_from(text: String) -> Result<Width, String> {
+        Width::parse(&text).ok_or_else(|| format!("width is \"full\" or \"fixed\", not \"{text}\""))
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -53,6 +82,9 @@ pub struct Pages {
     pub toc: bool,
     /// The address of the source of a page, where `{path}` stands for the path of its file.
     pub source: Option<String>,
+    /// The width of every page on Confluence Cloud.
+    /// None leaves the width of a page as the space has it.
+    pub width: Option<Width>,
 }
 
 /// What the properties file says of the pages.
@@ -75,6 +107,7 @@ pub fn pages(config: &Path) -> Result<Pages> {
 pub const PATH: &str = "{path}";
 
 /// The settings of the properties file.
+/// The keys that the pages take are checked too, so that a wrong value stops every command.
 pub fn read(config: &Path) -> Result<Settings> {
     let text = std::fs::read_to_string(config)
         .with_context(|| format!("cannot read {}", config.display()))?;
@@ -86,6 +119,7 @@ pub fn read(config: &Path) -> Result<Settings> {
     if settings.url.trim().is_empty() || settings.space.trim().is_empty() {
         bail!("[confluence] needs a url and a space");
     }
+    pages(config)?;
     Ok(settings)
 }
 
@@ -133,6 +167,22 @@ mod tests {
             .confluence
             .unwrap_or_default();
         assert!(none.labels.is_empty() && !none.toc && none.source.is_none());
+        assert!(none.width.is_none());
+    }
+
+    #[test]
+    fn the_width_is_full_or_fixed() {
+        let width = |text: &str| {
+            toml::from_str::<Loose>(&format!("[confluence]\nwidth = \"{text}\"\n"))
+                .map(|l| l.confluence.unwrap().width)
+        };
+        assert_eq!(width("full").unwrap(), Some(Width::Full));
+        assert_eq!(width("fixed").unwrap(), Some(Width::Fixed));
+        let error = width("wide").unwrap_err().to_string();
+        assert!(
+            error.contains("width is \"full\" or \"fixed\", not \"wide\""),
+            "{error}"
+        );
     }
 
     #[test]

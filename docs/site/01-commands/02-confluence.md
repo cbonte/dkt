@@ -29,6 +29,7 @@ The `[confluence]` table of the properties file says where the pages go.
 | `labels` | the labels of every page                                        |
 | `toc`    | `true` puts a table of contents at the top of a page            |
 | `source` | the address of the source of a page, with `{path}` for its file |
+| `width`  | `full` or `fixed`, the width of every page on Confluence Cloud  |
 
 Without `parent`, the pages of the site go to the root of the space.  
 The order of the pages at the root of a space is not set.
@@ -64,6 +65,38 @@ labels = ["recipes", "doc"]
 
 Every command stops on a label with a space or a character that Confluence refuses: `:`, `;`, `,`, `.`, `?`, `&`, `[`, `]`, `(`, `)`, `#`, `^`, `*`, `@`, `!`, `<`, `>`.  
 A section takes the labels of `labels` only.
+
+### Width
+
+A page takes the width of the key `width` of its `page` annotation, else the one of `width`.  
+The value is `full` or `fixed`.  
+Any other value stops every command.
+
+```
+[confluence]
+width = "full"
+```
+
+```
+<!-- site: page width="fixed" -->
+```
+
+| Width   | Value of both properties |
+| ------- | ------------------------ |
+| `full`  | `full-width`             |
+| `fixed` | `fixed-width`            |
+
+Confluence Cloud holds the width of a page in 2 content properties, `content-appearance-published` and `content-appearance-draft`.  
+`plan` and `push` read them with the pages.  
+A page keeps its width when both properties hold the value of its width.  
+A page without a width keeps the width it has in the space.  
+Confluence Data Center ignores the width and writes nothing.  
+A section takes the width of its index document, else the one of `width`.
+
+| Request                                 | Use                                       |
+| --------------------------------------- | ----------------------------------------- |
+| `POST /rest/api/content/ID/property`    | add a property that the page lacks        |
+| `PUT /rest/api/content/ID/property/KEY` | replace a property, at its version plus 1 |
 
 ### Top of a page
 
@@ -160,18 +193,20 @@ parent   3657662503 "2026" (folder)
 
 `plan` and `push` compare the pages of the site with the pages of the space.
 
-| Line                         | Meaning                                                              |
-| ---------------------------- | -------------------------------------------------------------------- |
-| `create`                     | the page does not exist                                              |
-| `update`                     | the title, the body, the parent, an attachment or the labels changed |
-| `update    interrupted push` | the last push of the page did not end                                |
-| `adopt`                      | an existing page becomes the page of the site                        |
-| `conflict`                   | the page cannot be written                                           |
-| `unchanged`                  | nothing to write                                                     |
-| `orphan`                     | a page the site no longer holds                                      |
+| Line                         | Meaning                                                                         |
+| ---------------------------- | ------------------------------------------------------------------------------- |
+| `create`                     | the page does not exist                                                         |
+| `update`                     | the title, the body, the parent, an attachment, the width or the labels changed |
+| `update    interrupted push` | the last push of the page did not end                                           |
+| `adopt`                      | an existing page becomes the page of the site                                   |
+| `conflict`                   | the page cannot be written                                                      |
+| `unchanged`                  | nothing to write                                                                |
+| `orphan`                     | a page the site no longer holds                                                 |
 
 A line that sends attachments names them in brackets after `attachments`.  
-A line that changes labels ends with them in brackets, `+` for a label added and `-` for a label removed.
+A line that changes labels ends with them in brackets, `+` for a label added and `-` for a label removed.  
+An `update` line names `width` when the width changes.  
+`create`, `adopt` and `update    interrupted push` write the whole page, and do not name the width.
 
 ```
 create    attachments [shot.png] [+guide]  Start (page:docs/start.md)
@@ -180,16 +215,20 @@ update    attachments [shot.png]  Start (page:docs/start.md)
 update    interrupted push, attachments [alerts-1.svg]  Pies (page:docs/pies.md)
 adopt     attachments [map.png]  Map (page:docs/map.md)
 update    labels [+pastry -baking]  Pies (page:docs/pies.md)
+update    width  Start (page:docs/start.md)
+update    body, width  Pies (page:docs/pies.md)
 ```
 
 A section is a page that lists its children.  
 A page is written under the page of its section.  
 Siblings follow their `weight`, then their title.
 
-`push` writes the pages, the attachments that changed, the labels and the order of the siblings.  
+`push` writes the pages, the attachments that changed, the labels, the width and the order of the siblings.  
 It writes nothing for a page that is unchanged.  
 A change of labels alone writes the labels and keeps the version of the page.  
 A change of attachments alone writes the attachments and keeps the version of the page.  
+A change of width alone writes the 2 properties of the width and keeps the version of the page.  
+The width is written after the page.  
 An attachment that a page no longer shows stays on the page.
 
 ### Attachments

@@ -6,11 +6,23 @@
 use anyhow::{Result, bail};
 use serde_json::{Value, json};
 
-use super::settings::{Kind, Settings};
+use super::settings::{Kind, Settings, Width};
 use crate::http::{Body, Client, multipart};
 
 /// The key of the property that marks a page as written by dkt.
 pub const PROPERTY: &str = "dkt";
+/// The keys of the 2 content properties that hold the width of a page on Confluence Cloud.
+/// The first one is the width of the published page, the second one that of its draft.
+pub const APPEARANCE: [&str; 2] = ["content-appearance-published", "content-appearance-draft"];
+
+/// The value that the properties of `APPEARANCE` hold for `width`.
+pub fn appearance(width: Width) -> &'static str {
+    match width {
+        Width::Full => "full-width",
+        Width::Fixed => "fixed-width",
+    }
+}
+
 /// The number of pages asked for at once.
 const BATCH: usize = 100;
 /// The start of the comment that dkt gives an attachment, followed by the SHA-256 of its file.
@@ -76,6 +88,31 @@ fn names(array: Option<&Value>) -> Vec<String> {
         .collect()
 }
 
+/// A content property of a page that holds a string.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Property {
+    /// The value, empty when it is not a string.
+    pub value: String,
+    /// The version of the property, which a replacement increases by 1.
+    pub version: u64,
+}
+
+impl Property {
+    fn read(property: &Value) -> Property {
+        Property {
+            value: property
+                .get("value")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
+            version: property
+                .pointer("/version/number")
+                .and_then(Value::as_u64)
+                .unwrap_or(1),
+        }
+    }
+}
+
 /// A page of the space.
 #[derive(Debug, Clone)]
 pub struct Remote {
@@ -91,6 +128,9 @@ pub struct Remote {
     /// The attachments of the page.
     /// Read only for a page that a page of the site with attachments may write.
     pub attachments: Vec<RemoteAttachment>,
+    /// The properties of `APPEARANCE`, in its order, none for a property the page lacks.
+    /// Read on Confluence Cloud only.
+    pub appearance: [Option<Property>; 2],
 }
 
 impl Remote {
@@ -125,6 +165,10 @@ impl Remote {
                 .filter_map(|l| Some(l.get("name")?.as_str()?.to_string()))
                 .collect(),
             attachments: Vec::new(),
+            appearance: APPEARANCE.map(|key| {
+                page.pointer(&format!("/metadata/properties/{key}"))
+                    .map(Property::read)
+            }),
         })
     }
 }
@@ -215,6 +259,17 @@ impl Confluence {
         }
     }
 
+    /// What a read of a page expands: `EXPAND`, and the properties of `APPEARANCE` on Confluence Cloud.
+    fn expand(&self) -> String {
+        let mut expand = EXPAND.to_string();
+        if self.settings.kind == Kind::Cloud {
+            for key in APPEARANCE {
+                expand.push_str(&format!(",metadata.properties.{key}"));
+            }
+        }
+        expand
+    }
+
     fn ok(&self, reply: crate::http::Reply, what: &str) -> Result<Value> {
         if !reply.is_success() {
             return Err(self.client.failure(&reply, what));
@@ -247,9 +302,11 @@ impl Confluence {
 
     /// A page by its identifier, none when there is no such page.
     pub fn page(&self, id: &str) -> Result<Option<Remote>> {
-        let reply = self
-            .client
-            .get(&format!("/rest/api/content/{}?expand={EXPAND}", query(id)))?;
+        let reply = self.client.get(&format!(
+            "/rest/api/content/{}?expand={}",
+            query(id),
+            self.expand()
+        ))?;
         if reply.status == 404 {
             return Ok(None);
         }
@@ -266,9 +323,11 @@ impl Confluence {
         let Some(id) = self.settings.parent.clone() else {
             return Ok(None);
         };
-        let reply = self
-            .client
-            .get(&format!("/rest/api/content/{}?expand={EXPAND}", query(&id)))?;
+        let reply = self.client.get(&format!(
+            "/rest/api/content/{}?expand={}",
+            query(&id),
+            self.expand()
+        ))?;
         if reply.status == 404 {
             bail!("the parent {id} that the pages go under does not exist");
         }
@@ -335,8 +394,9 @@ impl Confluence {
         let mut start = 0;
         loop {
             let path = format!(
-                "/rest/api/content?type=page&spaceKey={}&expand={EXPAND}&limit={BATCH}&start={start}",
-                query(&self.settings.space)
+                "/rest/api/content?type=page&spaceKey={}&expand={}&limit={BATCH}&start={start}",
+                query(&self.settings.space),
+                self.expand()
             );
             let answer = self.ok(self.client.get(&path)?, "listing the pages")?;
             let results = answer
@@ -431,25 +491,56 @@ impl Confluence {
         Ok(())
     }
 
-    /// Writes the property that marks a page, or replaces the one it has.
-    pub fn mark(&self, id: &str, owner: &Owner, existing: bool) -> Result<()> {
-        if existing {
-            self.send(
+    /// Writes the content property `key` of a page.
+    /// `version` is the version of the property that the page has, none when it has none.
+    /// An existing property is replaced at `version` + 1.
+    fn property(
+        &self,
+        id: &str,
+        key: &str,
+        value: Value,
+        version: Option<u64>,
+        what: &str,
+    ) -> Result<()> {
+        match version {
+            Some(version) => self.send(
                 "PUT",
-                &format!("/rest/api/content/{}/property/{PROPERTY}", query(id)),
-                json!({
-                    "key": PROPERTY,
-                    "value": owner.value(),
-                    "version": {"number": owner.property_version + 1},
-                }),
-                "marking a page",
-            )?;
-        } else {
-            self.send(
+                &format!("/rest/api/content/{}/property/{}", query(id), query(key)),
+                json!({"key": key, "value": value, "version": {"number": version + 1}}),
+                what,
+            )?,
+            None => self.send(
                 "POST",
                 &format!("/rest/api/content/{}/property", query(id)),
-                json!({"key": PROPERTY, "value": owner.value()}),
-                "marking a page",
+                json!({"key": key, "value": value}),
+                what,
+            )?,
+        };
+        Ok(())
+    }
+
+    /// Writes the property that marks a page, or replaces the one it has.
+    pub fn mark(&self, id: &str, owner: &Owner, existing: bool) -> Result<()> {
+        self.property(
+            id,
+            PROPERTY,
+            owner.value(),
+            existing.then_some(owner.property_version),
+            "marking a page",
+        )
+    }
+
+    /// Writes `width` to the 2 properties of `APPEARANCE` of a page.
+    /// `held` is what the page has of them, in the order of `APPEARANCE`.
+    /// The page keeps its version.
+    pub fn set_width(&self, id: &str, width: Width, held: &[Option<Property>; 2]) -> Result<()> {
+        for (key, property) in APPEARANCE.iter().zip(held) {
+            self.property(
+                id,
+                key,
+                json!(appearance(width)),
+                property.as_ref().map(|p| p.version),
+                "setting the width of a page",
             )?;
         }
         Ok(())

@@ -582,3 +582,192 @@ fn the_root_pages_under_a_folder_follow_their_weights() {
         writes(&fake)
     );
 }
+
+/// The keys of the 2 content properties that hold the width of a page on Confluence Cloud.
+const APPEARANCE: [&str; 2] = ["content-appearance-published", "content-appearance-draft"];
+
+/// The values of the 2 properties of the width of a page, with their versions.
+fn widths(fake: &Fake, title: &str) -> Vec<Option<(String, u64)>> {
+    let page = fake.page(title).unwrap();
+    APPEARANCE
+        .iter()
+        .map(|key| {
+            page.props
+                .get(*key)
+                .map(|(v, n)| (v.as_str().unwrap_or_default().to_string(), *n))
+        })
+        .collect()
+}
+
+/// The site on Confluence Cloud under a page, with `extra` in its `[confluence]` table.
+fn on_cloud(dir: &TempDir, fake: &Fake, extra: &str) {
+    site(dir, fake);
+    with_confluence(dir, extra);
+    let home = fake.add("Home", None, "someone");
+    on_cloud_under(dir, &home);
+}
+
+#[test]
+fn a_full_width_on_confluence_cloud_writes_both_properties_on_create() {
+    let fake = Fake::start(TOKEN);
+    let dir = TempDir::new("width-create");
+    on_cloud(&dir, &fake, "width = \"full\"\n");
+    let plan = ok(&dkt_cloud(&dir, &["plan"]));
+    assert!(plan.contains("create  Next (page:docs/next.md)"), "{plan}");
+    ok(&dkt_cloud(&dir, &["push"]));
+    for title in ["Guide", "Start", "Next", "Alone"] {
+        let full = Some(("full-width".to_string(), 1));
+        assert_eq!(widths(&fake, title), [full.clone(), full], "{title}");
+        assert_eq!(fake.page(title).unwrap().version, 1, "{title}");
+    }
+    fake.clear_log();
+    ok(&dkt_cloud(&dir, &["push"]));
+    assert_eq!(writes(&fake), Vec::<String>::new());
+    let plan = ok(&dkt_cloud(&dir, &["plan"]));
+    assert_eq!(plan.matches("unchanged").count(), 4, "{plan}");
+}
+
+#[test]
+fn a_change_of_width_alone_writes_the_2_properties_and_keeps_the_page() {
+    let fake = Fake::start(TOKEN);
+    let dir = TempDir::new("width-switch");
+    on_cloud(&dir, &fake, "width = \"full\"\n");
+    ok(&dkt_cloud(&dir, &["push"]));
+    let config = std::fs::read_to_string(dir.config()).unwrap();
+    dir.file(
+        "dkt.toml",
+        config
+            .replace("width = \"full\"", "width = \"fixed\"")
+            .as_bytes(),
+    );
+    let plan = ok(&dkt_cloud(&dir, &["plan"]));
+    assert!(
+        plan.contains("update    width  Alone (page:docs/alone.md)"),
+        "{plan}"
+    );
+    assert_eq!(plan.matches("update    width  ").count(), 4, "{plan}");
+    fake.clear_log();
+    ok(&dkt_cloud(&dir, &["push"]));
+    let alone = fake.page("Alone").unwrap();
+    assert_eq!(
+        writes(&fake)
+            .into_iter()
+            .filter(|l| l.contains(&format!("/content/{}/", alone.id)))
+            .collect::<Vec<_>>(),
+        APPEARANCE.map(|key| format!("PUT /rest/api/content/{}/property/{key}", alone.id))
+    );
+    assert_eq!(writes(&fake).len(), 8, "{:?}", writes(&fake));
+    for title in ["Guide", "Start", "Next", "Alone"] {
+        let fixed = Some(("fixed-width".to_string(), 2));
+        assert_eq!(widths(&fake, title), [fixed.clone(), fixed], "{title}");
+        assert_eq!(fake.page(title).unwrap().version, 1, "{title}");
+    }
+    fake.clear_log();
+    ok(&dkt_cloud(&dir, &["push"]));
+    assert_eq!(writes(&fake), Vec::<String>::new());
+}
+
+#[test]
+fn the_width_of_a_page_annotation_wins_over_the_settings() {
+    let fake = Fake::start(TOKEN);
+    let dir = TempDir::new("width-override");
+    on_cloud(&dir, &fake, "width = \"full\"\n");
+    dir.file(
+        "docs/next.md",
+        b"<!-- site: page width=\"fixed\" -->\n# Next\n\nSecond.\n",
+    );
+    ok(&dkt_cloud(&dir, &["push"]));
+    let fixed = Some(("fixed-width".to_string(), 1));
+    assert_eq!(widths(&fake, "Next"), [fixed.clone(), fixed]);
+    let full = Some(("full-width".to_string(), 1));
+    assert_eq!(widths(&fake, "Alone"), [full.clone(), full]);
+    dir.file(
+        "docs/alone.md",
+        b"<!-- site: page width=\"fixed\" -->\n# Alone\n\nNew text.\n",
+    );
+    let plan = ok(&dkt_cloud(&dir, &["plan"]));
+    assert!(
+        plan.contains("update    body, width  Alone (page:docs/alone.md)"),
+        "{plan}"
+    );
+    ok(&dkt_cloud(&dir, &["push"]));
+    let alone = fake.page("Alone").unwrap();
+    assert_eq!(alone.version, 2);
+    let fixed = Some(("fixed-width".to_string(), 2));
+    assert_eq!(widths(&fake, "Alone"), [fixed.clone(), fixed]);
+}
+
+#[test]
+fn without_a_width_a_push_writes_no_width_property() {
+    let fake = Fake::start(TOKEN);
+    let dir = TempDir::new("width-none");
+    on_cloud(&dir, &fake, "");
+    ok(&dkt_cloud(&dir, &["push"]));
+    for title in ["Guide", "Start", "Next", "Alone"] {
+        assert_eq!(widths(&fake, title), [None, None], "{title}");
+    }
+    assert!(
+        !writes(&fake)
+            .iter()
+            .any(|l| l.contains("content-appearance")),
+        "{:?}",
+        writes(&fake)
+    );
+    let plan = ok(&dkt_cloud(&dir, &["plan"]));
+    assert_eq!(plan.matches("unchanged").count(), 4, "{plan}");
+}
+
+#[test]
+fn a_data_center_ignores_the_width_without_a_message() {
+    let fake = Fake::start(TOKEN);
+    let dir = TempDir::new("width-datacenter");
+    site(&dir, &fake);
+    with_confluence(&dir, "width = \"full\"\n");
+    dir.file(
+        "docs/next.md",
+        b"<!-- site: page width=\"fixed\" -->\n# Next\n\nSecond.\n",
+    );
+    let out = dkt(&dir, &["push"], TOKEN);
+    ok(&out);
+    assert!(
+        !String::from_utf8_lossy(&out.stderr).contains("width"),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    for title in ["Guide", "Start", "Next", "Alone"] {
+        assert_eq!(widths(&fake, title), [None, None], "{title}");
+    }
+    let plan = ok(&dkt(&dir, &["plan"], TOKEN));
+    assert!(!plan.contains("width"), "{plan}");
+    assert_eq!(plan.matches("unchanged").count(), 4, "{plan}");
+}
+
+#[test]
+fn a_width_other_than_full_or_fixed_is_refused() {
+    let fake = Fake::start(TOKEN);
+    let dir = TempDir::new("width-invalid");
+    site(&dir, &fake);
+    with_confluence(&dir, "width = \"wide\"\n");
+    for args in [&["check"][..], &["plan"], &["push"], &["export"]] {
+        let error = err(&dkt(&dir, args, TOKEN));
+        assert!(
+            error.contains("width is \"full\" or \"fixed\", not \"wide\""),
+            "{args:?}: {error}"
+        );
+    }
+    assert!(fake.log().is_empty(), "{:?}", fake.log());
+    let config = std::fs::read_to_string(dir.config()).unwrap();
+    dir.file(
+        "dkt.toml",
+        config.replace("width = \"wide\"\n", "").as_bytes(),
+    );
+    dir.file(
+        "docs/alone.md",
+        b"<!-- site: page width=\"wide\" -->\n# Alone\n\nText.\n",
+    );
+    let error = err(&dkt(&dir, &["plan"], TOKEN));
+    assert!(
+        error.contains("page:docs/alone.md: width is \"full\" or \"fixed\", not \"wide\""),
+        "{error}"
+    );
+}

@@ -159,6 +159,7 @@ impl Kind {
                 "music",
                 "if",
                 "labels",
+                "width",
             ],
             Kind::Figure | Kind::Replace => &["src", "dark", "alt", "caption", "title"],
             Kind::End | Kind::Light | Kind::If | Kind::EndIf => &[],

@@ -1135,6 +1135,8 @@ pub struct Source {
     pub cond: Vec<String>,
     /// The labels that the `page` annotations of the document name.
     pub labels: Vec<String>,
+    /// The width that the `page` annotations of the document name, the last one when several do.
+    pub width: Option<String>,
 }
 
 /// A section of the site, as an export reads it.
@@ -1273,6 +1275,7 @@ pub fn layout(config: &Path, render: Option<&str>) -> Result<Layout> {
         }
         sources.push(Source {
             labels: page.labels,
+            width: page.width,
             src: entry.src.clone(),
             section: entry.section.clone(),
             title: meta.title,

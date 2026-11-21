@@ -8,6 +8,7 @@ use anyhow::{Context as _, Result, bail};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
+use super::settings::Width;
 use super::{Context, render_in};
 use crate::site;
 
@@ -51,6 +52,10 @@ pub struct Page {
     pub content: String,
     /// The labels of the page, sorted, each once.
     pub labels: Vec<String>,
+    /// The width of the page on Confluence Cloud: the one of its `page` annotation, else the one of the settings.
+    /// None leaves the width of the page as the space has it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub width: Option<Width>,
     pub attachments: Vec<Attachment>,
 }
 
@@ -106,6 +111,17 @@ fn labels_of(every: &[String], own: &[String], id: &str) -> Result<Vec<String>> 
     Ok(out)
 }
 
+/// The width of a page: the one that its annotation names, else `every`.
+fn width_of(every: Option<Width>, own: Option<&str>, id: &str) -> Result<Option<Width>> {
+    match own {
+        None => Ok(every),
+        Some(text) => match Width::parse(text) {
+            Some(width) => Ok(Some(width)),
+            None => bail!("{id}: width is \"full\" or \"fixed\", not \"{text}\""),
+        },
+    }
+}
+
 /// The address that `template` gives for the file `path`, each part of the path encoded.
 fn source_url(template: &str, path: &str) -> String {
     let mut encoded = String::new();
@@ -153,6 +169,7 @@ fn merge_indexes(pages: &mut Vec<Page>, sections: &[site::SectionInfo]) {
         };
         page.body = format!("{}<ac:structured-macro ac:name=\"children\" />\n", doc.body);
         page.attachments = doc.attachments;
+        page.width = doc.width;
         let mut labels = std::mem::take(&mut page.labels);
         labels.extend(doc.labels);
         labels.sort();
@@ -244,6 +261,7 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
         let id = format!("section:{}", section.name);
         pages.push(Page {
             labels: labels_of(&settings.labels, &[], &id)?,
+            width: settings.width,
             id,
             title: section.title.clone(),
             parent: None,
@@ -328,6 +346,7 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
         let id = format!("page:{}", source.src);
         pages.push(Page {
             labels: labels_of(&settings.labels, &source.labels, &id)?,
+            width: width_of(settings.width, source.width.as_deref(), &id)?,
             id,
             title: source.title.clone(),
             parent: source.section.as_ref().map(|s| format!("section:{s}")),
@@ -452,6 +471,21 @@ mod tests {
         let error = labels_of(&[], &["v1.2".to_string()], "page:a.md").unwrap_err();
         assert!(error.to_string().contains("'.'"), "{error}");
         assert!(labels_of(&["a b".to_string()], &[], "page:a.md").is_err());
+    }
+
+    #[test]
+    fn the_annotation_of_a_page_sets_its_width_before_the_settings() {
+        assert_eq!(width_of(None, None, "page:a.md").unwrap(), None);
+        assert_eq!(
+            width_of(Some(Width::Full), None, "page:a.md").unwrap(),
+            Some(Width::Full)
+        );
+        assert_eq!(
+            width_of(Some(Width::Full), Some("fixed"), "page:a.md").unwrap(),
+            Some(Width::Fixed)
+        );
+        let error = width_of(None, Some("wide"), "page:a.md").unwrap_err();
+        assert!(error.to_string().contains("not \"wide\""), "{error}");
     }
 
     #[test]

@@ -332,7 +332,19 @@ fn serve(mut stream: TcpStream, state: Arc<Mutex<State>>) {
     while stream.read(&mut sink).unwrap_or(0) > 0 {}
 }
 
-fn view(s: &State, p: &Page) -> Value {
+/// The keys of the content properties that `expand` names as `metadata.properties.KEY`.
+fn expanded(expand: Option<&String>) -> Vec<&str> {
+    expand
+        .map(|e| {
+            e.split(',')
+                .filter_map(|item| item.strip_prefix("metadata.properties."))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// A page as the REST API v1 answers it, with the content properties of `keys` that it has.
+fn view(s: &State, p: &Page, keys: &[&str]) -> Value {
     let mut ancestors = Vec::new();
     let mut at = p.parent.clone();
     while let Some(id) = at {
@@ -351,6 +363,7 @@ fn view(s: &State, p: &Page) -> Value {
     let props: serde_json::Map<String, Value> = p
         .props
         .iter()
+        .filter(|(k, _)| keys.contains(&k.as_str()))
         .map(|(k, (v, n))| {
             (
                 k.clone(),
@@ -421,11 +434,12 @@ fn route(s: &mut State, r: &Request) -> (u16, Value) {
                 .get("start")
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(0);
+            let keys = expanded(r.query.get("expand"));
             let all: Vec<Value> = s
                 .pages
                 .iter()
                 .filter(|p| p.status == "current")
-                .map(|p| view(s, p))
+                .map(|p| view(s, p, &keys))
                 .collect();
             let page: Vec<Value> = all.into_iter().skip(start).take(limit).collect();
             (200, json!({"results": page}))
@@ -479,7 +493,7 @@ fn route(s: &mut State, r: &Request) -> (u16, Value) {
                 comments: HashMap::new(),
                 labels: Vec::new(),
             };
-            let out = view(s, &page);
+            let out = view(s, &page, &expanded(r.query.get("expand")));
             s.pages.push(page);
             s.order.push(id);
             (200, out)
@@ -489,7 +503,7 @@ fn route(s: &mut State, r: &Request) -> (u16, Value) {
             .iter()
             .find(|p| p.id == *id && p.status == "current")
         {
-            Some(p) => (200, view(s, p)),
+            Some(p) => (200, view(s, p, &expanded(r.query.get("expand")))),
             None => match s.others.iter().find(|c| c.id == *id) {
                 Some(c) => (
                     200,

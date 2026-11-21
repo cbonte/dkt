@@ -64,6 +64,8 @@ pub struct Page {
     pub condition: Vec<String>,
     /// The labels that the `labels` of a `page` annotation names, for Confluence.
     pub labels: Vec<String>,
+    /// The width that the `width` of a `page` annotation names, for Confluence.
+    pub width: Option<String>,
     /// The addresses that the body cites, each with the conditions of the blocks around it.
     pub citations: Vec<(String, Vec<String>)>,
 }
@@ -960,6 +962,9 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
             page.labels
                 .extend(labels.split_whitespace().map(str::to_string));
         }
+        if let Some(width) = note.get("width") {
+            page.width = Some(width.to_string());
+        }
     }
     drop(events);
     for (n, event) in body.iter().enumerate() {
@@ -1054,6 +1059,13 @@ mod tests {
         );
         assert_eq!(page.labels, ["pastry", "baking", "doc"]);
         assert!(!page.content.contains("labels"));
+    }
+
+    #[test]
+    fn the_width_of_a_page_annotation_is_kept_out_of_the_page() {
+        let page = render("<!-- site: page width=\"full\" -->\n\n# T\n", None);
+        assert_eq!(page.width.as_deref(), Some("full"));
+        assert!(!page.content.contains("width"), "{}", page.content);
     }
 
     #[test]
