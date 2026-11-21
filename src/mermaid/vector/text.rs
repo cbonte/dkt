@@ -13,6 +13,21 @@ pub const LEADING: f64 = 1.3;
 /// Width that a bold letter takes, as a share of its regular width.
 const BOLD: f64 = 1.07;
 
+/// Advance of the printable ASCII letters in bold, from the space to the tilde, in thousandths
+/// of the font size.
+const BOLD_ADVANCE: [u16; 95] = [
+    278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278,
+    278, // space to /
+    556, 556, 556, 556, 556, 556, 556, 556, 556, 556, // digits
+    333, 333, 584, 584, 584, 611, 975, // : to @
+    722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, // A to M
+    722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, // N to Z
+    333, 278, 333, 584, 556, 333, // [ to `
+    556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556, 278, 889, // a to m
+    611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, // n to z
+    389, 280, 389, 584, // { to ~
+];
+
 /// Advance of the printable ASCII letters, from the space to the tilde, in thousandths of the font
 /// size.
 const ADVANCE: [u16; 95] = [
@@ -55,6 +70,28 @@ pub fn width(text: &str, size: f64, bold: bool) -> f64 {
     let sum: f64 = text.chars().map(advance).sum();
     let scale = if bold { BOLD } else { 1.0 };
     sum * size / 1000.0 * scale
+}
+
+/// Width of the widest of `lines` at `size` in bold, from the advances of the bold letters: the
+/// room that a title takes on the page.
+pub fn bold_block_width(lines: &[String], size: f64) -> f64 {
+    lines
+        .iter()
+        .map(|l| {
+            l.chars()
+                .map(|c| {
+                    let code = c as u32;
+                    if (32..127).contains(&code) {
+                        f64::from(BOLD_ADVANCE[(code - 32) as usize])
+                    } else {
+                        advance(c) * BOLD
+                    }
+                })
+                .sum::<f64>()
+                * size
+                / 1000.0
+        })
+        .fold(0.0, f64::max)
 }
 
 /// The lines of `lines`, each broken between words so that none is wider than `max`, in lines of

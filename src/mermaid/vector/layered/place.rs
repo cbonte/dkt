@@ -104,7 +104,11 @@ impl Layout<'_> {
             .map(|(&(a, b), &s)| (a, b, s))
             .chain(extra.iter().copied())
             .collect();
-        let topo = topological(&block, &pairs).unwrap_or_default();
+        self.broken.set(false);
+        let topo = topological(&block, &pairs).unwrap_or_else(|| {
+            self.broken.set(true);
+            Vec::new()
+        });
         let borders = 2 * self.input.groups.len();
         let mut width = self.compact_width(&block, &topo, &pairs);
         // Each merge of blocks is tried on the constraints: kept when they stay without a cycle,
@@ -131,7 +135,13 @@ impl Layout<'_> {
                         block = saved;
                     }
                 }
-                None => block = saved,
+                None => {
+                    // A group whose borders cannot line up has no box: the order is broken.
+                    if k < borders && chain.len() > 1 {
+                        self.broken.set(true);
+                    }
+                    block = saved;
+                }
             }
         }
         // An item faces its median neighbour above when each is the middle neighbour of the

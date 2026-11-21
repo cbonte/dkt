@@ -321,8 +321,20 @@ pub fn measure(flow: &Flow, kind: Kind) -> Option<Counted> {
         .iter()
         .map(|v| v.shape == crate::mermaid::graph::Shape::Diamond)
         .collect();
-    let (branches, main) =
-        layered::main_path(flow.nodes.len(), &edges_in, &oriented, &back, &decisions);
+    let mut group = vec![None; flow.nodes.len()];
+    for (g, sub) in flow.groups.iter().enumerate() {
+        for &v in &sub.nodes {
+            group[v] = Some(g);
+        }
+    }
+    let (branches, main) = layered::main_path(
+        flow.nodes.len(),
+        &edges_in,
+        &oriented,
+        &back,
+        &decisions,
+        &group,
+    );
     let (mut spine, mut aligned, mut across) = (0, 0, 0);
     for (k, segs) in d.paths.iter().enumerate() {
         if back[k] {
@@ -394,7 +406,80 @@ pub fn measure(flow: &Flow, kind: Kind) -> Option<Counted> {
         short,
         spread,
         centring,
+        strays: strays(flow, &d),
+        overlaps: overlaps(&d),
+        covered: d
+            .titles
+            .iter()
+            .flatten()
+            .map(|&r| {
+                runs.iter()
+                    .flatten()
+                    .flat_map(|run| run.windows(2))
+                    .filter(|s| crosses(s[0], s[1], r))
+                    .count()
+                    + d.pills
+                        .iter()
+                        .filter(|p| p[2] > r[0] && p[0] < r[2] && p[3] > r[1] && p[1] < r[3])
+                        .count()
+            })
+            .sum(),
     })
+}
+
+/// The groups that hold each node of `flow`, the outer ones too.
+fn holds(flow: &Flow) -> Vec<Vec<bool>> {
+    let mut holds = vec![vec![false; flow.groups.len()]; flow.nodes.len()];
+    for (g, group) in flow.groups.iter().enumerate() {
+        for &v in &group.nodes {
+            let mut at = Some(g);
+            while let Some(c) = at {
+                holds[v][c] = true;
+                at = flow.groups[c].parent;
+            }
+        }
+    }
+    holds
+}
+
+/// Pairs of nodes of `d` that overlap, and label pills that lie over a node.
+fn overlaps(d: &Drawing) -> usize {
+    let rects: Vec<[f64; 4]> = d
+        .boxes
+        .iter()
+        .map(|&(c, w, h, _)| [c.0 - w / 2.0, c.1 - h / 2.0, c.0 + w / 2.0, c.1 + h / 2.0])
+        .collect();
+    let meet =
+        |a: &[f64; 4], b: &[f64; 4]| a[2] > b[0] && a[0] < b[2] && a[3] > b[1] && a[1] < b[3];
+    let nodes = (0..rects.len())
+        .flat_map(|i| (i + 1..rects.len()).map(move |j| (i, j)))
+        .filter(|&(i, j)| meet(&rects[i], &rects[j]))
+        .count();
+    let pills = d
+        .pills
+        .iter()
+        .map(|p| rects.iter().filter(|r| meet(p, r)).count())
+        .sum::<usize>();
+    nodes + pills
+}
+
+/// Nodes of `flow` drawn outside the box of a group that holds them, or inside the box of a
+/// group that does not.
+fn strays(flow: &Flow, d: &Drawing) -> usize {
+    let holds = holds(flow);
+    let mut count = 0;
+    for (v, &(c, w, h, _)) in d.boxes.iter().enumerate() {
+        let node = [c.0 - w / 2.0, c.1 - h / 2.0, c.0 + w / 2.0, c.1 + h / 2.0];
+        for (g, frame) in d.frames.iter().enumerate() {
+            let Some(b) = frame else { continue };
+            let inside = node[0] >= b[0] && node[1] >= b[1] && node[2] <= b[2] && node[3] <= b[3];
+            let apart = node[2] <= b[0] || node[0] >= b[2] || node[3] <= b[1] || node[1] >= b[3];
+            if holds[v][g] && !inside || !holds[v][g] && !apart {
+                count += 1;
+            }
+        }
+    }
+    count
 }
 
 /// The shortest straight run of the edges `paths` of `flow`, the corners and the heads taken
@@ -557,6 +642,13 @@ pub struct Counted {
     /// largest distance across between the middle of their span and the node.
     pub spread: f64,
     pub centring: f64,
+    /// Nodes outside the box of a group that holds them, or inside the box of one that does
+    /// not.
+    pub strays: usize,
+    /// Pieces of edges and label pills that cross the title of a group.
+    pub covered: usize,
+    /// Pairs of nodes that overlap, and label pills over a node.
+    pub overlaps: usize,
 }
 
 /// The length under which a step between 2 parallel runs counts as a jog.

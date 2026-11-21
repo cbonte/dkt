@@ -165,6 +165,8 @@ The vector drawing also follows these rules:
 14. Long edges of one kind into a box end with a rounded corner and a diagonal into the side that faces the flow.
 15. A box that no edge leaves takes those long edges by its sides across the flow instead, with 1 rounded corner each, when they have the room.
 16. A line runs up to the border of the pill of its label.
+17. A node stands inside the box of each subgraph that holds it and outside the other boxes.
+18. No edge and no label comes within the gap of 2 edges of the title of a subgraph.
 
 Edges merge under these rules:
 

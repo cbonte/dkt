@@ -136,6 +136,9 @@ pub struct GroupIn {
     pub nodes: Vec<usize>,
     /// Size of the title across and along the flow.
     pub title: (f64, f64),
+    /// Whether the edges keep off the title: they cross the border by the title away from it,
+    /// and leave no node toward it by a side.
+    pub clear: bool,
 }
 
 /// Side of a group box where its title goes.
@@ -310,15 +313,18 @@ pub(super) fn back_edges(n: usize, edges: &[EdgeIn]) -> Vec<bool> {
 /// Side branches and the main path. For each node with several edges out, the edge toward the
 /// longest chain below carries on, a solid edge before a dotted one. When that chain goes on
 /// below, up to 2 others that lead to a leaf reached by nothing else stand beside the node, the
-/// first after it in its rank and the second before it: `Some(after)` for each such edge. The main path is traced from the source
-/// with the longest chain, then the paths of the branches, each stopping at a node that a path
-/// before it holds, and a branch path also at a merge.
+/// first after it in its rank and the second before it: `Some(after)` for each such edge.
+/// A leaf stands beside its node only when both belong to the same innermost group, `group`.
+/// The main path is traced from the source with the longest chain, then the paths of the
+/// branches, each stopping at a node that a path before it holds, and a branch path also at a
+/// merge.
 pub(super) fn main_path(
     n: usize,
     edges: &[EdgeIn],
     oriented: &[(usize, usize)],
     back: &[bool],
     decisions: &[bool],
+    group: &[Option<usize>],
 ) -> (Vec<Option<bool>>, Vec<bool>) {
     let mut succ: Vec<Vec<usize>> = vec![Vec::new(); n];
     let (mut ins, mut outs) = (vec![0usize; n], vec![0usize; n]);
@@ -365,7 +371,7 @@ pub(super) fn main_path(
         let mut given = 0;
         for e in forward(u) {
             let t = oriented[e].1;
-            if e == spine || given == 2 || ins[t] != 1 || outs[t] != 0 {
+            if e == spine || given == 2 || ins[t] != 1 || outs[t] != 0 || group[t] != group[u] {
                 continue;
             }
             out[e] = Some(given == 0);
@@ -531,9 +537,27 @@ struct Layout<'a> {
     /// The kind of each edge: its look, whether it carries the main path, whether it closes a
     /// cycle.
     kinds: Vec<(usize, bool, bool)>,
+    /// The groups that keep their title clear, with a title along the flow that an edge enters
+    /// or leaves by the border of the title: their rank by the title keeps its items clear of
+    /// the title.
+    titled: Vec<bool>,
+    /// Whether the last positions across broke an order: a group whose borders could not line
+    /// up, or separations in a cycle.
+    broken: std::cell::Cell<bool>,
 }
 
 impl Layout<'_> {
+    /// The rank of the nodes of group `g` next to its title along the flow, and the rank beyond
+    /// the title. `None` for a title across the flow or a group without nodes.
+    fn title_rank(&self, g: usize) -> Option<(usize, usize)> {
+        let (lo, hi) = self.spans[g]?;
+        match self.input.title_side {
+            TitleSide::AlongLow => Some((lo, lo.checked_sub(1)?)),
+            TitleSide::AlongHigh => Some((hi, hi + 1)),
+            TitleSide::AcrossLow => None,
+        }
+    }
+
     fn chain_of(&self, item: usize) -> &[usize] {
         match self.items[item].group {
             Some(g) => &self.chains[g],
@@ -595,8 +619,20 @@ impl Layout<'_> {
         let thin = |i: &Item| matches!(i.kind, Kind::Dummy(_)) && !i.label;
         let gap = match (ia.kind, ib.kind) {
             (Kind::Border(g, false), _) => {
+                // A title along the flow that edges cross by its border stands before the items
+                // of its rank, an edge gap away.
+                let by_title =
+                    self.titled[g] && self.title_rank(g).is_some_and(|(t, _)| t == ia.rank);
+                // A title across that keeps clear keeps an edge gap from the items below it.
+                let clear = if self.input.groups[g].clear {
+                    sp.edge
+                } else {
+                    0.0
+                };
                 let title = if self.input.title_side == TitleSide::AcrossLow {
-                    self.input.groups[g].title.0
+                    self.input.groups[g].title.0 + clear
+                } else if by_title {
+                    self.input.groups[g].title.0 + sp.edge
                 } else {
                     0.0
                 };
@@ -768,7 +804,13 @@ fn full(
         .iter()
         .map(|v| v.outline == Outline::Diamond)
         .collect();
-    let (flat, main) = main_path(n, &input.edges, &oriented, &back, &decisions);
+    let mut node_group = vec![None; n];
+    for (g, group) in input.groups.iter().enumerate() {
+        for &v in &group.nodes {
+            node_group[v] = Some(g);
+        }
+    }
+    let (flat, main) = main_path(n, &input.edges, &oriented, &back, &decisions, &node_group);
     for (e, side) in flat.iter().enumerate() {
         if side.is_some() {
             rank[oriented[e].1] = rank[oriented[e].0];
@@ -777,12 +819,6 @@ fn full(
     let chains: Vec<Vec<usize>> = (0..input.groups.len())
         .map(|g| ancestry(&input.groups, Some(g)))
         .collect();
-    let mut node_group = vec![None; n];
-    for (g, group) in input.groups.iter().enumerate() {
-        for &v in &group.nodes {
-            node_group[v] = Some(g);
-        }
-    }
     let mut spans: Vec<Option<(usize, usize)>> = vec![None; input.groups.len()];
     for v in 0..n {
         for &g in &ancestry(&input.groups, node_group[v]) {
@@ -807,6 +843,8 @@ fn full(
         kinds: (0..input.edges.len())
             .map(|e| (input.edges[e].look, main[e], back[e]))
             .collect(),
+        titled: vec![false; input.groups.len()],
+        broken: Default::default(),
     };
     let mut node_item = vec![0; n];
     for (v, node) in input.nodes.iter().enumerate() {
@@ -878,6 +916,26 @@ fn full(
                 }
             }
         }
+    }
+    // An edge crosses the border by the title of a group where it steps from the rank beyond
+    // the title to an item of the group in the rank next to the title.
+    for g in 0..input.groups.len() {
+        let Some((t, beyond)) = lay.title_rank(g) else {
+            continue;
+        };
+        lay.titled[g] = input.groups[g].clear
+            && edge_items.iter().any(|list| {
+                list.windows(2).any(|w| {
+                    let (a, b) = if lay.items[w[0]].rank == t {
+                        (w[1], w[0])
+                    } else {
+                        (w[0], w[1])
+                    };
+                    lay.items[a].rank == beyond
+                        && lay.items[b].rank == t
+                        && lay.chain_of(b).contains(&g)
+                })
+            });
     }
     let count = lay.items.len();
     lay.up = vec![Vec::new(); count];
@@ -1057,6 +1115,8 @@ fn full(
     // The first candidate is the reference. Another wins with fewer crossings, then fewer bends,
     // then a smaller area. A larger area is fine.
     let mut best: Option<Chosen> = None;
+    // An order that breaks a group box loses to any order that does not.
+    let mut best_broken = true;
     for (crossings, order, align) in candidates {
         lay.order = order;
         // The vector drawing places nodes under their parents; the grid keeps the mean.
@@ -1067,13 +1127,17 @@ fn full(
         };
         for &top_down in modes {
             let x = lay.across(align, top_down);
+            let broken = lay.broken.get();
             let bends = lay.bends(&x);
             let area = size(&lay, &x);
             let better = best.as_ref().is_none_or(|b| {
-                (crossings, bends) < (b.0, b.1)
-                    || (crossings, bends) == (b.0, b.1) && area < b.2 * (1.0 - 1e-9)
+                !broken && best_broken
+                    || broken == best_broken
+                        && ((crossings, bends) < (b.0, b.1)
+                            || (crossings, bends) == (b.0, b.1) && area < b.2 * (1.0 - 1e-9))
             });
             if better {
+                best_broken = broken;
                 best = Some((
                     crossings,
                     bends,
@@ -1104,7 +1168,9 @@ fn full(
                 }
                 if lay.crossings() == crossings {
                     let x = lay.across(align, top_down);
-                    others.push((lay.order.clone(), x, (align, top_down)));
+                    if !lay.broken.get() {
+                        others.push((lay.order.clone(), x, (align, top_down)));
+                    }
                 }
             }
         }
@@ -1186,6 +1252,33 @@ fn full(
             let far_fan =
                 lay.merges(node_item[w], leaving) && !(leaving && lay.shares(node_item[w]));
             if lay.merges(node_item[v], !leaving) || far_fan {
+                continue;
+            }
+            // A side never takes an edge across the title of a group of its node: along the flow
+            // from the rank beyond the title inside the box, or across the flow by the side of
+            // the title out of the group in its rank by the title.
+            let over_title = lay.chain_of(node_item[v]).iter().any(|&g| {
+                if !input.groups[g].clear {
+                    return false;
+                }
+                match lay.title_rank(g) {
+                    Some((t, beyond)) => {
+                        let (Some(l), Some(r)) = (lay.border(g, false), lay.border(g, true)) else {
+                            return false;
+                        };
+                        rank[v] == t
+                            && lay.items[lane].rank == beyond
+                            && x[lane] >= x[l]
+                            && x[lane] <= x[r]
+                    }
+                    None => {
+                        sign < 0.0
+                            && lay.spans[g].is_some_and(|s| s.0 == rank[v])
+                            && !lay.chain_of(lane).contains(&g)
+                    }
+                }
+            });
+            if over_title {
                 continue;
             }
             // A sink, a node that no edge leaves, may take a long arrival by a side across the
@@ -1931,6 +2024,36 @@ fn full(
                 }
             }
         }
+        // A title across that an edge would cross in the gap after the first rank of its box
+        // stays within that rank: the rank grows along the flow to hold it.
+        let left = |g: usize, r: usize, i: usize| {
+            let rank = &lay.order[r];
+            let at = |k: usize| rank.iter().position(|&j| j == k);
+            let border = rank
+                .iter()
+                .position(|&j| lay.items[j].kind == Kind::Border(g, false));
+            matches!((at(i), border), (Some(p), Some(b)) if p < b)
+        };
+        for (g, group) in groups.iter().enumerate() {
+            let Some((lo, hi)) = lay.spans[g] else {
+                continue;
+            };
+            let crossed = group.clear
+                && lo < hi
+                && edge_items.iter().any(|list| {
+                    list.windows(2).any(|w| {
+                        let (a, b) = (w[0], w[1]);
+                        let (ra, rb) = (lay.items[a].rank, lay.items[b].rank);
+                        let inside = |i: usize| lay.chain_of(i).contains(&g);
+                        ra.min(rb) == lo
+                            && ra.max(rb) == lo + 1
+                            && (inside(a) && left(g, rb, b) || inside(b) && left(g, ra, a))
+                    })
+                });
+            if crossed {
+                band[lo] = band[lo].max(group.title.1 + sp.pad);
+            }
+        }
     }
     let gap = gaps(&lay, &x);
     // The plan only needs the positions across.
@@ -2522,6 +2645,7 @@ mod tests {
                 parent: None,
                 nodes: vec![1],
                 title: (40.0, 14.0),
+                clear: false,
             }],
             title_side: TitleSide::AlongLow,
             spacing: spacing(),
@@ -2854,6 +2978,7 @@ mod tests {
                 parent: None,
                 nodes: vec![0, 1],
                 title: (40.0, 14.0),
+                clear: false,
             }],
             title_side: TitleSide::AlongLow,
             spacing: spacing(),

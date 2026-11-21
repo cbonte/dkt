@@ -340,6 +340,11 @@ struct Drawing {
     ends: Vec<[(P, f64, f64); 2]>,
     /// Each node: its centre, its width and height, and whether it is a box of text.
     boxes: Vec<(P, f64, f64, bool)>,
+    /// The box of each group and the box of its title: left, top, right, bottom.
+    frames: Vec<Option<[f64; 4]>>,
+    titles: Vec<Option<[f64; 4]>>,
+    /// The box of each label pill.
+    pills: Vec<[f64; 4]>,
 }
 
 /// Maps the space of the ranks to the page.
@@ -546,6 +551,36 @@ fn crosses(a: P, b: P, r: [f64; 4]) -> bool {
     })
 }
 
+/// Distance from the top of a group box to the top of its title.
+const TITLE_TOP: f64 = 5.0;
+
+/// Where the title of size `size` starts across the top of the group box `b` of padding
+/// `pad`: at the left, at the right or in the middle, the first place that no run of `runs` nor
+/// pill of `pills` comes within `gap` of. `None` when every place is taken.
+fn title_place(
+    b: [f64; 4],
+    size: (f64, f64),
+    (pad, gap): (f64, f64),
+    runs: &[Vec<P>],
+    pills: &[[f64; 4]],
+) -> Option<f64> {
+    let (tw, th) = size;
+    let top = b[1] + TITLE_TOP;
+    // The title keeps a margin, within the room that the layout keeps for it.
+    let bottom = (top + th + 2.0).min(b[1] + pad + th);
+    [b[0] + pad, b[2] - pad - tw, (b[0] + b[2]) / 2.0 - tw / 2.0]
+        .into_iter()
+        .find(|&left| {
+            let r = [left - gap, top - 2.0, left + tw + gap, bottom];
+            !runs
+                .iter()
+                .any(|run| run.windows(2).any(|s| crosses(s[0], s[1], r)))
+                && pills
+                    .iter()
+                    .all(|p| p[2] <= r[0] || p[0] >= r[2] || p[3] <= r[1] || p[1] >= r[3])
+        })
+}
+
 fn draw(flow: &Flow, kind: Kind, style: &Style, direction: Direction) -> Option<Drawing> {
     let horizontal = direction.horizontal();
     let frame = Frame { direction };
@@ -655,13 +690,14 @@ fn draw(flow: &Flow, kind: Kind, style: &Style, direction: Direction) -> Option<
         .zip(&titles)
         .map(|(g, t)| {
             let (w, h) = (
-                text::block_width(t, TITLE, true),
+                text::bold_block_width(t, TITLE),
                 text::block_height(t.len(), TITLE),
             );
             GroupIn {
                 parent: g.parent,
                 nodes: g.nodes.clone(),
                 title: if horizontal { (h, w) } else { (w, h) },
+                clear: false,
             }
         })
         .collect();
@@ -670,7 +706,7 @@ fn draw(flow: &Flow, kind: Kind, style: &Style, direction: Direction) -> Option<
         Direction::BottomUp => TitleSide::AlongHigh,
         _ => TitleSide::AcrossLow,
     };
-    let input = Input {
+    let mut input = Input {
         under_parents: true,
         nodes,
         edges,
@@ -678,7 +714,50 @@ fn draw(flow: &Flow, kind: Kind, style: &Style, direction: Direction) -> Option<
         title_side,
         spacing: style.spacing,
     };
-    let out = layered::layout(&input)?;
+    let page_box = |b: [f64; 4]| {
+        let (p, q) = (frame.to_page((b[0], b[1])), frame.to_page((b[2], b[3])));
+        [p.0.min(q.0), p.1.min(q.1), p.0.max(q.0), p.1.max(q.1)]
+    };
+    let title_size = |g: usize| {
+        (
+            text::bold_block_width(&titles[g], TITLE),
+            text::block_height(titles[g].len(), TITLE),
+        )
+    };
+    let (pad, gap) = (style.spacing.pad, style.spacing.edge);
+    // A group whose title has no place free of edges keeps its title clear, and the layout
+    // runs again.
+    let out = loop {
+        let out = layered::layout(&input)?;
+        let runs: Vec<Vec<P>> = out
+            .edges
+            .iter()
+            .flat_map(|segs| sample(&segs.iter().map(|&s| frame.seg(s)).collect::<Vec<_>>()))
+            .collect();
+        let pills: Vec<[f64; 4]> = out
+            .labels
+            .iter()
+            .zip(&input.edges)
+            .filter_map(|(p, e)| {
+                let (c, (a, l)) = (frame.to_page((*p)?), e.label?);
+                let (w, h) = if horizontal { (l, a) } else { (a, l) };
+                Some([c.0 - w / 2.0, c.1 - h / 2.0, c.0 + w / 2.0, c.1 + h / 2.0])
+            })
+            .collect();
+        let mut again = false;
+        for (g, b) in out.groups.iter().enumerate() {
+            let Some(b) = *b else { continue };
+            if !input.groups[g].clear
+                && title_place(page_box(b), title_size(g), (pad, gap), &runs, &pills).is_none()
+            {
+                input.groups[g].clear = true;
+                again = true;
+            }
+        }
+        if !again {
+            break out;
+        }
+    };
     // A node that grew to hold the edges on its sides, or to merge edges under its parents.
     for ((s, &along), &lo) in shapes.iter_mut().zip(&out.along).zip(&out.lo) {
         if horizontal {
@@ -782,15 +861,7 @@ fn draw(flow: &Flow, kind: Kind, style: &Style, direction: Direction) -> Option<
             });
         }
     }
-    let boxes: Vec<Option<[f64; 4]>> = out
-        .groups
-        .iter()
-        .map(|b| {
-            let b = (*b)?;
-            let (p, q) = (frame.to_page((b[0], b[1])), frame.to_page((b[2], b[3])));
-            Some([p.0.min(q.0), p.1.min(q.1), p.0.max(q.0), p.1.max(q.1)])
-        })
-        .collect();
+    let boxes: Vec<Option<[f64; 4]>> = out.groups.iter().map(|b| b.map(page_box)).collect();
 
     // Bounds.
     let (mut x0, mut y0, mut x1, mut y1) = (
@@ -836,7 +907,16 @@ fn draw(flow: &Flow, kind: Kind, style: &Style, direction: Direction) -> Option<
     let mut body = String::new();
     // Group boxes, outer first, with their titles where no edge runs.
     let mut titles_svg = String::new();
+    let mut title_rects: Vec<Option<[f64; 4]>> = vec![None; boxes.len()];
     let samples: Vec<Vec<P>> = paths.iter().flat_map(|(_, s)| sample(s)).collect();
+    let pill_boxes: Vec<[f64; 4]> = labels
+        .iter()
+        .zip(&label_lines)
+        .filter_map(|(c, lines)| {
+            let (c, (w, h)) = ((*c)?, label_size(lines.as_ref()?));
+            Some([c.0 - w / 2.0, c.1 - h / 2.0, c.0 + w / 2.0, c.1 + h / 2.0])
+        })
+        .collect();
     if boxes.iter().any(Option::is_some) {
         body.push_str(
             "<g class=\"dkt-tint dkt-group\" fill=\"currentColor\" fill-opacity=\"0.035\" stroke-opacity=\"0.5\">",
@@ -850,39 +930,19 @@ fn draw(flow: &Flow, kind: Kind, style: &Style, direction: Direction) -> Option<
                 num(b[2] - b[0]),
                 num(b[3] - b[1])
             ));
-            let lines = &titles[g];
-            let tw = text::block_width(lines, TITLE, true);
-            let th = text::block_height(lines.len(), TITLE);
-            let pad = style.spacing.pad;
-            let top = b[1] + 5.0;
-            let candidates = [
-                (b[0] + pad, Anchor::Start, b[0] + pad),
-                (b[2] - pad - tw, Anchor::Start, b[2] - pad - tw),
-                (
-                    (b[0] + b[2]) / 2.0 - tw / 2.0,
-                    Anchor::Start,
-                    (b[0] + b[2]) / 2.0 - tw / 2.0,
-                ),
-            ];
-            let clear = |left: f64| {
-                let r = [left - 3.0, top - 2.0, left + tw + 3.0, top + th + 2.0];
-                !samples
-                    .iter()
-                    .any(|run| run.windows(2).any(|s| crosses(s[0], s[1], r)))
-            };
-            let (x, anchor, _) = candidates
-                .iter()
-                .copied()
-                .find(|c| clear(c.2))
-                .unwrap_or(candidates[0]);
+            let (tw, th) = title_size(g);
+            let x =
+                title_place(*b, (tw, th), (pad, gap), &samples, &pill_boxes).unwrap_or(b[0] + pad);
+            let rect = [x, b[1] + TITLE_TOP, x + tw, b[1] + TITLE_TOP + th];
             titles_svg.push_str(&text::text(
-                lines,
+                &titles[g],
                 x + dx,
-                top + th / 2.0 + dy,
+                rect[1] + th / 2.0 + dy,
                 TITLE,
-                anchor,
+                Anchor::Start,
                 " font-weight=\"bold\"",
             ));
+            title_rects[g] = Some(rect);
         }
         body.push_str("</g>");
     }
@@ -1002,6 +1062,9 @@ fn draw(flow: &Flow, kind: Kind, style: &Style, direction: Direction) -> Option<
             .zip(&shapes)
             .map(|(&c, s)| (c, s.w, s.h, boxy(s.shape)))
             .collect(),
+        frames: boxes,
+        titles: title_rects,
+        pills: pill_boxes,
     })
 }
 

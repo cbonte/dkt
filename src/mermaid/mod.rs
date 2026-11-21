@@ -171,6 +171,12 @@ pub struct Counts {
     /// largest distance across from the middle of their span to the node, in the vector drawing.
     pub spread: f64,
     pub centring: f64,
+    /// Nodes drawn outside a subgraph that holds them or inside one that does not, and pieces of
+    /// edges that cross the title of a subgraph, in the vector drawing.
+    pub strays: usize,
+    pub covered: usize,
+    /// Overlaps of nodes and pills, in the vector drawing.
+    pub overlaps: usize,
 }
 
 /// Draws the Graphviz DOT graph `code` within `width` columns. `None` when the graph is not
@@ -238,6 +244,9 @@ pub fn measure(code: &str) -> Measure {
                 short: 0,
                 spread: 0.0,
                 centring: 0.0,
+                strays: 0,
+                covered: 0,
+                overlaps: 0,
             })
         }
         _ => None,
@@ -265,6 +274,9 @@ pub fn measure(code: &str) -> Measure {
             short: c.short,
             spread: c.spread,
             centring: c.centring,
+            strays: c.strays,
+            covered: c.covered,
+            overlaps: c.overlaps,
         }),
         grid,
     }
