@@ -639,6 +639,22 @@ impl Layout<'_> {
         })
     }
 
+    /// The stretch across where the items `inner` of a lane fit between their neighbours at `x`.
+    fn span(&self, x: &[f64], inner: &[usize]) -> (f64, f64) {
+        let (mut lo, mut hi) = (f64::NEG_INFINITY, f64::INFINITY);
+        for &i in inner {
+            let rank = &self.order[self.items[i].rank];
+            let p = rank.iter().position(|&j| j == i).unwrap_or(0);
+            if p > 0 {
+                lo = lo.max(x[rank[p - 1]] + self.separation(rank[p - 1], i));
+            }
+            if p + 1 < rank.len() {
+                hi = hi.min(x[rank[p + 1]] - self.separation(i, rank[p + 1]));
+            }
+        }
+        (lo, hi)
+    }
+
     /// Whether the items `inner` of a lane fit at `to` across between their neighbours at `x`.
     fn room(&self, x: &[f64], inner: &[usize], to: f64) -> bool {
         inner.iter().all(|&i| {

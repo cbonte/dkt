@@ -82,6 +82,7 @@
 - rst: keep the caption and the legend of a figure.
 - html: return a back edge of a diagram by the side across the flow.
 - html: keep each node of a diagram in its own subgraph and edges off the titles.
+- html: keep a long edge of a diagram straight through its label.
 - rst: leave out the content of an only directive for another builder.
 
 ## Removed

@@ -408,6 +408,7 @@ pub fn measure(flow: &Flow, kind: Kind) -> Option<Counted> {
         centring,
         strays: strays(flow, &d),
         overlaps: overlaps(&d),
+        useless: useless_bends(flow, &d).iter().sum(),
         covered: d
             .titles
             .iter()
@@ -440,6 +441,90 @@ fn holds(flow: &Flow) -> Vec<Vec<bool>> {
         }
     }
     holds
+}
+
+/// The turns of the path `p`: a step across makes 2, a quarter turn 1.
+fn turns(p: &[Seg]) -> usize {
+    let mut at = (0.0, 0.0);
+    p.iter()
+        .map(|s| {
+            let turns = match *s {
+                Seg::Curve(c1, c2, q) if (q.0 - at.0).abs() > 0.5 && (q.1 - at.1).abs() > 0.5 => {
+                    let (a, b) = ((c1.0 - at.0, c1.1 - at.1), (q.0 - c2.0, q.1 - c2.1));
+                    if (a.0 * b.1 - a.1 * b.0).abs() < 1e-6 {
+                        2
+                    } else {
+                        1
+                    }
+                }
+                _ => 0,
+            };
+            at = end_point(s);
+            turns
+        })
+        .sum()
+}
+
+/// For each edge of `flow` between 2 nodes, the turns and the diagonals of its drawing that a
+/// placement free to move the nodes within their ranks, in their order, would do without.
+///
+/// An edge along the flow needs 0 turns: its 2 nodes can face each other.
+/// An edge against the flow needs 2: it leaves and comes back around.
+/// A diagonal counts 1 when it leaves or reaches a side off its middle, and 1 when the drawing
+/// also holds square turns.
+pub(super) fn useless_bends(flow: &Flow, d: &Drawing) -> Vec<usize> {
+    let horizontal = flow.direction.horizontal();
+    // Points in the space of the ranks: across, along.
+    let ra = |p: P| if horizontal { (p.1, p.0) } else { p };
+    let flow_sign = match flow.direction {
+        Direction::BottomUp | Direction::RightLeft => -1.0,
+        _ => 1.0,
+    };
+    let all_turns: Vec<usize> = d.paths.iter().map(|p| turns(p)).collect();
+    // Whether each path holds a straight piece that is neither across nor along the flow.
+    let diagonal: Vec<bool> = d
+        .paths
+        .iter()
+        .map(|p| {
+            let mut at = (0.0, 0.0);
+            p.iter().any(|s| {
+                let slanted = match *s {
+                    Seg::Line(q) => (q.0 - at.0).abs() > 0.5 && (q.1 - at.1).abs() > 0.5,
+                    _ => false,
+                };
+                at = end_point(s);
+                slanted
+            })
+        })
+        .collect();
+    let square = all_turns
+        .iter()
+        .zip(&diagonal)
+        .any(|(&t, &slanted)| t > 0 && !slanted);
+    let mut out = vec![0; d.paths.len()];
+    for (k, p) in d.paths.iter().enumerate() {
+        if p.is_empty() {
+            continue;
+        }
+        let (p0, p1) = (ra(end_point(&p[0])), ra(end_point(&p[p.len() - 1])));
+        let [(c0, _, _), (c1, _, _)] = d.ends[k];
+        let (c0, c1) = (ra(c0), ra(c1));
+        // Against the flow: the target stands before the source, along the flow.
+        let least = if (c1.1 - c0.1) * flow_sign < -0.5 {
+            2
+        } else {
+            0
+        };
+        let mut count = all_turns[k].saturating_sub(least);
+        if diagonal[k] {
+            // A diagonal leaves and reaches the middle of a side along the flow.
+            let off = |q: P, c: P| (q.0 - c.0).abs() > 0.5 && (q.1 - c.1).abs() > 0.5;
+            count += usize::from(off(p0, c0)) + usize::from(off(p1, c1));
+            count += usize::from(square);
+        }
+        out[k] = count;
+    }
+    out
 }
 
 /// Pairs of nodes of `d` that overlap, and label pills that lie over a node.
@@ -647,6 +732,8 @@ pub struct Counted {
     pub strays: usize,
     /// Pieces of edges and label pills that cross the title of a group.
     pub covered: usize,
+    /// Turns that an edge could do without: see `useless_bends`.
+    pub useless: usize,
     /// Pairs of nodes that overlap, and label pills over a node.
     pub overlaps: usize,
 }

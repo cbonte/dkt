@@ -175,7 +175,9 @@ pub struct Counts {
     /// edges that cross the title of a subgraph, in the vector drawing.
     pub strays: usize,
     pub covered: usize,
-    /// Overlaps of nodes and pills, in the vector drawing.
+    /// Turns that an edge could do without, and overlaps of nodes and pills, in the vector
+    /// drawing.
+    pub useless: usize,
     pub overlaps: usize,
 }
 
@@ -246,6 +248,7 @@ pub fn measure(code: &str) -> Measure {
                 centring: 0.0,
                 strays: 0,
                 covered: 0,
+                useless: 0,
                 overlaps: 0,
             })
         }
@@ -276,6 +279,7 @@ pub fn measure(code: &str) -> Measure {
             centring: c.centring,
             strays: c.strays,
             covered: c.covered,
+            useless: c.useless,
             overlaps: c.overlaps,
         }),
         grid,

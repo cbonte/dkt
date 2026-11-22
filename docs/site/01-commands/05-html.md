@@ -169,6 +169,10 @@ The vector drawing also follows these rules:
 18. No edge and no label comes within the gap of 2 edges of the title of a subgraph.
 19. A source with a single edge into a node of another subgraph stands beside that node, its subgraph beside the other one, and its edge runs straight across.
 20. The label of an edge between 2 subgraphs side by side sits in the gap between their borders.
+21. The edges that leave a box as a fan are square when one of them must step, and they leave from 1 point.
+22. In a drawing with square turns, a fan into a box with a straight arrival takes its other arrivals square.
+23. A label never bends its edge: a long edge runs at the height of the port it leaves when its bends fit there, and its label slides along that run to where it fits.
+24. An edge with a label that fits on neither of its runs along the flow steps once, and the label sits on that step, in the middle of the gap between the 2 nodes.
 
 Edges merge under these rules:
 
