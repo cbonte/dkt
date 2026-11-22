@@ -701,17 +701,30 @@ impl Router<'_> {
             labels = Vec::with_capacity(input.edges.len());
             for (e, list) in edge_items.iter().enumerate() {
                 let (u, v) = oriented[e];
-                if let Some(after) = flat[e] {
+                if flat[e].is_some() {
                     // A side branch: straight across from the side of its parent to the facing side
                     // of the branch, the label on the line.
-                    let sign = if after { 1.0 } else { -1.0 };
+                    let sign = if nodes[v].0 > nodes[u].0 { 1.0 } else { -1.0 };
                     let y = nodes[u].1;
                     let from = nodes[u].0 + sign * side_across(&input.nodes[u], along_of[u], 0.0);
                     let to = nodes[v].0 - sign * input.nodes[v].lo;
                     let mut segs = vec![Seg::Move((from, y))];
                     let mut label = None;
                     if let Some((across, _)) = input.edges[e].label {
-                        let mid = (from + to) / 2.0;
+                        // The label sits between the borders of the groups that hold one end
+                        // alone, else between the 2 ends.
+                        let (cu, cv) = (lay.chain_of(list[0]), lay.chain_of(list[1]));
+                        let facing = |chain: &[usize], other: &[usize], right: bool, end: f64| {
+                            chain
+                                .iter()
+                                .rev()
+                                .find(|g| !other.contains(g))
+                                .and_then(|&g| lay.border(g, right))
+                                .map_or(end, |b| x[b])
+                        };
+                        let a = facing(cu, cv, sign > 0.0, from);
+                        let b = facing(cv, cu, sign < 0.0, to);
+                        let mid = (a + b) / 2.0;
                         let cut = across / 2.0;
                         segs.push(Seg::Line((mid - sign * cut, y)));
                         segs.push(Seg::Move((mid + sign * cut, y)));

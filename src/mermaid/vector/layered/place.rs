@@ -83,6 +83,45 @@ impl Layout<'_> {
             }
         }
         extra.extend(self.reach.borrow().iter().copied());
+        // A side branch keeps the room of its edge from its parent, groups between them or not,
+        // on the side the order gives it.
+        for &(u, v, _, _) in &self.flat {
+            let rank = &self.order[self.items[u].rank];
+            let at = |i: usize| rank.iter().position(|&j| j == i);
+            let sep = self.separation(u, v);
+            if let (Some(a), Some(b)) = (at(u), at(v)) {
+                extra.push(if a < b { (u, v, sep) } else { (v, u, sep) });
+                // Between groups, the gap between their facing borders holds the label.
+                let (cu, cv) = (self.chain_of(u), self.chain_of(v));
+                let outer =
+                    |c: &[usize], o: &[usize]| c.iter().rev().copied().find(|g| !o.contains(g));
+                let (first, second) = if a < b { (u, v) } else { (v, u) };
+                let (cf, cs) = if a < b { (cu, cv) } else { (cv, cu) };
+                let low = outer(cf, cs).and_then(|g| self.border(g, true));
+                let high = outer(cs, cf).and_then(|g| self.border(g, false));
+                let across = self
+                    .input
+                    .edges
+                    .iter()
+                    .enumerate()
+                    .find(|(f, _)| {
+                        let k = self.items[u].kind;
+                        let l = self.items[v].kind;
+                        matches!((k, l), (Kind::Node(p), Kind::Node(q))
+                            if (self.input.edges[*f].from, self.input.edges[*f].to) == (p, q)
+                                || (self.input.edges[*f].from, self.input.edges[*f].to) == (q, p))
+                    })
+                    .and_then(|(_, e)| e.label)
+                    .map_or(0.0, |l| l.0);
+                let gap = (across + 2.0 * LABEL_CUT).max(self.input.spacing.outside);
+                match (low, high) {
+                    (Some(l), Some(h)) => extra.push((l, h, gap)),
+                    (Some(l), None) => extra.push((l, second, gap / 2.0 + self.items[second].lo)),
+                    (None, Some(h)) => extra.push((first, h, gap / 2.0 + self.items[first].hi)),
+                    (None, None) => {}
+                }
+            }
+        }
         let mut chains: Vec<Vec<usize>> = Vec::new();
         for g in 0..self.input.groups.len() {
             for right in [false, true] {

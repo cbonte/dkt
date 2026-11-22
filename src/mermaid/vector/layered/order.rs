@@ -192,6 +192,15 @@ impl Layout<'_> {
                 }
             }
         }
+        // A side branch crosses the bends of the edges between it and its parent.
+        for &(u, v, _, _) in &self.flat {
+            let rank = &self.order[self.items[u].rank];
+            let (a, b) = (pos[u].min(pos[v]), pos[u].max(pos[v]));
+            total += rank[a + 1..b]
+                .iter()
+                .filter(|&&i| matches!(self.items[i].kind, Kind::Dummy(_)))
+                .count();
+        }
         total
     }
 
@@ -237,14 +246,91 @@ impl Layout<'_> {
     }
 
     /// Puts each side branch next to its parent in their rank, after it or before it.
+    ///
+    /// A branch in a group that does not hold its parent moves with that group, its outermost
+    /// one in the rank, and stands past the borders of the groups that hold the parent alone.
+    /// That group keeps the same side in every rank, so that the boxes stand side by side, and
+    /// takes the side with fewer crossings.
     pub(super) fn pin(&mut self) {
-        for &(u, v, _, after) in &self.flat {
-            let r = self.items[u].rank;
-            let rank = &mut self.order[r];
-            rank.retain(|&i| i != v);
-            let p = rank.iter().position(|&i| i == u).unwrap_or(0);
-            rank.insert(if after { p + 1 } else { p }, v);
+        for k in 0..self.flat.len() {
+            let (u, v, _, after) = self.flat[k];
+            let (cu, cv) = (self.chain_of(u).to_vec(), self.chain_of(v).to_vec());
+            let theirs = cv.iter().rev().copied().find(|g| !cu.contains(g));
+            let own = cu.iter().rev().copied().find(|g| !cv.contains(g));
+            let sides: &[bool] = if theirs.is_some() {
+                &[after, !after]
+            } else {
+                &[after]
+            };
+            let mut best: Option<(usize, Vec<Vec<usize>>, bool)> = None;
+            for &side in sides {
+                let order = self.pinned(u, v, theirs, own, side);
+                let saved = std::mem::replace(&mut self.order, order);
+                let count = self.crossings();
+                let order = std::mem::replace(&mut self.order, saved);
+                if best.as_ref().is_none_or(|b| count < b.0) {
+                    best = Some((count, order, side));
+                }
+            }
+            if let Some((_, order, side)) = best {
+                self.order = order;
+                self.flat[k].3 = side;
+            }
         }
+    }
+
+    /// The order with branch `v` next to parent `u` on side `after`, and the group `theirs` of
+    /// the branch past the group `own` of the parent in every rank they share.
+    fn pinned(
+        &self,
+        u: usize,
+        v: usize,
+        theirs: Option<usize>,
+        own: Option<usize>,
+        after: bool,
+    ) -> Vec<Vec<usize>> {
+        let mut order = self.order.clone();
+        let r = self.items[u].rank;
+        let members = |rank: &[usize], g: Option<usize>| -> Vec<usize> {
+            match g {
+                Some(g) => rank
+                    .iter()
+                    .copied()
+                    .filter(|&i| self.chain_of(i).contains(&g))
+                    .collect(),
+                None => vec![v],
+            }
+        };
+        for (q, rank) in order.iter_mut().enumerate() {
+            if q != r && theirs.is_none() {
+                continue;
+            }
+            let block = members(rank, theirs);
+            if block.is_empty() {
+                continue;
+            }
+            let mut rest: Vec<usize> = rank
+                .iter()
+                .copied()
+                .filter(|i| !block.contains(i))
+                .collect();
+            let border = own.and_then(|g| {
+                rest.iter()
+                    .position(|&i| self.items[i].kind == Kind::Border(g, after))
+            });
+            let p = if q == r {
+                border.unwrap_or_else(|| rest.iter().position(|&i| i == u).unwrap_or(0))
+            } else {
+                let Some(b) = border else { continue };
+                b
+            };
+            let at = if after { p + 1 } else { p };
+            for (k, &i) in block.iter().enumerate() {
+                rest.insert(at + k, i);
+            }
+            *rank = rest;
+        }
+        order
     }
 
     pub(super) fn improve(&mut self, first_down: bool, exchange: bool) -> usize {

@@ -466,9 +466,11 @@ fn gaps(flow: &Flow, back: &[bool], rank: &[usize], depth: usize) -> Vec<usize> 
     };
     let mut gaps = vec![base; depth.saturating_sub(1)];
     for (e, edge) in flow.edges.iter().enumerate() {
-        if let (Some(label), false) = (&edge.text(), back[e]) {
-            let r = rank[edge.from];
-            gaps[r] = gaps[r].max(if horizontal {
+        // An edge of the last layer, a source beside its node, has no gap after it.
+        if let (Some(label), false) = (&edge.text(), back[e])
+            && let Some(gap) = gaps.get_mut(rank[edge.from])
+        {
+            *gap = (*gap).max(if horizontal {
                 lines_width(label) + LABEL_ROOM
             } else {
                 base + LABEL_ROWS + label.len() - 1

@@ -167,6 +167,8 @@ The vector drawing also follows these rules:
 16. A line runs up to the border of the pill of its label.
 17. A node stands inside the box of each subgraph that holds it and outside the other boxes.
 18. No edge and no label comes within the gap of 2 edges of the title of a subgraph.
+19. A source with a single edge into a node of another subgraph stands beside that node, its subgraph beside the other one, and its edge runs straight across.
+20. The label of an edge between 2 subgraphs side by side sits in the gap between their borders.
 
 Edges merge under these rules:
 

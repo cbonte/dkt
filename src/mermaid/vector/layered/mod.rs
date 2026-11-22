@@ -443,6 +443,57 @@ pub(super) fn main_path(
         }
         first = false;
     }
+    // A source with a single edge into a node that a path reaches, in a group that does not
+    // hold that node, stands beside that node in its rank, on a side its branches leave free,
+    // before it then after it: its edge runs straight across. `Some(after)` tells that the node stands after the source.
+    let mut taken = vec![(false, false); n];
+    for (e, side) in out.iter().enumerate() {
+        if let Some(after) = *side {
+            let (u, t) = oriented[e];
+            if after {
+                taken[u].1 = true;
+                taken[t].0 = true;
+            } else {
+                taken[u].0 = true;
+                taken[t].1 = true;
+            }
+        }
+    }
+    let lone = |s: usize| ins[s] == 0 && outs[s] == 1;
+    for t in 0..n {
+        if decisions[t]
+            || out
+                .iter()
+                .zip(oriented)
+                .any(|(o, &(_, w))| o.is_some() && w == t)
+        {
+            continue;
+        }
+        let arrivals: Vec<usize> = (0..oriented.len())
+            .filter(|&e| !back[e] && oriented[e].1 == t)
+            .collect();
+        // The flow reaches the node by an edge of its own.
+        if arrivals.iter().all(|&e| lone(oriented[e].0)) {
+            continue;
+        }
+        for &e in &arrivals {
+            let u = oriented[e].0;
+            // Only a source in a group that does not hold the node stands beside it: its group
+            // stands beside the group of the node. Others arrive along the flow.
+            if !lone(u) || main[e] || group[u] == group[t] {
+                continue;
+            }
+            let before = !taken[t].0;
+            if before {
+                taken[t].0 = true;
+            } else if !taken[t].1 {
+                taken[t].1 = true;
+            } else {
+                break;
+            }
+            out[e] = Some(before);
+        }
+    }
     (out, main)
 }
 
@@ -811,9 +862,21 @@ fn full(
         }
     }
     let (flat, main) = main_path(n, &input.edges, &oriented, &back, &decisions, &node_group);
+    // A side branch takes the rank of its parent, a source beside its node the rank of that
+    // node.
+    let fed = |e: usize| {
+        let s = oriented[e].0;
+        input.edges.iter().all(|f| f.to != s)
+            && input.edges.iter().filter(|f| f.from == s).count() == 1
+    };
     for (e, side) in flat.iter().enumerate() {
-        if side.is_some() {
+        if side.is_some() && !fed(e) {
             rank[oriented[e].1] = rank[oriented[e].0];
+        }
+    }
+    for (e, side) in flat.iter().enumerate() {
+        if side.is_some() && fed(e) {
+            rank[oriented[e].0] = rank[oriented[e].1];
         }
     }
     let chains: Vec<Vec<usize>> = (0..input.groups.len())
@@ -955,8 +1018,48 @@ fn full(
                     .max(l.0 + 2.0 * (LABEL_CUT + MIN_RUN + tail.max(head))),
                 None => input.spacing.node.max(MIN_RUN + tail + head),
             };
-            let room = room.max(input.spacing.node);
-            lay.flat.push((list[0], list[1], room, after));
+            // The borders of the groups that hold one end alone, and their padding, stand
+            // around that room.
+            let (cu, cv) = (lay.chain_of(list[0]), lay.chain_of(list[1]));
+            let apart = cu.iter().filter(|g| !cv.contains(g)).count()
+                + cv.iter().filter(|g| !cu.contains(g)).count();
+            // A title across the flow and its clear gap stand inside the low border of the
+            // groups of the end that stands after the other.
+            let inside = |g: &usize, low: bool| {
+                input.spacing.pad
+                    + if low && input.title_side == TitleSide::AcrossLow {
+                        input.groups[*g].title.0 + input.spacing.edge
+                    } else {
+                        0.0
+                    }
+            };
+            let borders = if apart > 0 {
+                cu.iter()
+                    .filter(|g| !cv.contains(g))
+                    .map(|g| inside(g, !after))
+                    .chain(
+                        cv.iter()
+                            .filter(|g| !cu.contains(g))
+                            .map(|g| inside(g, after)),
+                    )
+                    .sum::<f64>()
+            } else {
+                0.0
+            };
+            // Between groups, the label sits in the gap between their borders, off both.
+            let room = if apart > 0 {
+                let across = input.edges[e].label.map_or(0.0, |l| l.0);
+                let gap = (across + 2.0 * LABEL_CUT).max(input.spacing.outside);
+                room.max(input.spacing.node).max(gap + borders)
+            } else {
+                room.max(input.spacing.node)
+            };
+            // A source beside its node moves next to it, a branch next to its parent.
+            if fed(e) {
+                lay.flat.push((list[1], list[0], room, !after));
+            } else {
+                lay.flat.push((list[0], list[1], room, after));
+            }
             continue;
         }
         for w in list.windows(2) {
@@ -1219,7 +1322,8 @@ fn full(
         // The sides that the side branches take, whole.
         let mut branches: Vec<(usize, bool)> = Vec::new();
         for (e, side) in flat.iter().enumerate() {
-            if let Some(after) = *side {
+            if side.is_some() {
+                let after = x[node_item[oriented[e].1]] > x[node_item[oriented[e].0]];
                 branches.push((oriented[e].0, after));
                 branches.push((oriented[e].1, !after));
             }
