@@ -557,6 +557,13 @@ impl Router<'_> {
                 continue;
             }
             let (u, v) = oriented[e];
+            // A node centred between its 2 targets joins the middles of their sides.
+            if lay.centred.borrow().contains(&u) {
+                port[e] = (0.0, 0.0);
+                fixed.insert((e, true));
+                fixed.insert((e, false));
+                continue;
+            }
             // Arrivals that share a lane or a port keep square steps into it.
             if lay.shares(node_item[v]) || joined.contains(&e) || square_fans.contains(&u) {
                 continue;
@@ -1134,8 +1141,9 @@ impl Router<'_> {
                     });
                     if dx.abs() >= 0.5
                         && dy > 0.0
-                        && (1.0..=FLATTEST / 15.0).contains(&steps)
-                        && (angle - steps * 15.0).abs() < 0.5
+                        && ((1.0..=FLATTEST / 15.0).contains(&steps)
+                            && (angle - steps * 15.0).abs() < 0.5
+                            || lay.centred.borrow().contains(&u))
                         && clear
                     {
                         let mut line = vec![Seg::Move(start)];

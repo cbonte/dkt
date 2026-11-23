@@ -154,7 +154,7 @@ The vector drawing also follows these rules:
 3. An edge is made of square bends, or of diagonals joined by rounded corners. It never mixes a square corner with a diagonal.
 4. A decision keeps its main path straight out of its vertex that faces the flow: the bottom one in a vertical diagram.
 5. A decision takes diagonals only when all of its edges are diagonals.
-6. A box with 2 or more targets of equal weight stands centred between them.
+6. A box with 2 or more targets of equal weight stands centred between them. So does a box, not a decision, with exactly 2 edges out into 2 boxes next to each other that it alone reaches, when the one off the main path leads to a branch that never joins the rest: its edges join the middle of its side to the middles of theirs.
 7. Diagonals that leave a box start from 1 point: the port of its edge that runs straight, else the middle of its side.
 8. A box with 2 targets of equal weight, each reached by that box alone, stands so that both diagonals end at the middles of their targets. The gap after the box grows by up to 1 port gap for that.
 9. An edge alone on a side ends at the middle of that side when an angle at a multiple of 15 degrees reaches it.

@@ -592,6 +592,9 @@ struct Layout<'a> {
     /// or leaves by the border of the title: their rank by the title keeps its items clear of
     /// the title.
     titled: Vec<bool>,
+    /// The nodes that stand centred between their 2 targets: their edges run from the middle of
+    /// their side to the middles of the sides of the targets.
+    centred: std::cell::RefCell<std::collections::BTreeSet<usize>>,
     /// Whether the last positions across broke an order: a group whose borders could not line
     /// up, or separations in a cycle.
     broken: std::cell::Cell<bool>,
@@ -924,6 +927,7 @@ fn full(
             .collect(),
         titled: vec![false; input.groups.len()],
         broken: Default::default(),
+        centred: Default::default(),
     };
     let mut node_item = vec![0; n];
     for (v, node) in input.nodes.iter().enumerate() {
@@ -2049,6 +2053,68 @@ fn full(
     };
     finish(&mut x);
     finish(&mut pushed);
+    // A node with exactly 2 edges out, into 2 nodes of the next rank of nodes that it alone
+    // reaches and that stand next to each other, the one off the main path leading to a branch
+    // of its own, stands centred between them, alone of all.
+    // A decision keeps its main path straight instead.
+    let centre = |xv: &mut Vec<f64>| {
+        for u in 0..n {
+            let out: Vec<usize> = (0..edge_items.len())
+                .filter(|&e| oriented[e].0 == u || oriented[e].1 == u)
+                .collect();
+            let targets: Vec<usize> = out
+                .iter()
+                .filter(|&&e| {
+                    oriented[e].0 == u
+                        && !back[e]
+                        && flat[e].is_none()
+                        && edge_items[e].len() == 3
+                        && input.edges.iter().filter(|f| f.to == oriented[e].1).count() == 1
+                })
+                .map(|&e| node_item[oriented[e].1])
+                .collect();
+            if out.len() != 2 || targets.len() != 2 || input.nodes[u].outline == Outline::Diamond {
+                continue;
+            }
+            // The target off the main path leads to a branch of its own, which never joins the
+            // rest.
+            let own_branch = out.iter().filter(|&&e| !main[e]).all(|&e| {
+                let mut stack = vec![oriented[e].1];
+                let mut seen = vec![false; n];
+                while let Some(w) = stack.pop() {
+                    if std::mem::replace(&mut seen[w], true) {
+                        continue;
+                    }
+                    if input.edges.iter().filter(|f| f.to == w).count() != 1 {
+                        return false;
+                    }
+                    stack.extend(input.edges.iter().filter(|f| f.from == w).map(|f| f.to));
+                }
+                true
+            });
+            if !own_branch {
+                continue;
+            }
+            let r = lay.items[targets[0]].rank;
+            let rank = &lay.order[r];
+            let at = |i: usize| rank.iter().position(|&j| j == i);
+            let (Some(a), Some(b)) = (at(targets[0]), at(targets[1])) else {
+                continue;
+            };
+            let (a, b) = (a.min(b), a.max(b));
+            let between = rank[a + 1..b]
+                .iter()
+                .any(|&j| matches!(lay.items[j].kind, Kind::Node(_)));
+            let to = (xv[targets[0]] + xv[targets[1]]) / 2.0;
+            let iu = node_item[u];
+            if !between && lay.room(xv, &[iu], to) {
+                xv[iu] = to;
+                lay.centred.borrow_mut().insert(u);
+            }
+        }
+    };
+    centre(&mut x);
+    centre(&mut pushed);
     let (across_x, _) = join(&mut x);
     let (across_pushed, _) = join(&mut pushed);
     let mut variants: Vec<(Vec<f64>, Sides, Vec<bool>)> =
