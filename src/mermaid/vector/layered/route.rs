@@ -372,6 +372,16 @@ impl Router<'_> {
                 let (u, v) = oriented[e];
                 let (xu, xv) = (x[node_item[u]], x[node_item[v]]);
                 let inner = &list[1..list.len() - 1];
+                // An arrival of a fan is made straight by the place of its source, never by
+                // moving the port of a source that it leaves alone.
+                let held = !back[e]
+                    && lay.merges(node_item[v], true)
+                    && !lay.shares(node_item[v])
+                    && ends[u]
+                        .iter()
+                        .filter(|&&(f, lower)| lower && side_out[f].is_none())
+                        .count()
+                        == 1;
                 // A straight lane between 2 ports along the flow: the ports and the lane take
                 // one position across, the first of the lane, the start, the end or halfway
                 // that all 3 can reach.
@@ -391,6 +401,8 @@ impl Router<'_> {
                     for c in options {
                         let start = if (c - a).abs() < 0.05 {
                             Some(Vec::new())
+                        } else if held {
+                            None
                         } else {
                             shift(&port, &fixed, e, true, c - xu)
                         };
@@ -417,7 +429,7 @@ impl Router<'_> {
                 }
                 for leaving in [true, false] {
                     let lateral = if leaving { side_out[e] } else { side_in[e] };
-                    if lateral.is_some() {
+                    if lateral.is_some() || leaving && held {
                         continue;
                     }
                     let (centre, now) = if leaving {
@@ -729,12 +741,18 @@ impl Router<'_> {
                 .collect();
             let nv = &input.nodes[v];
             let xv = x[node_item[v]];
+            let middle = fan.len() == 2 && fan.iter().all(|&f| port[f].1.abs() < 0.05);
+            if middle {
+                continue;
+            }
+            // A diagonal is steep from the port of its source before the diagonals moved it.
             let steep = fan.iter().any(|&f| {
                 let u = oriented[f].0;
                 let nu = &input.nodes[u];
-                let start = nodes[u].1 + reach(nu.outline, 2.0 * nu.lo, along_of[u], port[f].0);
+                let a = before[f].0;
+                let start = nodes[u].1 + reach(nu.outline, 2.0 * nu.lo, along_of[u], a);
                 let stop = nodes[v].1 - reach(nv.outline, 2.0 * nv.lo, along_of[v], port[f].1);
-                let dx = x[node_item[u]] + port[f].0 - xv - port[f].1;
+                let dx = x[node_item[u]] + a - xv - port[f].1;
                 dx.abs().atan2(stop - start).to_degrees() > STEEPEST_FAN + 0.5
             });
             let stacked = fan.len() > 2
@@ -743,7 +761,23 @@ impl Router<'_> {
                         .iter()
                         .any(|&g| (port[f].1 - port[g].1).abs() < 0.05)
                 });
-            if !steep && !stacked {
+            // An arrival of a fan of more than 2 without labels that no diagonal at a multiple of
+            // 15 degrees reaches would step square beside the diagonals of the others.
+            let labelled = fan.iter().any(|&f| lay.items[edge_items[f][1]].label);
+            let skewed = fan.len() > 2
+                && !labelled
+                && fan.iter().any(|&f| {
+                    let u = oriented[f].0;
+                    let nu = &input.nodes[u];
+                    let start = nodes[u].1 + reach(nu.outline, 2.0 * nu.lo, along_of[u], port[f].0);
+                    let stop = nodes[v].1 - reach(nv.outline, 2.0 * nv.lo, along_of[v], port[f].1);
+                    let dx = x[node_item[u]] + port[f].0 - xv - port[f].1;
+                    let steps = dx.abs().atan2(stop - start).to_degrees() / 15.0;
+                    dx.abs() >= 0.05
+                        && ((steps - steps.round()).abs() * 15.0 > 0.5
+                            || steps.round() * 15.0 > FLATTEST + 0.5)
+                });
+            if !steep && !stacked && !skewed {
                 continue;
             }
             for &f in &fan {
@@ -1401,7 +1435,31 @@ impl Router<'_> {
                     })
                     .sum::<usize>()
             };
-            if count(&path) <= count(&edges[e]) {
+            // The step keeps half an edge gap from the other labels.
+            let off_labels = (0..edges.len()).filter(|&f| f != e).all(|f| {
+                let (Some(c), Some((a, l))) = (labels[f], input.edges[f].label) else {
+                    return true;
+                };
+                let pill = [
+                    c.0 - a / 2.0 - pad,
+                    c.1 - l / 2.0 - pad,
+                    c.0 + a / 2.0 + pad,
+                    c.1 + l / 2.0 + pad,
+                ];
+                polylines(&path).iter().all(|run| {
+                    run.windows(2).all(|w| {
+                        (0..=12).all(|k| {
+                            let t = f64::from(k) / 12.0;
+                            let p = (
+                                w[0].0 + (w[1].0 - w[0].0) * t,
+                                w[0].1 + (w[1].1 - w[0].1) * t,
+                            );
+                            !(p.0 > pill[0] && p.0 < pill[2] && p.1 > pill[1] && p.1 < pill[3])
+                        })
+                    })
+                })
+            });
+            if off_labels && count(&path) <= count(&edges[e]) {
                 edges[e] = path;
                 labels[e] = Some((mid, step));
             }

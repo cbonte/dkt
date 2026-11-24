@@ -104,8 +104,8 @@ mod tests {
         let svg = svg(&format!("graph LR\n{chain}")).unwrap();
         let (w, h) = (attribute(&svg, "width"), attribute(&svg, "height"));
         assert!(w > 3.0 * h, "{w} by {h}");
-        // The compact styles make it narrower than the roomy one would be.
-        assert!(w < 8.0 * 140.0, "{w}");
+        // The condensed drawing stays narrower than 8 boxes of 140 px with gaps of 34 px.
+        assert!(w < 8.0 * 140.0 + 7.0 * 34.0, "{w}");
         assert!(svg.contains("viewBox=\"0 0 "));
     }
 

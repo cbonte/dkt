@@ -183,18 +183,22 @@ Edges merge under these rules:
 A straight run of an edge, its corners and heads aside, is at least as long as the gap between 2 edges side by side.  
 A step too short or too cramped for 2 corners and their runs becomes 1 straight diagonal when one fits at a multiple of 15 degrees.  
 A gap between 2 ranks widens when a run needs more room.  
-Of 2 orders of the nodes with as many crossings, the layout takes the one with fewer bends, then the smaller drawing.
+Of 2 orders of the nodes with as many crossings, the layout takes the one with fewer bends.  
+Then it takes the one where the targets of each node keep the order of the source, then the smaller drawing.  
+2 edges that may not merge never share a run: a shared run counts as a crossing.
 
 A diagram keeps the direction of its source.  
-One wider than the column is laid out more compactly first: smaller gaps, smaller padding and narrower lines of text.  
-A label of an edge keeps its longer lines when the drawing still fits the column.  
-What is still too wide is scaled down.
+Every diagram is condensed: small gaps, small padding and short lines of text.  
+A node or a label whose text takes more than 3 lines widens its lines until it holds in 3.  
+A drawing wider than the column is scaled down.
 
 A sequence diagram draws its participants and actors, the messages with their heads, the messages to oneself, the notes, the bars of `activate` and of `+` and `-`, and the blocks `loop`, `alt`, `opt`, `par`, `critical`, `break` and `rect` with their sections.  
 A class diagram draws each class in compartments for its name, its fields and its methods.  
 An entity-relationship diagram draws the attributes of an entity in columns, and the cardinalities as crow's feet.
 
 A label breaks its line at each `<br>`, `<br/>` or `<br />`, in every diagram type.  
+A line breaks between words only, and a word is never cut.  
+A `?`, `!`, `:` or `;` that stands alone stays on the line of the word before it.  
 This holds for nodes, edges, transitions, states, notes, messages, participants, blocks, sections and tasks.
 
 A gantt chart draws a band for every other section, a bar for each task and a diamond for each milestone.  

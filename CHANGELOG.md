@@ -62,6 +62,7 @@
 
 ## Changed
 
+- html: draw every diagram condensed, with lines broken between words.
 - site: write the root of the versions as a home page that lists them.
 - site: list the versions in site.versions, and their details in data.versions.
 - themes: let the text of the docs theme take the width of the page, like its code.

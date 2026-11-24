@@ -119,46 +119,50 @@ pub fn wrap(lines: &[String], size: f64, bold: bool, max: f64) -> Vec<String> {
     out
 }
 
-/// `line` broken before each word that would make a line wider than `max`. A word wider than
-/// `max` is broken after its punctuation.
+/// The lines of `lines` wrapped at `max`, or at the smallest wider width that gives at most `most`
+/// lines.
+/// Lines that the source breaks more than `most` times stay as the source breaks them.
+pub fn wrap_within(lines: &[String], size: f64, bold: bool, max: f64, most: usize) -> Vec<String> {
+    let out = wrap(lines, size, bold, max);
+    if out.len() <= most {
+        return out;
+    }
+    let widest = lines
+        .iter()
+        .map(|l| width(l, size, bold))
+        .fold(max, f64::max);
+    if wrap(lines, size, bold, widest).len() > most {
+        return wrap(lines, size, bold, widest);
+    }
+    let (mut lo, mut hi) = (max, widest);
+    for _ in 0..14 {
+        let mid = (lo + hi) / 2.0;
+        if wrap(lines, size, bold, mid).len() <= most {
+            hi = mid;
+        } else {
+            lo = mid;
+        }
+    }
+    wrap(lines, size, bold, hi)
+}
+
+/// `line` broken before each word that would make a line wider than `max`.
+/// A word is never cut: a word wider than `max` stands whole on its line.
+/// A word made of `?`, `!`, `:` or `;` alone stays on the line of the word before it.
 fn greedy(line: &str, size: f64, bold: bool, max: f64) -> Vec<String> {
     let mut out = Vec::new();
     let mut current = String::new();
     for word in line.split_whitespace() {
-        for (k, piece) in pieces(word, size, bold, max).into_iter().enumerate() {
-            let candidate = if current.is_empty() {
-                piece.clone()
-            } else if k == 0 {
-                format!("{current} {piece}")
-            } else {
-                format!("{current}{piece}")
-            };
-            if !current.is_empty() && width(&candidate, size, bold) > max {
-                out.push(std::mem::replace(&mut current, piece));
-            } else {
-                current = candidate;
-            }
-        }
-    }
-    if !current.is_empty() {
-        out.push(current);
-    }
-    out
-}
-
-/// `word` whole, or cut after the punctuation inside it when it is wider than `max`.
-fn pieces(word: &str, size: f64, bold: bool, max: f64) -> Vec<String> {
-    if width(word, size, bold) <= max {
-        return vec![word.to_string()];
-    }
-    let mut out = Vec::new();
-    let mut current = String::new();
-    let chars: Vec<char> = word.chars().collect();
-    for (i, &c) in chars.iter().enumerate() {
-        current.push(c);
-        let breaks = matches!(c, '_' | '/' | '(' | ',' | '-' | '=' | ':' | '&');
-        if breaks && i + 1 < chars.len() {
-            out.push(std::mem::take(&mut current));
+        let candidate = if current.is_empty() {
+            word.to_string()
+        } else {
+            format!("{current} {word}")
+        };
+        let mark = word.chars().all(|c| matches!(c, '?' | '!' | ':' | ';'));
+        if !current.is_empty() && !mark && width(&candidate, size, bold) > max {
+            out.push(std::mem::replace(&mut current, word.to_string()));
+        } else {
+            current = candidate;
         }
     }
     if !current.is_empty() {
@@ -292,6 +296,21 @@ mod tests {
         assert!(width("iii", SIZE, false) < width("MMM", SIZE, false));
         assert!((width("a", 10.0, false) - 5.56).abs() < 1e-9);
         assert!(width("ab", SIZE, true) > width("ab", SIZE, false));
+    }
+
+    #[test]
+    fn wrap_within_widens_to_the_most_lines() {
+        let text = ["one two three four five six seven eight".to_string()];
+        let lines = wrap_within(&text, 10.0, false, 30.0, 3);
+        assert_eq!(lines.len(), 3, "{lines:?}");
+        assert!(wrap(&text, 10.0, false, 30.0).len() > 3);
+        let short = ["one two".to_string()];
+        assert_eq!(
+            wrap_within(&short, 10.0, false, 30.0, 3),
+            wrap(&short, 10.0, false, 30.0)
+        );
+        let given: Vec<String> = ["a", "b", "c", "d"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(wrap_within(&given, 10.0, false, 30.0, 3), given);
     }
 
     #[test]

@@ -749,6 +749,7 @@ fn intersect(a: P, b: P, c: P, d: P) -> bool {
     }
     let t = ((c.0 - a.0) * (d.1 - c.1) - (c.1 - a.1) * (d.0 - c.0)) / den;
     let u = ((c.0 - a.0) * (b.1 - a.1) - (c.1 - a.1) * (b.0 - a.0)) / den;
-    // 2 lines that leave 1 point do not cross there.
-    (0.0..1.0).contains(&t) && (0.0..1.0).contains(&u) && (t > 1e-9 || u > 1e-9)
+    // 2 lines that leave 1 point, or that end at 1 point, do not cross there.
+    let inside = 0.0..1.0 - 1e-9;
+    inside.contains(&t) && inside.contains(&u) && (t > 1e-9 || u > 1e-9)
 }

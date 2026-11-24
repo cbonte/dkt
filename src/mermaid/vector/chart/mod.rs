@@ -25,9 +25,6 @@ pub enum Kind {
 pub const FIT: f64 = 770.0;
 /// Margin around the drawing.
 const MARGIN: f64 = 6.0;
-/// Space between the text of a node and its border, in the roomiest style.
-const PAD_X: f64 = 12.0;
-const PAD_Y: f64 = 8.0;
 /// Narrowest box of a node.
 const MIN_W: f64 = 44.0;
 /// Room kept beside a node for an edge to itself.
@@ -39,8 +36,7 @@ const CORNER: f64 = 10.0;
 /// Size of the title of a group.
 const TITLE: f64 = 13.0;
 
-/// Spacings and text widths, from the roomiest to the most compact. A drawing wider than its
-/// column takes the first style that fits, or the narrowest one and scales down.
+/// Spacings and text widths of a drawing.
 #[derive(Clone, Copy)]
 struct Style {
     spacing: Spacing,
@@ -52,60 +48,26 @@ struct Style {
     pad_y: f64,
 }
 
-/// A tight spacing, for the 2 most compact styles.
-const TIGHT: Spacing = Spacing {
-    node: 14.0,
-    rank: 28.0,
-    edge: 7.0,
-    pad: 7.0,
-    outside: 10.0,
-    turn: CORNER,
+/// The condensed style of every drawing.
+/// A drawing wider than its column is scaled down by the page.
+const STYLE: Style = Style {
+    spacing: Spacing {
+        node: 14.0,
+        rank: 28.0,
+        edge: 7.0,
+        pad: 7.0,
+        outside: 10.0,
+        turn: CORNER,
+    },
+    node_wrap: 72.0,
+    label_wrap: 70.0,
+    pad_x: 6.0,
+    pad_y: 5.0,
 };
 
-const STYLES: [Style; 4] = [
-    Style {
-        spacing: Spacing {
-            node: 30.0,
-            rank: 44.0,
-            edge: 12.0,
-            pad: 12.0,
-            outside: 18.0,
-            turn: CORNER,
-        },
-        node_wrap: 200.0,
-        label_wrap: 160.0,
-        pad_x: PAD_X,
-        pad_y: PAD_Y,
-    },
-    Style {
-        spacing: Spacing {
-            node: 20.0,
-            rank: 34.0,
-            edge: 9.0,
-            pad: 9.0,
-            outside: 12.0,
-            turn: CORNER,
-        },
-        node_wrap: 140.0,
-        label_wrap: 120.0,
-        pad_x: 10.0,
-        pad_y: 7.0,
-    },
-    Style {
-        spacing: TIGHT,
-        node_wrap: 100.0,
-        label_wrap: 90.0,
-        pad_x: 7.0,
-        pad_y: 6.0,
-    },
-    Style {
-        spacing: TIGHT,
-        node_wrap: 72.0,
-        label_wrap: 70.0,
-        pad_x: 6.0,
-        pad_y: 5.0,
-    },
-];
+/// Most lines of the text of a node or of a label.
+/// A longer text widens its lines until it holds in as many.
+const MOST_LINES: usize = 3;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Look {
@@ -186,14 +148,14 @@ fn shaped(node: &Node, kind: Kind, style: &Style) -> Shaped {
     let sections = sections(node);
     let parts: Vec<Part> = match kind {
         Kind::Flowchart => {
-            let lines = text::wrap(&node.lines, SIZE, false, wrap);
+            let lines = text::wrap_within(&node.lines, SIZE, false, wrap, MOST_LINES);
             vec![Part::lines(lines, Look::Regular, true)]
         }
         Kind::State => sections
             .iter()
             .enumerate()
             .map(|(i, s)| {
-                let lines = text::wrap(s, SIZE, false, wrap);
+                let lines = text::wrap_within(s, SIZE, false, wrap, MOST_LINES);
                 Part::lines(lines, if i == 0 { Look::Bold } else { Look::Regular }, true)
             })
             .collect(),
@@ -377,46 +339,9 @@ pub fn svg(flow: &Flow, kind: Kind, source: &str) -> Option<String> {
     Some(format!("{}{}</svg>", text::open(d.w, d.h, source), d.body))
 }
 
-/// The drawing of `flow` that fits its column, in the direction of the source.
+/// The drawing of `flow` in the condensed style, in the direction of the source.
 fn choose(flow: &Flow, kind: Kind) -> Option<Drawing> {
-    // The direction of the source is kept. The first style that fits the column wins, else the
-    // narrowest drawing, which the page scales down.
-    let mut best: Option<Drawing> = None;
-    for (k, style) in STYLES.iter().enumerate() {
-        let drawing = draw(flow, kind, style, flow.direction)?;
-        if drawing.w <= FIT {
-            // The labels keep the widest lines of a roomier style that still fits the column.
-            let lines = |wrap: f64| -> Vec<Vec<String>> {
-                flow.edges
-                    .iter()
-                    .filter_map(|e| e.label.as_ref())
-                    .map(|l| {
-                        let l: Vec<String> = l.split('\n').map(str::to_string).collect();
-                        text::wrap(&l, SMALL, false, wrap)
-                    })
-                    .collect()
-            };
-            for roomier in &STYLES[..k] {
-                if lines(roomier.label_wrap) == lines(style.label_wrap) {
-                    continue;
-                }
-                let wide = Style {
-                    label_wrap: roomier.label_wrap,
-                    ..*style
-                };
-                if let Some(d) = draw(flow, kind, &wide, flow.direction)
-                    && d.w <= FIT
-                {
-                    return Some(d);
-                }
-            }
-            return Some(drawing);
-        }
-        if best.as_ref().is_none_or(|b| drawing.w < b.w) {
-            best = Some(drawing);
-        }
-    }
-    best
+    draw(flow, kind, &STYLE, flow.direction)
 }
 
 /// Unit vector from `a` to `b`.
@@ -609,7 +534,13 @@ fn draw(flow: &Flow, kind: Kind, style: &Style, direction: Direction) -> Option<
         .iter()
         .map(|e| {
             let lines: Vec<String> = e.label.as_ref()?.split('\n').map(str::to_string).collect();
-            Some(text::wrap(&lines, SMALL, false, style.label_wrap))
+            Some(text::wrap_within(
+                &lines,
+                SMALL,
+                false,
+                style.label_wrap,
+                MOST_LINES,
+            ))
         })
         .collect();
     let label_size = |lines: &Vec<String>| {
