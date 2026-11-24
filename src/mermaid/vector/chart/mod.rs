@@ -949,10 +949,14 @@ fn draw(flow: &Flow, kind: Kind, style: &Style, direction: Direction) -> Option<
     body.push_str("<g fill=\"currentColor\" fill-opacity=\"0.08\" stroke-width=\"1.3\">");
     let mut words = String::new();
     let mut rules = String::new();
-    for ((c, s), node) in centres.iter().zip(&shapes).zip(&flow.nodes) {
+    // In a flowchart with a decision, a node that no edge leaves is an end.
+    let decides =
+        kind == Kind::Flowchart && flow.nodes.iter().any(|n| n.shape.role() == Role::Decision);
+    for (k, ((c, s), node)) in centres.iter().zip(&shapes).zip(&flow.nodes).enumerate() {
+        let end = decides && !flow.edges.iter().any(|e| e.from == k);
         body.push_str(&format!(
             "<g class=\"{}\">{}</g>",
-            node_classes(node),
+            node_classes(node, end),
             shape_svg(s, *c, dx, dy, kind)
         ));
         let (t, r) = node_text(s, *c, dx, dy);

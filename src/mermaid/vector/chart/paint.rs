@@ -98,8 +98,8 @@ pub(super) fn head_marks(head: Head, e: P, d: P) -> String {
 }
 
 /// The colour class of a node by its role.
-pub(super) fn role(shape: Shape) -> &'static str {
-    match shape.role() {
+pub(super) fn role(role: Role) -> &'static str {
+    match role {
         Role::End => "dkt-terminal",
         Role::Decision => "dkt-decision",
         Role::Store => "dkt-store",
@@ -117,9 +117,15 @@ pub(super) const MARKS: [&str; 5] = [
 ];
 
 /// The classes of the shape of `node`: its role, or the colour of its mark and a stronger tint.
-pub(super) fn node_classes(node: &Node) -> String {
+///
+/// `end` turns a step into an end: the caller sets it for the last nodes of a flowchart.
+pub(super) fn node_classes(node: &Node, end: bool) -> String {
+    let own = match node.shape.role() {
+        Role::Step if end => Role::End,
+        r => r,
+    };
     match node.mark {
-        None => format!("dkt-fill {}", role(node.shape)),
+        None => format!("dkt-fill {}", role(own)),
         Some(mark) => format!(
             "dkt-fill dkt-mark{} {}",
             if mark.strong { " dkt-strong" } else { "" },

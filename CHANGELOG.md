@@ -2,6 +2,7 @@
 
 ## Added
 
+- html: colour the ends of a Mermaid flowchart that has a decision.
 - widgets: fold blocks under a title that the reader opens, with fold.
 - site: serve the files a page cites without an [[asset]] entry.
 - confluence: write the labels of a page and of every page, with labels.

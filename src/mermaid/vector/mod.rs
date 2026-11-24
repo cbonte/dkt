@@ -144,6 +144,16 @@ mod tests {
     }
 
     #[test]
+    fn the_last_steps_of_a_flowchart_with_a_decision_are_ends() {
+        let ends = |svg: &str| svg.matches("dkt-fill dkt-terminal").count();
+        let decided =
+            svg("graph TD\n A[Ask] --> B{Ready?}\n B -->|yes| C[Done]\n B -->|no| A\n").unwrap();
+        assert_eq!(ends(&decided), 1, "{decided}");
+        let plain = svg("graph TD\n A[Ask] --> C[Done]\n").unwrap();
+        assert_eq!(ends(&plain), 0, "{plain}");
+    }
+
+    #[test]
     fn other_diagrams_are_left_to_the_grid() {
         assert!(svg("gantt\n title A\n").is_none());
         assert!(svg("graph TD\n A -->").is_none());

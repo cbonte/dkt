@@ -273,6 +273,9 @@ A theme sets them to match its own:
 | subgraph, `rect` block                    | `--muted`                | slate    |
 | main path, edge label, activation bar     | `--accent`               | orange   |
 
+In a flowchart with a decision, a step that no edge leaves is an end.  
+A node with a `classDef` keeps the colour of its class.
+
 A gantt chart takes the same properties:
 
 | Task                 | Custom property                             | Fallback |
