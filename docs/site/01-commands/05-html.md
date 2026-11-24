@@ -171,13 +171,13 @@ The vector drawing also follows these rules:
 20. The label of an edge between 2 subgraphs side by side sits in the gap between their borders.
 21. The edges that leave a box as a fan are square when one of them must step, and they leave from 1 point.
 22. In a drawing with square turns, a fan without labels into a box with a straight arrival takes its other arrivals square.
-23. A label never bends its edge: a long edge runs at the height of the port it leaves when its bends fit there, and its label slides along that run to where it fits.
+23. A label never bends its edge. It goes first on the run that leaves its node by a side across the flow, near the exit, before the first bend, when it fits there without touching the node, the bend, another label or another edge. Otherwise a long edge runs at the height of the port it leaves when its bends fit there, and its label slides along that run to where it fits.
 24. An edge with a label that fits on neither of its runs along the flow steps once, and the label sits on that step, in the middle of the gap between the 2 nodes.
 
 Edges merge under these rules:
 
 - Edges merge only when they are of one kind: the same colour or role, the same line, the same heads and the same direction.
-- An edge with a label merges too, and its label stays on its own part of the edge, before the merge point.
+- An edge with a label merges too. Its label never merges: it stays on its own part of the edge, near the exit of its node when it fits there, and always before the merge point.
 - Diagonals of one kind that converge on a node outside a fan may bend with a rounded corner into one shared run along the flow, which ends in 1 head. They merge only where their diagonals are no steeper than apart.
 
 A straight run of an edge, its corners and heads aside, is at least as long as the gap between 2 edges side by side.  

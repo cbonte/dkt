@@ -961,6 +961,7 @@ impl Router<'_> {
                     let r = CORNER;
                     segs = vec![Seg::Move((from_x, y))];
                     if across[e]
+                        && !back[e]
                         && let Some(&i) = list.iter().find(|&&i| lay.items[i].label)
                     {
                         // The label near the side, a run of `MIN_RUN` and the head before it.
@@ -988,7 +989,12 @@ impl Router<'_> {
                     let r = item.rank;
                     let last = k == list.len() - 1;
                     // A label carried across leaves its item a plain bend.
-                    let labelled = label_at[e] == Some(i) && !(across[e] && side_out[e].is_some());
+                    let on_side = if back[e] {
+                        side_in[e].is_some()
+                    } else {
+                        side_out[e].is_some()
+                    };
+                    let labelled = label_at[e] == Some(i) && !(across[e] && on_side);
                     // A bend in a band that holds no label nor node is not a point the path must go
                     // through: one curve joins the bands around it.
                     let lane_end = side_in[e].is_some() && k == list.len() - 2;
@@ -1007,6 +1013,19 @@ impl Router<'_> {
                             (at.0 - sign * r * (1.0 - ARC), y),
                             (at.0 - sign * r, y),
                         ));
+                        // An edge that closes a cycle carries its label on that run, near the
+                        // side it leaves: the label, then a run and the head before the side.
+                        if across[e]
+                            && back[e]
+                            && let Some(&j) = list.iter().find(|&&j| lay.items[j].label)
+                        {
+                            let half = (lay.items[j].lo + lay.items[j].hi) / 2.0;
+                            let near = to_x + sign * (heads[e].1 + MIN_RUN);
+                            let mid = near + sign * half;
+                            segs.push(Seg::Line((mid + sign * half, y)));
+                            segs.push(Seg::Move((near, y)));
+                            label = Some((mid, y));
+                        }
                         segs.push(Seg::Line((to_x, y)));
                         break;
                     }

@@ -2476,12 +2476,45 @@ fn full(
     };
     centre(&mut x);
     centre(&mut pushed);
-    let (across_x, _) = join(&mut x);
-    let (across_pushed, _) = join(&mut pushed);
-    let mut variants: Vec<(Vec<f64>, Sides, Vec<bool>)> =
-        vec![(x.clone(), exits(&x, true), across_x)];
+    // A label goes on the first run of its edge, near the exit of its source, when that run
+    // leaves the source by a side across the flow and holds the label.
+    // The source of an edge that closes a cycle is its lower end.
+    let first_runs = |xv: &[f64], sides: &Sides, across: &mut [bool]| {
+        for (e, list) in edge_items.iter().enumerate() {
+            let Some(&item) = list.iter().find(|&&i| lay.items[i].label) else {
+                continue;
+            };
+            let (side, w, lane, head) = if back[e] {
+                (sides.1[e], oriented[e].1, list[list.len() - 2], heads[e].1)
+            } else {
+                (sides.0[e], oriented[e].0, list[1], heads[e].0)
+            };
+            if side.is_none() || across[e] {
+                continue;
+            }
+            let node = &input.nodes[w];
+            let (c, to) = (xv[node_item[w]], xv[lane]);
+            let width = lay.items[item].lo + lay.items[item].hi;
+            let room = (to - c).abs() - node.lo - CORNER - head;
+            across[e] = room >= width + 2.0 * (LABEL_CUT + MIN_RUN)
+                && lay.clear(
+                    xv,
+                    rank[w],
+                    c + (to - c).signum() * node.lo,
+                    to,
+                    node_item[w],
+                );
+        }
+    };
+    let (mut across_x, _) = join(&mut x);
+    let (mut across_pushed, _) = join(&mut pushed);
+    let sides_x = exits(&x, true);
+    first_runs(&x, &sides_x, &mut across_x);
+    let mut variants: Vec<(Vec<f64>, Sides, Vec<bool>)> = vec![(x.clone(), sides_x, across_x)];
     if pushed != x {
-        variants.push((pushed.clone(), exits(&pushed, true), across_pushed));
+        let sides_pushed = exits(&pushed, true);
+        first_runs(&pushed, &sides_pushed, &mut across_pushed);
+        variants.push((pushed.clone(), sides_pushed, across_pushed));
     }
     // A side across the flow that holds n edges is at least (n + 1) gaps long: the node grows
     // along the flow when it is shorter.
