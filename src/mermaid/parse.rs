@@ -53,7 +53,7 @@ pub fn parse(src: &str) -> Option<Flow> {
     let mut group_ids: HashMap<String, usize> = HashMap::new();
     let mut classes = Classes::default();
     for line in lines {
-        for statement in line.split(';').map(str::trim).filter(|s| !s.is_empty()) {
+        for statement in statements(line) {
             let (word, rest) = statement
                 .split_once(char::is_whitespace)
                 .unwrap_or((statement, ""));
@@ -250,6 +250,29 @@ fn id_end(s: &str) -> usize {
         }
     }
     end
+}
+
+/// The statements of a line, split at each `;` outside double quotes, trimmed, the empty ones left
+/// out.
+fn statements(line: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut quoted = false;
+    let mut start = 0;
+    for (at, c) in line.char_indices() {
+        match c {
+            '"' => quoted = !quoted,
+            ';' if !quoted => {
+                out.push(&line[start..at]);
+                start = at + 1;
+            }
+            _ => {}
+        }
+    }
+    out.push(&line[start..]);
+    out.into_iter()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect()
 }
 
 /// Splits `s` at the delimiter `close`, ignoring one inside double quotes. Returns the label as
@@ -533,6 +556,13 @@ mod tests {
         assert_eq!(flow.edges[0].to_end, Head::Arrow);
         assert_eq!(flow.edges[1].weight, Weight::Thick);
         assert!(parse("graph LR\n A --oB\n").is_none_or(|f| f.edges.is_empty()));
+    }
+
+    #[test]
+    fn a_semicolon_in_quotes_stays_in_the_label() {
+        let flow = parse("graph TD\n A[\"x &lt;s&gt;\"] --> B; B --> C\n").unwrap();
+        assert_eq!(flow.nodes[0].lines, ["x <s>"]);
+        assert_eq!(flow.edges.len(), 2);
     }
 
     #[test]

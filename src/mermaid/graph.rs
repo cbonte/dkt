@@ -308,10 +308,11 @@ fn br_length(s: &str) -> Option<usize> {
 }
 
 /// The lines of a label, a `<br>` starting a new one, each trimmed, the empty ones left out.
+/// A character reference such as `&lt;` stands for its character.
 pub fn label_lines(text: &str) -> Vec<String> {
     breaks(text)
         .lines()
-        .map(|l| l.trim().to_string())
+        .map(|l| crate::html::decode_entities(l.trim()))
         .filter(|l| !l.is_empty())
         .collect()
 }

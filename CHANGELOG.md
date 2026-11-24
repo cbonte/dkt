@@ -77,6 +77,7 @@
 
 ## Fixed
 
+- html: draw a Mermaid label that holds a character reference such as &lt;.
 - html: route the edges of a diagram straight and from distinct points.
 - html: read the text of a Mermaid link that touches its lines.
 - site: stop the build on a key that [site] does not have.
