@@ -13,7 +13,7 @@ mod pie;
 mod route;
 mod sequence;
 mod state;
-mod vector;
+pub(crate) mod vector;
 
 use canvas::Canvas;
 

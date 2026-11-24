@@ -77,21 +77,21 @@ pub fn width(text: &str, size: f64, bold: bool) -> f64 {
 pub fn bold_block_width(lines: &[String], size: f64) -> f64 {
     lines
         .iter()
-        .map(|l| {
-            l.chars()
-                .map(|c| {
-                    let code = c as u32;
-                    if (32..127).contains(&code) {
-                        f64::from(BOLD_ADVANCE[(code - 32) as usize])
-                    } else {
-                        advance(c) * BOLD
-                    }
-                })
-                .sum::<f64>()
-                * size
-                / 1000.0
-        })
+        .map(|l| l.chars().map(|c| letter(c, true)).sum::<f64>() * size / 1000.0)
         .fold(0.0, f64::max)
+}
+
+/// Advance of the letter `c`, in thousandths of the font size.
+/// A bold letter takes the advance of the bold letters.
+pub fn letter(c: char, bold: bool) -> f64 {
+    let code = c as u32;
+    if !bold {
+        advance(c)
+    } else if (32..127).contains(&code) {
+        f64::from(BOLD_ADVANCE[(code - 32) as usize])
+    } else {
+        advance(c) * BOLD
+    }
 }
 
 /// The lines of `lines`, each broken between words so that none is wider than `max`, in lines of

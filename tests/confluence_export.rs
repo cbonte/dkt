@@ -349,3 +349,51 @@ section = "guide"
     let start = std::fs::read_to_string(out.join(pages[1]["body_file"].as_str().unwrap())).unwrap();
     assert!(start.contains("ri:content-title=\"Guide\""), "{start}");
 }
+
+#[test]
+fn a_table_takes_the_widths_of_its_columns_on_confluence_cloud_only() {
+    let table = "| Id | Requirement |\n|---|---|\n| P1 | The page lists every requirement. |\n";
+    let body = |extra: &str, page: &str| {
+        let dir = TempDir::new(&format!("table-{}", extra.len() + page.len()));
+        site(&dir);
+        dir.file(
+            "dkt.toml",
+            format!("{CONFIG}\n[confluence]\n{extra}\n").as_bytes(),
+        );
+        dir.file(
+            "docs/alone.md",
+            format!("{page}# Alone\n\n{table}").as_bytes(),
+        );
+        let out = dir.path("out");
+        let run = export(&dir, &out);
+        assert!(
+            run.status.success(),
+            "{}",
+            String::from_utf8_lossy(&run.stderr)
+        );
+        let manifest = manifest(&out);
+        std::fs::read_to_string(out.join(manifest["pages"][3]["body_file"].as_str().unwrap()))
+            .unwrap()
+    };
+    let fixed = body("", "");
+    assert!(
+        fixed.contains("<table data-layout=\"center\" data-table-width=\"760\">"),
+        "{fixed}"
+    );
+    assert!(
+        fixed.contains("\"760\"><colgroup><col style=\"width: "),
+        "{fixed}"
+    );
+    let full = body("width = \"full\"", "");
+    assert!(
+        full.contains("<table data-layout=\"center\" data-table-width=\"1800\">"),
+        "{full}"
+    );
+    let own = body(
+        "width = \"full\"",
+        "<!-- site: page width=\"fixed\" -->\n\n",
+    );
+    assert!(own.contains("data-table-width=\"760\""), "{own}");
+    let datacenter = body("kind = \"datacenter\"", "");
+    assert!(datacenter.contains("<table><tbody>\n"), "{datacenter}");
+}

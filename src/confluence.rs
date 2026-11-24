@@ -17,6 +17,7 @@ pub mod credentials;
 pub mod export;
 pub mod settings;
 pub mod sync;
+mod table;
 
 use crate::drawing::Diagram;
 use crate::escape;
@@ -31,6 +32,9 @@ pub struct Context<'a> {
     pub titles: &'a HashMap<String, String>,
     /// The title of the panel of each condition, by its name.
     pub panels: Option<&'a HashMap<String, String>>,
+    /// The width of the page, which sets the widths of the columns of its tables.
+    /// None writes the tables without widths.
+    pub tables: Option<settings::Width>,
 }
 
 /// The start of a panel with its title, whose body follows.
@@ -542,7 +546,10 @@ impl Writer<'_> {
                 }
             },
             Tag::Table(_) => {
-                self.push("<table><tbody>\n");
+                match self.context.and_then(|c| c.tables) {
+                    Some(page) => self.push(&table::open(events, at, page)),
+                    None => self.push("<table><tbody>\n"),
+                }
                 Open::Plain("</tbody></table>\n")
             }
             Tag::TableHead => {
@@ -788,6 +795,22 @@ mod tests {
     }
 
     #[test]
+    fn a_table_of_a_page_takes_the_widths_of_its_columns() {
+        let titles = HashMap::new();
+        let context = Context {
+            from: "a.md",
+            titles: &titles,
+            panels: None,
+            tables: Some(settings::Width::Full),
+        };
+        let md = "| a | b |\n|---|---|\n| 1 | 2 |\n";
+        let out = render_in(md, Some(&context)).body;
+        assert!(out.starts_with("<table data-layout=\"center\" data-table-width=\"1800\"><colgroup><col style=\"width: 900.0px;\" /><col style=\"width: 900.0px;\" /></colgroup><tbody>\n<tr><th>a</th>"), "{out}");
+        assert!(out.ends_with("</tbody></table>\n"), "{out}");
+        assert!(render(md).starts_with("<table><tbody>\n"));
+    }
+
+    #[test]
     fn a_comment_and_a_front_matter_are_left_out() {
         let out = render("---\ntitle: t\n---\n\n<!-- site: x -->\n\ntext\n");
         assert_eq!(out, "<p>text</p>\n");
@@ -843,6 +866,7 @@ mod tests {
             from: "docs/a.md",
             titles: &titles,
             panels: None,
+            tables: None,
         };
         let out = render_in("[x](b.md) [y](c.md)\n", Some(&context)).body;
         assert!(out.contains("<ri:page ri:content-title=\"Bee\" /><ac:link-body>x</ac:link-body>"));
@@ -857,6 +881,7 @@ mod tests {
             from: "docs/a.md",
             titles: &titles,
             panels: None,
+            tables: None,
         };
         let out = render_in("[y](c.md) [z](https://e.org) [y](c.md)\n", Some(&context));
         assert_eq!(out.body, "<p>y <a href=\"https://e.org\">z</a> y</p>\n");
@@ -871,6 +896,7 @@ mod tests {
             from: "docs/a.md",
             titles: &titles,
             panels: Some(&panels),
+            tables: None,
         };
         let md =
             "Open\n\n<!-- site: if admin beta -->\n\nSecret\n\n<!-- site: end if -->\n\nAfter\n";
@@ -890,6 +916,7 @@ mod tests {
             from: "docs/flow.md",
             titles: &titles,
             panels: None,
+            tables: None,
         };
         let md = "```mermaid\nflowchart LR\n  A --> B\n```\n\n```mermaid\nnot a diagram\n```\n\n```dot\ndigraph { a -> b }\n```\n";
         let out = render_in(md, Some(&context));

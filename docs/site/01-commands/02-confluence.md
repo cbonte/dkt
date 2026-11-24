@@ -98,6 +98,45 @@ A section takes the width of its index document, else the one of `width`.
 | `POST /rest/api/content/ID/property`    | add a property that the page lacks        |
 | `PUT /rest/api/content/ID/property/KEY` | replace a property, at its version plus 1 |
 
+### Tables
+
+dkt gives each column of a table a width in px, from the text of its cells.  
+The source needs no directive.
+
+| Width of the page    | Room of the table |
+| -------------------- | ----------------- |
+| `full`               | 1800 px           |
+| `fixed`, or no width | 760 px            |
+
+The widths follow the automatic table layout of CSS 2.1.
+
+| Bound of a column | Text measured             |
+| ----------------- | ------------------------- |
+| narrowest         | its widest word           |
+| widest            | its widest cell on 1 line |
+
+When every column fits the room at its widest, each column takes its widest.  
+Else each column takes its narrowest.  
+The room left then goes to the columns in proportion to the difference between their widest and their narrowest.  
+A table that does not fit at its narrowest keeps its narrowest widths.  
+The widths are then scaled by 1 factor, so that the table fills the room.  
+The first column takes the px left by the rounding, as the Confluence Cloud editor does.
+
+The text is measured at 16 px, the size of the text of a page in the Atlassian editor.  
+A header cell is measured in bold.  
+A column adds the padding and the border of a cell to its text.  
+A column is never narrower than 48 px.  
+A short column, such as a column of identifiers, stays narrow.  
+The text columns take the room left.
+
+The table carries `data-layout="center"`, as the Confluence Cloud editor writes it.  
+Its `data-table-width` is the room.  
+Each column is a `col` of a `colgroup`, with its width in px.
+
+Confluence Data Center gets its tables without widths.  
+A change of the widths changes the hash of the page.  
+`push` then sends the page again.
+
 ### Top of a page
 
 | Order | Block                      | When                                                     |

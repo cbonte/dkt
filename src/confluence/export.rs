@@ -8,7 +8,7 @@ use anyhow::{Context as _, Result, bail};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
-use super::settings::Width;
+use super::settings::{Kind, Width};
 use super::{Context, render_in};
 use crate::site;
 
@@ -274,10 +274,15 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
         });
     }
     for source in &layout.sources {
+        let id = format!("page:{}", source.src);
+        let width = width_of(settings.width, source.width.as_deref(), &id)?;
+        // The tables of a page take widths on Confluence Cloud only.
+        // A page without a width sets them as a fixed page does.
         let context = Context {
             from: &source.src,
             titles: &titles,
             panels: render.map(|_| &layout.panels),
+            tables: (settings.kind == Kind::Cloud).then_some(width.unwrap_or(Width::Fixed)),
         };
         let mut rendered = render_in(&source.markdown, Some(&context));
         let mut top = String::new();
@@ -343,10 +348,9 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
                 file: String::new(),
             });
         }
-        let id = format!("page:{}", source.src);
         pages.push(Page {
             labels: labels_of(&settings.labels, &source.labels, &id)?,
-            width: width_of(settings.width, source.width.as_deref(), &id)?,
+            width,
             id,
             title: source.title.clone(),
             parent: source.section.as_ref().map(|s| format!("section:{s}")),

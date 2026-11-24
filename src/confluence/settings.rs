@@ -85,6 +85,9 @@ pub struct Pages {
     /// The width of every page on Confluence Cloud.
     /// None leaves the width of a page as the space has it.
     pub width: Option<Width>,
+    /// Which Confluence the pages go to.
+    #[serde(default)]
+    pub kind: Kind,
 }
 
 /// What the properties file says of the pages.

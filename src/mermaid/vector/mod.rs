@@ -5,7 +5,7 @@ mod chart;
 mod gantt;
 pub(super) mod layered;
 mod sequence;
-mod text;
+pub(crate) mod text;
 
 pub(super) use text::STYLE;
 
