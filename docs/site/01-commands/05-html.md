@@ -150,16 +150,16 @@ The layout follows these rules, in the vector drawing and in the terminal:
 The vector drawing also follows these rules:
 
 1. Every square corner has the same radius.
-2. A diagonal is 1 straight line at a multiple of 15 degrees. Rounded corners may join diagonals.
+2. A diagonal is 1 straight line. It takes a multiple of 15 degrees when one fits, else a free angle no flatter than 75 degrees from the flow. Rounded corners may join diagonals.
 3. An edge is made of square bends, or of diagonals joined by rounded corners. It never mixes a square corner with a diagonal.
 4. A decision keeps its main path straight out of its vertex that faces the flow: the bottom one in a vertical diagram.
 5. A decision takes diagonals only when all of its edges are diagonals.
 6. A box with 2 or more targets of equal weight stands centred between them. So does a box, not a decision, with exactly 2 edges out into 2 boxes next to each other that it alone reaches, when the one off the main path leads to a branch that never joins the rest: its edges join the middle of its side to the middles of theirs.
 7. Diagonals that leave a box start from 1 point: the port of its edge that runs straight, else the middle of its side.
 8. A box with 2 targets of equal weight, each reached by that box alone, stands so that both diagonals end at the middles of their targets. The gap after the box grows by up to 1 port gap for that.
-9. An edge alone on a side ends at the middle of that side when an angle at a multiple of 15 degrees reaches it.
+9. An edge alone on a side ends at the middle of that side when a multiple of 15 degrees reaches it. Else its diagonal takes a free angle.
 10. 2 diagonals of one kind into a box, none of them straight, share the middle of its side.
-11. The sources of such a pair stand far enough apart for their diagonals to keep a multiple of 15 degrees.
+11. The sources of such a pair stand far enough apart for their diagonals to keep a multiple of 15 degrees. A pair of edges with labels takes a free angle when no multiple fits.
 12. 3 or more edges of one kind into a box arrive at separate points around its middle. When a diagonal would be steeper than 45 degrees or 2 heads would meet, they join 1 shared run with rounded corners instead, which ends in 1 head at the middle of the side.
 13. A long edge runs straight out of the port of its source.
 14. Long edges of one kind into a box end with a rounded corner and a diagonal into the side that faces the flow.
@@ -170,7 +170,7 @@ The vector drawing also follows these rules:
 19. A source with a single edge into a node of another subgraph stands beside that node, its subgraph beside the other one, and its edge runs straight across.
 20. The label of an edge between 2 subgraphs side by side sits in the gap between their borders.
 21. The edges that leave a box as a fan are square when one of them must step, and they leave from 1 point.
-22. In a drawing with square turns, a fan into a box with a straight arrival takes its other arrivals square.
+22. In a drawing with square turns, a fan without labels into a box with a straight arrival takes its other arrivals square.
 23. A label never bends its edge: a long edge runs at the height of the port it leaves when its bends fit there, and its label slides along that run to where it fits.
 24. An edge with a label that fits on neither of its runs along the flow steps once, and the label sits on that step, in the middle of the gap between the 2 nodes.
 
@@ -181,7 +181,10 @@ Edges merge under these rules:
 - Diagonals of one kind that converge on a node outside a fan may bend with a rounded corner into one shared run along the flow, which ends in 1 head. They merge only where their diagonals are no steeper than apart.
 
 A straight run of an edge, its corners and heads aside, is at least as long as the gap between 2 edges side by side.  
-A step too short or too cramped for 2 corners and their runs becomes 1 straight diagonal when one fits at a multiple of 15 degrees.  
+A step between 2 neighbouring ranks of nodes becomes 1 straight diagonal when that diagonal crosses no node, no label and no more edges than the step.  
+The diagonal takes a multiple of 15 degrees when one fits, else a free angle that crosses no edge.  
+An edge of a fan that leaves a box, and an edge of a fan without labels into a box, keep a multiple of 15 degrees.  
+The label of a diagonal sits on it, clear of the other labels and of the nodes.  
 A gap between 2 ranks widens when a run needs more room.  
 Of 2 orders of the nodes with as many crossings, the layout takes the one with fewer bends.  
 Then it takes the one where the targets of each node keep the order of the source, then the smaller drawing.  

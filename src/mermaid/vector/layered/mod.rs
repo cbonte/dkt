@@ -254,7 +254,7 @@ const TOP_DOWN_ROUNDS: usize = 7;
 /// Rounds of the positions across the ranks.
 const ROUNDS: usize = 60;
 /// Flattest angle from the flow of a straight diagonal, in degrees.
-const FLATTEST: f64 = 75.0;
+pub(super) const FLATTEST: f64 = 75.0;
 /// Steepest diagonal, in degrees, at which the arrivals of a fan keep their own heads.
 const STEEPEST_FAN: f64 = 45.0;
 /// Radius of the turn of an edge that leaves a node by its side.
@@ -752,11 +752,25 @@ pub fn layout(input: &Input) -> Option<Output> {
     let better = |c: (usize, usize, f64), b: (usize, usize, f64)| {
         c.0 < b.0 || c.0 == b.0 && (c.1 < b.1 || c.1 == b.1 && c.2 < b.2 * (1.0 - 1e-9))
     };
-    let (mut best, mut best_cost, mut chosen) = drawn(input, None, &cost)?;
-    let mut pushed = None;
+    // A drawing and its cost once its order is drawn again with the finishing of fans, which
+    // keeps the order and never adds a crossing.
+    let finished = |out: Output, c: Cost, order: Option<Forced>, push: Option<usize>| {
+        if let Some(order) = order
+            && let Some((_, Some(done), _, _)) = full(input, true, Some(order), push, true)
+            && cost(&done).0 <= c.0
+        {
+            let c = cost(&done);
+            return (done, c);
+        }
+        (out, c)
+    };
+    let (first, first_cost, order) = drawn(input, None, &cost)?;
+    let crossed = first_cost.0 > 0;
+    let (mut best, mut best_cost) = finished(first, first_cost, order, None);
     // A drawing that crosses may set a leaf off the main path 1 rank further, so that its edges
     // pass beside the other targets of their sources.
-    if best_cost.0 > 0 {
+    // The drawings compare once finished.
+    if crossed {
         let mut ins = vec![0usize; input.nodes.len()];
         let mut outs = vec![0usize; input.nodes.len()];
         for e in &input.edges {
@@ -772,23 +786,14 @@ pub fn layout(input: &Input) -> Option<Output> {
             if ends_main {
                 continue;
             }
-            if let Some((out, c, order)) = drawn(input, Some(v), &cost)
-                && better(c, best_cost)
-            {
-                best = out;
-                best_cost = c;
-                chosen = order;
-                pushed = Some(v);
+            if let Some((out, c, order)) = drawn(input, Some(v), &cost) {
+                let (out, c) = finished(out, c, order, Some(v));
+                if better(c, best_cost) {
+                    best = out;
+                    best_cost = c;
+                }
             }
         }
-    }
-    // The chosen order, drawn once more with the finishing of fans: it keeps the order and
-    // never adds a crossing.
-    if let Some(order) = chosen
-        && let Some((_, Some(out), _, _)) = full(input, true, Some(order), pushed, true)
-        && cost(&out).0 <= best_cost.0
-    {
-        best = out;
     }
     Some(best)
 }
@@ -1752,6 +1757,75 @@ fn full(
                 }
             }
         }
+        // The source, the bend and the target of each edge made straight that way, and the
+        // distances that hold it.
+        let mut facing: Vec<[usize; 3]> = Vec::new();
+        let mut aligned: Vec<(usize, usize, f64)> = Vec::new();
+        // When polished, the arrivals with labels at a node from neighbouring sources of one rank
+        // are made straight by the place of a source: of the sources with a single edge, the one
+        // whose port stands nearest the middle of the side faces that port, its bend with it.
+        // The ports spread evenly on the side, in the order of the sources.
+        if polish {
+            for v in 0..n {
+                let iv = node_item[v];
+                let fan: Vec<usize> = (0..edge_items.len())
+                    .filter(|&e| oriented[e].1 == v && flat[e].is_none() && !back[e])
+                    .collect();
+                let r = fan.first().map(|&e| rank[oriented[e].0]);
+                if fan.len() < 2
+                    || lay.shares(iv)
+                    || fan.iter().any(|&e| {
+                        edge_items[e].len() != 3
+                            || Some(rank[oriented[e].0]) != r
+                            || !lay.items[edge_items[e][1]].label
+                    })
+                {
+                    continue;
+                }
+                let mut sorted = fan.clone();
+                sorted.sort_by(|&a, &b| {
+                    x[node_item[oriented[a].0]].total_cmp(&x[node_item[oriented[b].0]])
+                });
+                let lo = input.nodes[v].lo;
+                let k = sorted.len();
+                let single = |u: usize| {
+                    input
+                        .edges
+                        .iter()
+                        .filter(|f| f.from == u || f.to == u)
+                        .count()
+                        == 1
+                };
+                let Some((e, off)) = sorted
+                    .iter()
+                    .enumerate()
+                    .map(|(p, &e)| (e, -lo + 2.0 * lo * (p + 1) as f64 / (k + 1) as f64))
+                    .filter(|&(e, _)| single(oriented[e].0))
+                    .min_by(|a, b| a.1.abs().total_cmp(&b.1.abs()))
+                else {
+                    continue;
+                };
+                let to = x[iv] + off;
+                let (iu, bend) = (node_item[oriented[e].0], edge_items[e][1]);
+                facing.push([iu, bend, iv]);
+                let mut needs: Vec<(usize, usize, f64)> = Vec::new();
+                for i in [iu, bend] {
+                    if (x[i] - to).abs() > 0.05 {
+                        needs.push(if x[i] > to {
+                            (i, iv, -off)
+                        } else {
+                            (iv, i, off)
+                        });
+                    }
+                }
+                for need in needs {
+                    if !lay.reach.borrow().contains(&need) {
+                        blocked.push(need);
+                    }
+                    aligned.push(need);
+                }
+            }
+        }
         // When polished, a source with several edges, one longer than the others, faces that
         // edge when its first bend holds its label: the port of the edge faces the label, and
         // the lane runs on at the height of the label.
@@ -1930,6 +2004,11 @@ fn full(
                 blocked.push(need);
             }
         }
+        // An edge made straight by the place of its source asks no other distance between its
+        // source, its bend and its target.
+        blocked.retain(|n| {
+            aligned.contains(n) || !facing.iter().any(|f| f.contains(&n.0) && f.contains(&n.1))
+        });
         round += 1;
         if blocked.is_empty() || round > 1 {
             break;

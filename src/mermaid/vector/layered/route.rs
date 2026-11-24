@@ -1143,8 +1143,10 @@ impl Router<'_> {
                     diagonals.push((e, line, None));
                 }
                 // An edge between 2 neighbouring ranks of nodes runs as one straight diagonal when
-                // the line between its 2 ports already lies at a multiple of 15 degrees and crosses
-                // no node, label nor other edge; else it stays square.
+                // the line between its 2 ports lies at a multiple of 15 degrees, or at any angle no
+                // flatter than `FLATTEST`, and crosses no node, label nor other edge; else it stays
+                // square.
+                // The ports took a multiple of 15 degrees before, when one fits.
                 if side_out[e].is_none()
                     && side_in[e].is_none()
                     && list.len() == 3
@@ -1154,11 +1156,19 @@ impl Router<'_> {
                     let (dx, dy) = (end.0 - start.0, end.1 - start.1);
                     let angle = dx.abs().atan2(dy).to_degrees();
                     let steps = (angle / 15.0).round();
+                    let on_step = (1.0..=FLATTEST / 15.0).contains(&steps)
+                        && (angle - steps * 15.0).abs() < 0.5;
+                    // An edge of a fan that leaves a node, and an edge of a fan without labels
+                    // into a node, keep a multiple of 15 degrees.
+                    let free = !lay.merges(node_item[u], false)
+                        && (lay.items[list[1]].label
+                            || !(lay.merges(node_item[v], true) && !lay.shares(node_item[v])));
                     let clear = (0..lay.items.len()).all(|j| {
                         let item = &lay.items[j];
                         let near = item.rank + 1 >= rank[u] && item.rank <= rank[v];
                         let mine = j == list[0] || j == list[1] || j == list[2];
-                        let solid = matches!(item.kind, Kind::Node(_)) || item.label;
+                        // The labels are checked once the diagonals are chosen.
+                        let solid = matches!(item.kind, Kind::Node(_));
                         if !near || mine || !solid {
                             return true;
                         }
@@ -1175,8 +1185,8 @@ impl Router<'_> {
                     });
                     if dx.abs() >= 0.5
                         && dy > 0.0
-                        && ((1.0..=FLATTEST / 15.0).contains(&steps)
-                            && (angle - steps * 15.0).abs() < 0.5
+                        && (on_step
+                            || free && angle <= FLATTEST + 0.5
                             || lay.centred.borrow().contains(&u))
                         && clear
                     {
@@ -1229,7 +1239,12 @@ impl Router<'_> {
             };
             let mut taken: Vec<(usize, Vec<Seg>, Option<P>)> = std::mem::take(&mut diagonals)
                 .into_iter()
-                .filter(|(e, line, _)| count(line, *e, &edges) <= count(&edges[*e], *e, &edges))
+                // A diagonal off the multiples of 15 degrees crosses no edge.
+                .filter(|(e, line, _)| {
+                    let crossed = count(line, *e, &edges);
+                    crossed <= count(&edges[*e], *e, &edges)
+                        && (crossed == 0 || off_step(line) < 0.5)
+                })
                 .collect();
             loop {
                 let decision = |w: usize| input.nodes[w].outline == Outline::Diamond;
@@ -1262,6 +1277,7 @@ impl Router<'_> {
                 };
                 // In a drawing with square turns, a fan into a node with a straight arrival draws
                 // its other arrivals square too.
+                // Edges with labels never merge: their arrivals are no such fan.
                 let squared = (0..edges.len()).any(|f| {
                     !kept.contains(&f)
                         && !straight(f)
@@ -1271,13 +1287,103 @@ impl Router<'_> {
                     squared
                         && lay.merges(node_item[w], true)
                         && (0..edge_items.len())
+                            .all(|f| oriented[f].1 != w || !lay.items[edge_items[f][1]].label)
+                        && (0..edge_items.len())
                             .any(|f| oriented[f].1 == w && !back[f] && straight(f))
                 };
+                // The box of the label of each edge, with `pad` around it: on its diagonal when
+                // the edge is one of `set`, else where its square route puts it.
+                let boxed = |f: usize, pad: f64, set: &[usize]| -> Option<[f64; 4]> {
+                    let c = match taken.iter().find(|t| t.0 == f && set.contains(&f)) {
+                        Some(t) => t.2,
+                        None => labels[f],
+                    }?;
+                    let (a, l) = input.edges[f].label?;
+                    Some([
+                        c.0 - a / 2.0 - pad,
+                        c.1 - l / 2.0 - pad,
+                        c.0 + a / 2.0 + pad,
+                        c.1 + l / 2.0 + pad,
+                    ])
+                };
+                let inside =
+                    |p: P, r: [f64; 4]| p.0 > r[0] && p.0 < r[2] && p.1 > r[1] && p.1 < r[3];
+                let apart = |r: [f64; 4], q: [f64; 4]| {
+                    r[2] <= q[0] || q[2] <= r[0] || r[3] <= q[1] || q[3] <= r[1]
+                };
+                // A diagonal crosses no label, and its own label stays clear of the other labels
+                // and of the nodes.
+                // The labels of the other edges keep half an edge gap from a diagonal.
+                let clear_of_labels = |e: usize, line: &[Seg], set: &[usize]| {
+                    let others: Vec<[f64; 4]> = (0..edges.len())
+                        .filter(|&f| f != e)
+                        .filter_map(|f| boxed(f, input.spacing.edge / 2.0, set))
+                        .collect();
+                    let runs = polylines(line);
+                    let crosses = runs.iter().any(|run| {
+                        run.windows(2).any(|w| {
+                            (0..=12).any(|k| {
+                                let t = f64::from(k) / 12.0;
+                                let p = (
+                                    w[0].0 + (w[1].0 - w[0].0) * t,
+                                    w[0].1 + (w[1].1 - w[0].1) * t,
+                                );
+                                others.iter().any(|&r| inside(p, r))
+                            })
+                        })
+                    });
+                    let own = boxed(e, 0.0, set).is_none_or(|r| {
+                        (0..edges.len())
+                            .filter(|&f| f != e)
+                            .filter_map(|f| boxed(f, 0.0, set))
+                            .all(|q| apart(r, q))
+                            && (0..input.nodes.len()).all(|w| {
+                                let (c, node) = (nodes[w], &input.nodes[w]);
+                                apart(
+                                    r,
+                                    [
+                                        c.0 - node.lo,
+                                        c.1 - along_of[w] / 2.0,
+                                        c.0 + node.hi,
+                                        c.1 + along_of[w] / 2.0,
+                                    ],
+                                )
+                            })
+                    });
+                    !crosses && own
+                };
+                // The diagonals of `set` that meet a label.
+                let meeting = |set: &[usize]| -> Vec<usize> {
+                    taken
+                        .iter()
+                        .filter(|t| set.contains(&t.0) && !clear_of_labels(t.0, &t.1, set))
+                        .map(|t| t.0)
+                        .collect()
+                };
+                // Of the diagonals that meet a label, the one whose square route leaves the
+                // fewest others meeting a label gives way first, then the one furthest from a
+                // multiple of 15 degrees, then the later edge.
+                let all: Vec<usize> = taken.iter().map(|t| t.0).collect();
+                let blocked: Vec<usize> = meeting(&all)
+                    .into_iter()
+                    .map(|b| {
+                        let rest: Vec<usize> = all.iter().copied().filter(|&f| f != b).collect();
+                        let line = &taken
+                            .iter()
+                            .find(|t| t.0 == b)
+                            .map_or(Vec::new(), |t| t.1.clone());
+                        (meeting(&rest).len(), off_step(line), b)
+                    })
+                    .min_by(|x, y| x.0.cmp(&y.0).then(y.1.total_cmp(&x.1)).then(y.2.cmp(&x.2)))
+                    .map(|t| t.2)
+                    .into_iter()
+                    .collect();
                 taken.retain(|(e, _, _)| {
                     let (a, b) = oriented[*e];
                     !(decision(a) && square(a)
                         || decision(b) && square(b)
-                        || !back[*e] && (fan_square(a) || fan_straight(b)))
+                        || !back[*e] && (fan_square(a) || fan_straight(b))
+                        || blocked.contains(e))
                 });
                 if taken.len() == before {
                     break;
@@ -1621,4 +1727,18 @@ fn turns_of(segs: &[Seg]) -> usize {
         at = p;
     }
     count
+}
+
+/// How far the line from the first to the last point of `line` lies from a multiple of 15
+/// degrees, in degrees.
+fn off_step(line: &[Seg]) -> f64 {
+    let point = |s: &Seg| match *s {
+        Seg::Move(p) | Seg::Line(p) | Seg::Curve(_, _, p) => p,
+    };
+    let (Some(a), Some(b)) = (line.first(), line.last()) else {
+        return 0.0;
+    };
+    let (a, b) = (point(a), point(b));
+    let degrees = (b.0 - a.0).abs().atan2((b.1 - a.1).abs()).to_degrees();
+    (degrees - (degrees / 15.0).round() * 15.0).abs()
 }
