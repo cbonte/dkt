@@ -198,16 +198,16 @@ An error message shows the secret as `***`.
 
 ## Connection
 
-| Rule              | Effect                                                   |
-| ----------------- | -------------------------------------------------------- |
-| address           | `https`, or `http` on the machine itself                 |
-| proxy             | read from the environment                                |
-| redirect          | followed, with the credentials kept on the same host     |
-| answer 429 or 503 | the request waits for the time given and is sent again   |
-| cut read          | a read that the connection cuts waits and is sent again  |
-| cut write         | a write that the connection cuts stops the run           |
-| failed deletion   | a deletion that fails with 500 or more is sent again     |
-| requests          | kept apart by a short delay                              |
+| Rule              | Effect                                                  |
+| ----------------- | ------------------------------------------------------- |
+| address           | `https`, or `http` on the machine itself                |
+| proxy             | read from the environment                               |
+| redirect          | followed, with the credentials kept on the same host    |
+| answer 429 or 503 | the request waits for the time given and is sent again  |
+| cut read          | a read that the connection cuts waits and is sent again |
+| cut write         | a write that the connection cuts stops the run          |
+| failed deletion   | a deletion that fails with 500 or more is sent again    |
+| requests          | kept apart by a short delay                             |
 
 ## Check
 
@@ -367,6 +367,12 @@ It makes no request.
 | an image of a file               | an attachment of the page            |
 | a diagram that dkt draws         | an SVG attachment, shown as an image |
 | a hidden page                    | no page                              |
+| an alert `NOTE` or `IMPORTANT`   | an `info` macro, blue                |
+| an alert `TIP`                   | a `tip` macro, green                 |
+| an alert `WARNING`               | a `note` macro, yellow               |
+| an alert `CAUTION`               | a `warning` macro, red               |
+| a `fold` widget                  | an `expand` macro with its title     |
+| another widget                   | the blocks it holds                  |
 | a conditional block, admitted    | a panel titled by its condition      |
 | a page with conditions, admitted | a panel for each name at its top     |
 | a condition without `--render`   | nothing                              |

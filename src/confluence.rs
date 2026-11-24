@@ -208,6 +208,8 @@ struct Writer<'a> {
     panels: Option<&'a HashMap<String, String>>,
     /// The number of panels that each open conditional block opened.
     blocks: Vec<usize>,
+    /// Whether each open widget is a `fold`, which opened an `expand` macro.
+    widgets: Vec<bool>,
     /// The diagrams drawn, with the name of their attachment.
     diagrams: Vec<(String, String)>,
     /// The number of blocks of a kind of diagram met so far, drawn or not.
@@ -367,6 +369,7 @@ impl Writer<'_> {
                 }
             }
             Event::Html(h) if self.panels.is_some() && self.condition(h) => {}
+            Event::Html(h) if self.widget(h) => {}
             Event::Html(h) | Event::InlineHtml(h) => {
                 let opens = h.trim_start().starts_with("<!--");
                 if opens || self.comment {
@@ -414,6 +417,35 @@ impl Writer<'_> {
             }
             Kind::EndIf => {
                 for _ in 0..self.blocks.pop().unwrap_or(0) {
+                    self.push(PANEL_CLOSE);
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Opens or closes the `expand` macro of a `fold` widget, when `html` is a widget or its end.
+    /// Every other widget is written as the blocks it holds.
+    fn widget(&mut self, html: &str) -> bool {
+        use crate::annotation::Kind;
+        let Some(Ok(note)) = crate::annotation::from_html(html) else {
+            return false;
+        };
+        match note.kind {
+            Kind::Widget => {
+                let fold = note.get("widget") == Some("fold");
+                if fold {
+                    self.push(&format!(
+                        "<ac:structured-macro ac:name=\"expand\"><ac:parameter ac:name=\"title\">{}</ac:parameter><ac:rich-text-body>\n",
+                        escape::html(note.get("title").unwrap_or_default())
+                    ));
+                }
+                self.widgets.push(fold);
+                true
+            }
+            Kind::End => {
+                if self.widgets.pop() == Some(true) {
                     self.push(PANEL_CLOSE);
                 }
                 true
@@ -839,6 +871,22 @@ mod tests {
         let out = render("```mermaid\nA-->B\n```\n");
         assert!(out.contains("<ac:parameter ac:name=\"title\">mermaid</ac:parameter>"));
         assert!(!out.contains("name=\"language\""));
+    }
+
+    #[test]
+    fn a_fold_is_an_expand_macro() {
+        let md = "<!-- site: widget fold title=\"A & B\" -->\n| a |\n|---|\n| 1 |\n\nAfter.\n<!-- site: end -->\n\nOut.\n";
+        assert_eq!(
+            render(md),
+            "<ac:structured-macro ac:name=\"expand\"><ac:parameter ac:name=\"title\">A &amp; B</ac:parameter><ac:rich-text-body>\n<table><tbody>\n<tr><th>a</th></tr>\n<tr><td>1</td></tr>\n</tbody></table>\n<p>After.</p>\n</ac:rich-text-body></ac:structured-macro>\n<p>Out.</p>\n"
+        );
+        let nested = render(
+            "<!-- site: widget fold title=\"t\" -->\n<!-- site: widget steps -->\n1. a\n<!-- site: end -->\n<!-- site: end -->\n",
+        );
+        assert!(
+            nested.ends_with("</ol>\n</ac:rich-text-body></ac:structured-macro>\n"),
+            "{nested}"
+        );
     }
 
     #[test]

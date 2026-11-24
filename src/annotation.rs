@@ -35,7 +35,7 @@ pub enum Kind {
 
 /// The components a `widget` annotation can name, with the keys and the flags each one takes
 /// besides `id`.
-pub const WIDGETS: [(&str, &[&str], &[&str]); 16] = [
+pub const WIDGETS: [(&str, &[&str], &[&str]); 17] = [
     ("tabs", &["group", "frame"], &[]),
     ("checklist", &[], &[]),
     ("quiz", &["answer"], &[]),
@@ -56,6 +56,7 @@ pub const WIDGETS: [(&str, &[&str], &[&str]); 16] = [
     ("since", &[], &[]),
     ("progress", &[], &[]),
     ("scene", &["autoplay"], &[]),
+    ("fold", &["title"], &[]),
 ];
 
 /// The names of the widgets.
@@ -437,6 +438,9 @@ fn parse_annotation(rest: &str) -> Result<Annotation, String> {
         if widget == "quiz" && annotation.get("answer").is_none() {
             return Err("'quiz' needs an answer".to_string());
         }
+        if widget == "fold" && annotation.get("title").is_none_or(|t| t.trim().is_empty()) {
+            return Err("'fold' needs a title".to_string());
+        }
         if let Some(answer) = annotation.get("answer")
             && !answer.parse::<usize>().is_ok_and(|n| n > 0)
         {
@@ -667,6 +671,8 @@ mod tests {
         assert!(refused(" site: widget").contains("needs a name"));
         assert!(refused(" site: widget dance").contains("unknown widget 'dance'"));
         assert!(refused(" site: widget quiz").contains("needs an answer"));
+        assert!(refused(" site: widget fold").contains("needs a title"));
+        assert!(refused(r#" site: widget fold title="" "#).contains("needs a title"));
         assert!(refused(" site: widget quiz answer=0").contains("not a position"));
         assert!(refused(" site: widget tabs answer=1").contains("does not take 'answer'"));
         assert!(refused(" site: widget tabs id=a/b").contains("an id is"));

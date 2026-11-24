@@ -281,6 +281,22 @@ fn widget_open(note: &Annotation, position: usize) -> String {
     tag
 }
 
+/// The tags that close a carousel: its slide, its track and the carousel.
+const CAROUSEL_CLOSE: &str = "</div>\n</div>\n</div>\n";
+
+/// The tag that opens a `fold` widget: a block that the reader opens, closed at first, with its
+/// title as its header.
+fn fold_open(note: &Annotation) -> String {
+    let id = note
+        .get("id")
+        .map(|id| format!(" id=\"{}\"", crate::escape::html(id)))
+        .unwrap_or_default();
+    format!(
+        "<details class=\"dkt-fold\"{id}>\n<summary>{}</summary>\n\n",
+        crate::escape::html(note.get("title").unwrap_or_default())
+    )
+}
+
 /// The figure, its image loaded on request when it comes after the slides that a carousel shows at once.
 fn lazy_after(figure: String, carousel: Option<(usize, usize)>) -> String {
     match carousel {
@@ -449,6 +465,8 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
     // The carousel that is open, with the number of its slides and the most it shows at once.
     let mut carousel: Option<(usize, usize)> = None;
     let mut open_widgets = 0;
+    // The tag that closes each open widget, the innermost last.
+    let mut closers: Vec<&'static str> = Vec::new();
     // The `tabs` widgets that are open: how deep each one is, and where its headings start.
     let mut tabs_open: Vec<(usize, usize)> = Vec::new();
     // Where a slide may end: a place in the body, and whether a thematic break sits there.
@@ -592,7 +610,17 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
                             let most = shown(&note).into_iter().max().unwrap_or(1);
                             carousel = Some((1, most));
                         }
-                        body.push(Event::Html(CowStr::from(widget_open(&note, widgets))));
+                        if note.get("widget") == Some("fold") {
+                            body.push(Event::Html(CowStr::from(fold_open(&note))));
+                            closers.push("</details>\n");
+                        } else {
+                            body.push(Event::Html(CowStr::from(widget_open(&note, widgets))));
+                            closers.push(if note.get("widget") == Some("carousel") {
+                                CAROUSEL_CLOSE
+                            } else {
+                                "</div>\n"
+                            });
+                        }
                     }
                     Kind::End => {
                         // The shallowest headings of a `tabs` widget are its tabs.
@@ -607,13 +635,11 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
                                 }
                             }
                         }
-                        if open_widgets > 0 {
+                        if let Some(close) = closers.pop() {
                             open_widgets -= 1;
-                            let close = if carousel.take().is_some() {
-                                "</div>\n</div>\n</div>\n"
-                            } else {
-                                "</div>\n"
-                            };
+                            if close == CAROUSEL_CLOSE {
+                                carousel = None;
+                            }
                             body.push(Event::Html(CowStr::from(close)));
                         }
                     }
@@ -1147,6 +1173,26 @@ mod tests {
             page.content
                 .contains("b <span class=\"hl-comment\"># c</span>")
         );
+    }
+
+    #[test]
+    fn a_fold_is_a_closed_details_block_with_its_title() {
+        let md = "<!-- site: widget fold title=\"A & B\" id=f -->\n| a |\n|---|\n| 1 |\n\nAfter.\n<!-- site: end -->\n\nOut.\n";
+        let page = render(md, None);
+        assert!(
+            page.content.starts_with(
+                "<details class=\"dkt-fold\" id=\"f\">\n<summary>A &amp; B</summary>\n\n<div class=\"table-wrap\"><table>"
+            ),
+            "{}",
+            page.content
+        );
+        assert!(
+            page.content
+                .contains("<p>After.</p>\n</details>\n<p>Out.</p>"),
+            "{}",
+            page.content
+        );
+        assert!(!page.content.contains("data-widget"));
     }
 
     #[test]

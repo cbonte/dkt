@@ -2,6 +2,7 @@
 
 ## Added
 
+- widgets: fold blocks under a title that the reader opens, with fold.
 - site: serve the files a page cites without an [[asset]] entry.
 - confluence: write the labels of a page and of every page, with labels.
 - confluence: attach the diagrams that dkt draws as SVG images.

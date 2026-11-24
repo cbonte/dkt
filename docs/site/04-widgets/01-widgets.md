@@ -115,6 +115,7 @@ A change of `id`, or a move of the page to another address, forgets the state.
 | [`replay`](#replay)         | a code block of a terminal session                         | `speed`, `live`                    |
 | [`since`](#since)           | headings that start with a version                         |                                    |
 | [`progress`](#progress)     | nothing                                                    |                                    |
+| [`fold`](#fold)             | any blocks                                                 | `title`                            |
 
 Every widget also takes `id`.
 
@@ -562,6 +563,24 @@ A page that leaves the address of its section keeps its old entry.
 A site with no such widget has no file.
 
 Give an `id` to the widgets that the page counts, since a widget with none changes name when another comes above it.
+
+## Fold
+
+```
+<!-- site: widget fold title="Levels and identity" -->
+| # | Decision |
+|---|---|
+| D1 | A decision. |
+
+A sentence after the table.
+<!-- site: end -->
+```
+
+The widget holds any blocks under a title, and the reader opens it.  
+`title` is required.  
+The page writes a `details` element, closed at first, with the title as its `summary`.  
+The block needs no script.  
+Confluence gets an `expand` macro, with the title as its title.
 
 ## Beyond widgets
 
