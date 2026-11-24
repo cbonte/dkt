@@ -192,7 +192,9 @@ Then it takes the one where the targets of each node keep the order of the sourc
 
 A diagram keeps the direction of its source.  
 Every diagram is condensed: small gaps, small padding and short lines of text.  
-A node or a label whose text takes more than 3 lines widens its lines until it holds in 3.  
+A node whose text takes more than 3 lines widens its lines until it holds in 3.  
+A label whose text takes more than 2 lines widens its lines until it holds in 2, with lines of close lengths, when the drawing stays within the column.  
+Otherwise its lines keep their condensed width and widen only past 3 lines.  
 A drawing wider than the column is scaled down.
 
 A sequence diagram draws its participants and actors, the messages with their heads, the messages to oneself, the notes, the bars of `activate` and of `+` and `-`, and the blocks `loop`, `alt`, `opt`, `par`, `critical`, `break` and `rect` with their sections.  

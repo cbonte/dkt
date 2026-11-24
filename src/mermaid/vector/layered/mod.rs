@@ -2010,10 +2010,16 @@ fn full(
             aligned.contains(n) || !facing.iter().any(|f| f.contains(&n.0) && f.contains(&n.1))
         });
         round += 1;
-        if blocked.is_empty() || round > 1 {
+        // When polished, the distances that a placement asks join those of the placements
+        // before it, once per rank at most.
+        if blocked.is_empty() || round > if polish { depth } else { 1 } {
             break;
         }
-        *lay.reach.borrow_mut() = blocked;
+        if polish {
+            lay.reach.borrow_mut().extend(blocked);
+        } else {
+            *lay.reach.borrow_mut() = blocked;
+        }
         x = lay.across(align, top_down);
     }
     // When polished, a long arrival at a finished node runs straight out of the port of its

@@ -46,6 +46,9 @@ struct Style {
     /// Space between the text of a node and its border.
     pad_x: f64,
     pad_y: f64,
+    /// Most lines of the label of an edge: a longer label widens its lines until it holds in as
+    /// many.
+    label_lines: usize,
 }
 
 /// The condensed style of every drawing.
@@ -63,11 +66,14 @@ const STYLE: Style = Style {
     label_wrap: 70.0,
     pad_x: 6.0,
     pad_y: 5.0,
+    label_lines: MOST_LABEL_LINES,
 };
 
-/// Most lines of the text of a node or of a label.
+/// Most lines of the text of a node.
 /// A longer text widens its lines until it holds in as many.
 const MOST_LINES: usize = 3;
+/// Most lines of the label of an edge when the drawing stays within the column.
+const MOST_LABEL_LINES: usize = 2;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Look {
@@ -340,8 +346,18 @@ pub fn svg(flow: &Flow, kind: Kind, source: &str) -> Option<String> {
 }
 
 /// The drawing of `flow` in the condensed style, in the direction of the source.
+/// Its labels hold in `MOST_LABEL_LINES` lines when the drawing stays within `FIT`.
+/// Else they hold in `MOST_LINES` lines.
 fn choose(flow: &Flow, kind: Kind) -> Option<Drawing> {
-    draw(flow, kind, &STYLE, flow.direction)
+    let drawing = draw(flow, kind, &STYLE, flow.direction)?;
+    if drawing.w <= FIT {
+        return Some(drawing);
+    }
+    let condensed = Style {
+        label_lines: MOST_LINES,
+        ..STYLE
+    };
+    draw(flow, kind, &condensed, flow.direction)
 }
 
 /// Unit vector from `a` to `b`.
@@ -539,7 +555,7 @@ fn draw(flow: &Flow, kind: Kind, style: &Style, direction: Direction) -> Option<
                 SMALL,
                 false,
                 style.label_wrap,
-                MOST_LINES,
+                style.label_lines,
             ))
         })
         .collect();
