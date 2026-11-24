@@ -229,7 +229,7 @@ fn render_figure(svg: &str, dir: Option<&Path>, vars: &toml::Table) -> Result<St
     env.set_undefined_behavior(minijinja::UndefinedBehavior::Strict);
     env.set_auto_escape_callback(|_| minijinja::AutoEscape::None);
     env.set_loader(minijinja::path_loader(dir.unwrap_or(Path::new("."))));
-    env.render_str(svg, minijinja::Value::from_serialize(vars))
+    env.render_str(svg, minijinja::Value::from(minijinja::value::Serde(vars)))
         .map_err(|e| anyhow::anyhow!("{e:#}"))
 }
 

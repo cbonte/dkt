@@ -28,6 +28,7 @@ Third-party software linked into the dkt binary. Each crate keeps its own licenc
 | clap_lex              | MIT or Apache-2.0                                   |
 | clap_mangen           | MIT or Apache-2.0                                   |
 | colorchoice           | MIT or Apache-2.0                                   |
+| const-oid             | Apache-2.0 or MIT                                   |
 | cpufeatures           | MIT or Apache-2.0                                   |
 | crc32fast             | MIT or Apache-2.0                                   |
 | crypto-common         | MIT or Apache-2.0                                   |
@@ -36,19 +37,18 @@ Third-party software linked into the dkt binary. Each crate keeps its own licenc
 | flate2                | MIT or Apache-2.0                                   |
 | fnv                   | Apache-2.0 or MIT                                   |
 | foldhash              | Zlib                                                |
-| generic-array         | MIT                                                 |
 | getrandom             | MIT or Apache-2.0                                   |
 | hashbrown             | MIT or Apache-2.0                                   |
 | hashlink              | MIT or Apache-2.0                                   |
 | http                  | MIT or Apache-2.0                                   |
 | httparse              | MIT or Apache-2.0                                   |
+| hybrid-array          | MIT or Apache-2.0                                   |
 | is_terminal_polyfill  | MIT or Apache-2.0                                   |
 | itoa                  | MIT or Apache-2.0                                   |
 | libc                  | MIT or Apache-2.0                                   |
 | linux-raw-sys         | Apache-2.0 WITH LLVM-exception or Apache-2.0 or MIT |
 | log                   | MIT or Apache-2.0                                   |
 | memchr                | Unlicense or MIT                                    |
-| memo-map              | Apache-2.0                                          |
 | minijinja             | Apache-2.0                                          |
 | miniz_oxide           | MIT or Zlib or Apache-2.0                           |
 | once_cell             | MIT or Apache-2.0                                   |

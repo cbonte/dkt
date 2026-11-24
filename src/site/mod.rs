@@ -1030,7 +1030,7 @@ fn with_page_data(base: &toml::Table, page: &BTreeMap<String, String>) -> Value 
             }
         }
     }
-    Value::from_serialize(&data)
+    minijinja::Value::from(minijinja::value::Serde(&data))
 }
 
 /// The template that the nearest folder with an index document names, for a document in it or below.
@@ -2113,7 +2113,7 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
         sections,
         version: version.as_ref().map(|v| v.view()),
     };
-    let site_value = Value::from_serialize(&site);
+    let site_value = minijinja::Value::from(minijinja::value::Serde(&site));
 
     let (theme_dir, builtin) = resolve_theme(&root, cfg.site.theme.as_deref())?;
     let mut template_dirs = vec![root.join(&cfg.site.templates)];
@@ -2141,7 +2141,7 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
     };
     let strings = lang::strings(code);
     let strings_json = lang::strings_json(code);
-    let strings_value = Value::from_serialize(&strings);
+    let strings_value = minijinja::Value::from(minijinja::value::Serde(&strings));
     // The same page in each language of the site, none for a site with 1 language.
     let alternates = |url: &str, origin: Option<&str>| -> Vec<LanguageLink> {
         if codes.len() < 2 {
@@ -2193,9 +2193,9 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
                 data => with_page_data(&cfg.data, data),
                 page => page,
                 section => section,
-                nav => Value::from_serialize(nav),
+                nav => minijinja::Value::from(minijinja::value::Serde(nav)),
                 versions => versions,
-                languages => Value::from_serialize(languages),
+                languages => minijinja::Value::from(minijinja::value::Serde(languages)),
                 strings => strings_value.clone(),
             })
             .with_context(|| format!("cannot render the template {template}"))
@@ -2240,8 +2240,8 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
     // The versions a page lists, none in a site without versions.
     let versions_of = |url: &str| -> Value {
         match &version {
-            Some(v) => Value::from_serialize(v.links(&inside(url))),
-            None => Value::from_serialize(&root_list),
+            Some(v) => minijinja::Value::from(minijinja::value::Serde(v.links(&inside(url)))),
+            None => minijinja::Value::from(minijinja::value::Serde(&root_list)),
         }
     };
     // The page with the meta, the style and the script of the versions, in a version only, the
@@ -2379,7 +2379,7 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
         let view = context! {
             title => &link.title,
             description => &link.description,
-            headings => Value::from_serialize(headings(&page, &link.cond)),
+            headings => minijinja::Value::from(minijinja::value::Serde(headings(&page, &link.cond))),
             rest => Value::from_safe_string(rest),
             content => Value::from_safe_string(content),
             lang => lang,
@@ -2407,7 +2407,7 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
                 .unwrap_or(&entry.template),
             &data,
             view,
-            index_of.map_or(Value::UNDEFINED, Value::from_serialize),
+            index_of.map_or(Value::UNDEFINED, |v| Value::from(minijinja::value::Serde(v))),
             nav,
             versions_of(&entry.url),
             &languages,
@@ -2519,7 +2519,7 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
             &s.template,
             &BTreeMap::new(),
             page,
-            Value::from_serialize(view),
+            minijinja::Value::from(minijinja::value::Serde(view)),
             nav,
             versions_of(&view.url),
             &languages,
@@ -2626,7 +2626,7 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
             rest => Value::from_safe_string(format!("{note}{}", doc.as_ref().map(|d| after_lede(&d.content)).unwrap_or_default())),
             lang => if home_missing { codes.first().map_or(code, String::as_str) } else { code },
             missing => home_missing,
-            headings => Value::from_serialize(doc.as_ref().map(|d| headings(d, &home_cond)).unwrap_or_default()),
+            headings => minijinja::Value::from(minijinja::value::Serde(doc.as_ref().map(|d| headings(d, &home_cond)).unwrap_or_default())),
             url => format!("{base}/"),
         };
         let nav = nav_for(&format!("{base}/"), None);
