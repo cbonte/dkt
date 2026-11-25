@@ -141,7 +141,7 @@ A change of the widths changes the hash of the page.
 
 | Order | Block                      | When                                                     |
 | ----- | -------------------------- | -------------------------------------------------------- |
-| 1     | a `note` macro, the banner | `source` is set                                          |
+| 1     | a `note` macro, the banner | `source` or `banner` is set                              |
 | 2     | a panel for each condition | the page has conditions and `--render` admits them       |
 | 3     | a `toc` macro              | `toc = true` and the page has 2 headings below its title |
 
@@ -160,6 +160,29 @@ source = "https://example.org/repo/-/blob/main/{path}"
 
 ```
 Page générée depuis docs/guide.md. Modifier la source, pas cette page.
+```
+
+`banner` replaces that sentence with Markdown of its own, and `banner_title` gives the note a title.  
+Both take marks, replaced for each page.
+
+| Mark          | Replaced by                                                  |
+| ------------- | ------------------------------------------------------------ |
+| `{url}`       | the address of the source, from `source`                     |
+| `{path}`      | the path of the file from the folder of the properties file  |
+| `{title}`     | the title of the page in Confluence                          |
+| `{site}`      | the title of the site                                        |
+| `{data.NAME}` | the key `NAME` of the [data of the page](../03-site/01-properties.md#the-data-of-a-page) |
+
+A dot in `NAME` goes down into a table, as `{data.team.name}`.  
+A mark that is not in the table stops the command, and so does a `data` key that the page lacks.  
+`{url}` without `source` stops the command too.  
+Braces around anything else than a name stay as they are.
+
+```
+[confluence]
+source = "https://example.org/repo/-/blob/main/{path}"
+banner_title = "Generated from the repository {data.repo}"
+banner = "Do not edit in Confluence. Fix the repository instead: [Source]({url})"
 ```
 
 A heading counts when it is not the first heading of the page at level 1, which is the title.  

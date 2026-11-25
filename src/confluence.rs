@@ -51,13 +51,28 @@ pub const PANEL_CLOSE: &str = "</ac:rich-text-body></ac:structured-macro>\n";
 /// The table of contents of a page.
 pub const TOC: &str = "<ac:structured-macro ac:name=\"toc\" />\n";
 
-/// A `note` macro of the sentence `sentence`, where `{path}` becomes the path `path` linked to `url`.
+/// A `note` macro of `body`, in the storage format, under the title `title` when there is one.
+pub fn note(title: Option<&str>, body: &str) -> String {
+    let title = title
+        .map(|t| {
+            format!(
+                "<ac:parameter ac:name=\"title\">{}</ac:parameter>",
+                escape::html(t)
+            )
+        })
+        .unwrap_or_default();
+    format!(
+        "<ac:structured-macro ac:name=\"note\">{title}<ac:rich-text-body>{body}</ac:rich-text-body></ac:structured-macro>\n"
+    )
+}
+
+/// The paragraph of the sentence `sentence`, where `{path}` becomes the path `path` linked to `url`.
 pub fn banner(sentence: &str, path: &str, url: &str) -> String {
     let (before, after) = sentence
         .split_once(settings::PATH)
         .unwrap_or((sentence, ""));
     format!(
-        "<ac:structured-macro ac:name=\"note\"><ac:rich-text-body><p>{}<a href=\"{}\">{}</a>{}</p></ac:rich-text-body></ac:structured-macro>\n",
+        "<p>{}<a href=\"{}\">{}</a>{}</p>",
         escape::html(before),
         escape::html(url),
         escape::html(path),
@@ -1046,14 +1061,25 @@ mod tests {
 
     #[test]
     fn a_banner_links_the_path_of_the_source() {
-        let out = banner(
-            "Page générée depuis {path}. Modifier la source, pas cette page.",
-            "docs/a&b.md",
-            "https://e.org/blob/docs/a%26b.md",
+        let out = note(
+            None,
+            &banner(
+                "Page générée depuis {path}. Modifier la source, pas cette page.",
+                "docs/a&b.md",
+                "https://e.org/blob/docs/a%26b.md",
+            ),
         );
         assert_eq!(
             out,
             "<ac:structured-macro ac:name=\"note\"><ac:rich-text-body><p>Page générée depuis <a href=\"https://e.org/blob/docs/a%26b.md\">docs/a&amp;b.md</a>. Modifier la source, pas cette page.</p></ac:rich-text-body></ac:structured-macro>\n"
+        );
+    }
+
+    #[test]
+    fn a_note_takes_its_title() {
+        assert_eq!(
+            note(Some("A & B"), "<p>x</p>"),
+            "<ac:structured-macro ac:name=\"note\"><ac:parameter ac:name=\"title\">A &amp; B</ac:parameter><ac:rich-text-body><p>x</p></ac:rich-text-body></ac:structured-macro>\n"
         );
     }
 

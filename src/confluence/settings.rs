@@ -82,6 +82,10 @@ pub struct Pages {
     pub toc: bool,
     /// The address of the source of a page, where `{path}` stands for the path of its file.
     pub source: Option<String>,
+    /// The title of the banner of a page, with its marks.
+    pub banner_title: Option<String>,
+    /// The Markdown of the banner of a page, with its marks, in place of the sentence of dkt.
+    pub banner: Option<String>,
     /// The width of every page on Confluence Cloud.
     /// None leaves the width of a page as the space has it.
     pub width: Option<Width>,

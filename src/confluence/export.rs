@@ -136,6 +136,80 @@ fn source_url(template: &str, path: &str) -> String {
     template.replace(super::settings::PATH, &encoded)
 }
 
+/// What the marks of a banner stand for on a page.
+struct Marks<'a> {
+    /// The address of the source, none without `source`.
+    url: Option<&'a str>,
+    path: &'a str,
+    title: &'a str,
+    site: &'a str,
+    data: &'a toml::Table,
+}
+
+/// The text of `template` with each mark replaced for the page `id`.
+/// A mark is a name in braces: `url`, `path`, `title`, `site` or `data.NAME`.
+/// Braces around anything else stay as they are.
+/// An unknown mark, a `data` key the page lacks or `{url}` without `source` stops the export.
+fn fill(template: &str, marks: &Marks, id: &str) -> Result<String> {
+    let mut out = String::new();
+    let mut rest = template;
+    while let Some(open) = rest.find('{') {
+        out.push_str(&rest[..open]);
+        let after = &rest[open + 1..];
+        let name = after.find('}').map(|close| &after[..close]).filter(|n| {
+            !n.is_empty()
+                && n.chars()
+                    .all(|c| c.is_alphanumeric() || matches!(c, '.' | '_' | '-'))
+        });
+        let Some(name) = name else {
+            out.push('{');
+            rest = after;
+            continue;
+        };
+        let value = match name {
+            "url" => marks
+                .url
+                .with_context(|| {
+                    format!("{id}: the banner names {{url}} and [confluence] has no source")
+                })?
+                .to_string(),
+            "path" => marks.path.to_string(),
+            "title" => marks.title.to_string(),
+            "site" => marks.site.to_string(),
+            _ => match name.strip_prefix("data.") {
+                Some(key) => data_value(marks.data, key).with_context(|| {
+                    format!("{id}: the banner names {{{name}}}, which the data of the page lacks")
+                })?,
+                None => bail!(
+                    "{id}: the banner names {{{name}}}: a mark is url, path, title, site or data.NAME"
+                ),
+            },
+        };
+        out.push_str(&value);
+        rest = &after[name.len() + 1..];
+    }
+    out.push_str(rest);
+    Ok(out)
+}
+
+/// The value of the key `key` of `data`, a dot going down into a table.
+/// A table or a list has no value.
+fn data_value(data: &toml::Table, key: &str) -> Option<String> {
+    let mut parts = key.split('.');
+    let mut value = data.get(parts.next()?)?;
+    for part in parts {
+        value = value.as_table()?.get(part)?;
+    }
+    match value {
+        toml::Value::String(s) => Some(s.clone()),
+        toml::Value::Integer(n) => Some(n.to_string()),
+        toml::Value::Float(n) => Some(n.to_string()),
+        toml::Value::Boolean(b) => Some(b.to_string()),
+        toml::Value::Datetime(d) => Some(d.to_string()),
+        _ => None,
+    }
+}
+
 /// The sentence of the banner in the language `code`, with `{path}` where the path goes.
 fn banner_sentence(code: &str) -> String {
     const SENTENCE: &str = "Page generated from {path}. Edit the source, not this page.";
@@ -318,14 +392,30 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
         };
         let mut rendered = render_in(&source.markdown, Some(&context));
         let mut top = String::new();
-        if let Some(template) = &settings.source
-            && !crate::fetch::is_url(&source.src)
-        {
-            top.push_str(&super::banner(
-                &sentence,
-                &source.src,
-                &source_url(template, &source.src),
-            ));
+        if !crate::fetch::is_url(&source.src) {
+            let url = settings
+                .source
+                .as_deref()
+                .map(|template| source_url(template, &source.src));
+            let marks = Marks {
+                url: url.as_deref(),
+                path: &source.src,
+                title: &source.title,
+                site: &layout.title,
+                data: &source.data,
+            };
+            let title = match &settings.banner_title {
+                Some(text) => Some(fill(text, &marks, &id)?),
+                None => None,
+            };
+            let body = match (&settings.banner, &url) {
+                (Some(text), _) => Some(super::render(&fill(text, &marks, &id)?)),
+                (None, Some(url)) => Some(super::banner(&sentence, &source.src, url)),
+                (None, None) => None,
+            };
+            if let Some(body) = body {
+                top.push_str(&super::note(title.as_deref(), &body));
+            }
         }
         if !source.cond.is_empty() {
             for name in &source.cond {
@@ -532,6 +622,30 @@ mod tests {
             source_url("https://e.org/-/blob/main/{path}?plain=1", "docs/a b.md"),
             "https://e.org/-/blob/main/docs/a%20b.md?plain=1"
         );
+    }
+
+    #[test]
+    fn the_marks_of_a_banner_are_replaced() {
+        let data: toml::Table =
+            toml::from_str("repo = \"docs\"\n[team]\nname = \"Bakers\"\n").unwrap();
+        let marks = Marks {
+            url: Some("https://e.org/a.md"),
+            path: "a.md",
+            title: "A",
+            site: "S",
+            data: &data,
+        };
+        let text = "{title} of {site}, {data.repo} by {data.team.name}: [{path}]({url}) {x y}";
+        assert_eq!(
+            fill(text, &marks, "page:a.md").unwrap(),
+            "A of S, docs by Bakers: [a.md](https://e.org/a.md) {x y}"
+        );
+        for wrong in ["{nope}", "{data.missing}", "{data.team}"] {
+            assert!(fill(wrong, &marks, "page:a.md").is_err(), "{wrong}");
+        }
+        let bare = Marks { url: None, ..marks };
+        let error = fill("{url}", &bare, "page:a.md").unwrap_err().to_string();
+        assert!(error.contains("no source"), "{error}");
     }
 
     #[test]

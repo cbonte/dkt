@@ -1002,6 +1002,11 @@ fn inherited_data(
 
 /// The data of the site with the keys that a page gives, written as `a.b` for the key `b` of the table `a`.
 fn with_page_data(base: &toml::Table, page: &BTreeMap<String, String>) -> Value {
+    minijinja::Value::from(minijinja::value::Serde(&page_data_table(base, page)))
+}
+
+/// The table of the data of the site with the keys that a page gives, as [`with_page_data`] reads them.
+fn page_data_table(base: &toml::Table, page: &BTreeMap<String, String>) -> toml::Table {
     let mut data = base.clone();
     for (key, value) in page {
         let mut table = &mut data;
@@ -1020,7 +1025,7 @@ fn with_page_data(base: &toml::Table, page: &BTreeMap<String, String>) -> Value 
             }
         }
     }
-    minijinja::Value::from(minijinja::value::Serde(&data))
+    data
 }
 
 /// The template that the nearest folder with an index document names, for a document in it or below.
@@ -1170,6 +1175,8 @@ pub struct Source {
     pub labels: Vec<String>,
     /// The width that the `page` annotations of the document name, the last one when several do.
     pub width: Option<String>,
+    /// The data of the page: `[data]`, then the data of the index documents above it, then its own.
+    pub data: toml::Table,
 }
 
 /// A section of the site, as an export reads it.
@@ -1286,6 +1293,10 @@ pub fn layout(config: &Path, render: Option<&str>) -> Result<Layout> {
         found.insert(0, home);
     }
     let mut sources = Vec::new();
+    // The data that each page gives itself, by its source.
+    let mut own_data: HashMap<String, BTreeMap<String, String>> = HashMap::new();
+    // The data that the index document of a folder gives, by the folder.
+    let mut folder_data: HashMap<String, BTreeMap<String, String>> = HashMap::new();
     // The address of each document that is kept, by its source.
     let mut urls: HashMap<String, String> = HashMap::new();
     // The conditions of each document that is kept.
@@ -1309,7 +1320,19 @@ pub fn layout(config: &Path, render: Option<&str>) -> Result<Layout> {
             continue;
         }
         urls.insert(entry.src.clone(), entry.url.clone());
+        let path = Path::new(&entry.src);
+        if path.file_name().is_some_and(|n| {
+            matches!(
+                n.to_string_lossy().to_lowercase().as_str(),
+                "index.md" | "readme.md"
+            )
+        }) {
+            let folder = path.parent().map(|d| d.to_string_lossy().into_owned());
+            folder_data.insert(folder.unwrap_or_default(), page.data.clone());
+        }
+        own_data.insert(entry.src.clone(), page.data.clone());
         sources.push(Source {
+            data: toml::Table::new(),
             labels: page.labels,
             width: page.width,
             src: entry.src.clone(),
@@ -1321,6 +1344,11 @@ pub fn layout(config: &Path, render: Option<&str>) -> Result<Layout> {
             markdown,
             cond,
         });
+    }
+    for source in &mut sources {
+        let mut data = inherited_data(&folder_data, &source.src);
+        data.extend(own_data.remove(&source.src).unwrap_or_default());
+        source.data = page_data_table(&cfg.data, &data);
     }
     sources.sort_by(|a, b| (a.weight, &a.title).cmp(&(b.weight, &b.title)));
     // The index document of a section is the page of its section, which is no parent.

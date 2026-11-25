@@ -498,3 +498,42 @@ fn the_sections_keep_the_order_of_their_folders() {
     assert!(weight("section:zeta") < weight("section:alpha"));
     assert!(weight("section:alpha") < weight("page:docs/index.md"));
 }
+
+#[test]
+fn the_banner_fills_its_marks_with_the_page_and_its_data() {
+    let dir = TempDir::new("banner");
+    dir.file(
+        "dkt.toml",
+        "[site]\ntitle = \"T\"\ndir = \"docs\"\n\n[data]\nrepo = \"docs\"\nteam = \"Everyone\"\n\n[confluence]\nspace = \"X\"\nsource = \"https://e.org/{path}\"\nbanner_title = \"Made from {data.repo}\"\nbanner = \"Keep out. {data.team}: [Source]({url}), {title}.\"\n"
+            .as_bytes(),
+    );
+    dir.file("docs/index.md", b"# Home\n");
+    dir.file(
+        "docs/01-guide/index.md",
+        b"<!-- site: page data-team=Bakers -->\n\n# Guide\n",
+    );
+    dir.file("docs/01-guide/a.md", b"# A\n\nText.\n");
+    let out = dir.path("out");
+    let run = export(&dir, &out);
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let pages = manifest(&out)["pages"].as_array().unwrap().clone();
+    let page = pages
+        .iter()
+        .find(|p| p["id"] == "page:docs/01-guide/a.md")
+        .unwrap();
+    let body = std::fs::read_to_string(out.join(page["body_file"].as_str().unwrap())).unwrap();
+    assert!(
+        body.contains("<ac:parameter ac:name=\"title\">Made from docs</ac:parameter>"),
+        "{body}"
+    );
+    assert!(
+        body.contains(
+            "Keep out. Bakers: <a href=\"https://e.org/docs/01-guide/a.md\">Source</a>, A."
+        ),
+        "{body}"
+    );
+}
