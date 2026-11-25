@@ -771,3 +771,235 @@ fn a_width_other_than_full_or_fixed_is_refused() {
         "{error}"
     );
 }
+
+/// A site whose section `poc` is a folder, which holds the folder `2026`, beside the section `guide`.
+fn folder_site(dir: &TempDir, fake: &Fake) {
+    dir.file(
+        "dkt.toml",
+        format!(
+            "[site]\ntitle = \"T\"\ndir = \"site\"\n\n[confluence]\nurl = \"{}\"\nspace = \"DOC\"\nkind = \"datacenter\"\nlabels = [\"doc\"]\n",
+            fake.url
+        )
+        .as_bytes(),
+    );
+    dir.file("site/guide/index.md", b"# Guide\n\nHow to.\n");
+    dir.file("site/guide/a.md", b"# A\n\nText.\n");
+    dir.file(
+        "site/poc/index.md",
+        b"<!-- site: page folder -->\n# Poc & Design\n",
+    );
+    dir.file("site/poc/01-intro.md", b"# Intro\n\nText.\n");
+    dir.file(
+        "site/poc/2026/index.md",
+        b"<!-- site: page folder -->\n# 2026\n",
+    );
+    dir.file(
+        "site/poc/2026/credentials-api.md",
+        b"# Credentials API\n\nText.\n",
+    );
+}
+
+/// The identifier of the only folder of a title.
+fn folder_id(fake: &Fake, title: &str) -> String {
+    let found = fake.folders(title);
+    assert_eq!(found.len(), 1, "{title}: {found:?}");
+    found[0].id.clone()
+}
+
+#[test]
+fn a_push_on_cloud_creates_the_folders_and_writes_their_pages_under_them() {
+    let fake = Fake::start(TOKEN);
+    let dir = TempDir::new("folders-create");
+    folder_site(&dir, &fake);
+    let home = fake.add("Home", None, "someone");
+    on_cloud_under(&dir, &home);
+    let plan = ok(&dkt_cloud(&dir, &["plan"]));
+    assert!(
+        plan.contains("create    folder  Poc & Design (section:poc)"),
+        "{plan}"
+    );
+    assert!(
+        plan.contains("create    folder  2026 (page:site/poc/2026/index.md)"),
+        "{plan}"
+    );
+    ok(&dkt_cloud(&dir, &["push"]));
+    let poc = folder_id(&fake, "Poc & Design");
+    let year = folder_id(&fake, "2026");
+    assert_eq!(
+        fake.folders("2026")[0].parent.as_deref(),
+        Some(poc.as_str())
+    );
+    for folder in [fake.folders("Poc & Design"), fake.folders("2026")] {
+        let (value, _, _) = &folder[0].props["dkt"];
+        assert_eq!(value["site"], "T");
+        assert!(value["labels"].as_array().unwrap().is_empty(), "{value}");
+    }
+    assert_eq!(fake.children(Some("Home")), ["Guide", "Poc & Design"]);
+    assert_eq!(fake.children(Some("Poc & Design")), ["Intro", "2026"]);
+    assert_eq!(fake.children(Some("2026")), ["Credentials API"]);
+    let api = fake.page("Credentials API").unwrap();
+    assert_eq!(api.parent.as_deref(), Some(year.as_str()));
+    assert_eq!(api.labels, ["doc"]);
+    let v2 = writes_v2(&fake);
+    assert_eq!(
+        v2.iter().filter(|l| *l == "POST /api/v2/folders").count(),
+        2,
+        "{v2:?}"
+    );
+    assert_eq!(
+        v2.iter().filter(|l| *l == "POST /api/v2/pages").count(),
+        2,
+        "{v2:?}"
+    );
+    assert!(
+        !writes(&fake)
+            .iter()
+            .any(|l| l.contains(&format!("/content/{poc}/")) && l.contains("label")),
+        "a folder has no label: {:?}",
+        writes(&fake)
+    );
+    fake.clear_log();
+    ok(&dkt_cloud(&dir, &["push"]));
+    assert_eq!(writes(&fake), Vec::<String>::new());
+    let plan = ok(&dkt_cloud(&dir, &["plan"]));
+    assert!(
+        plan.contains("unchanged folder  Poc & Design (section:poc)"),
+        "{plan}"
+    );
+    assert!(
+        plan.contains("unchanged folder  2026 (page:site/poc/2026/index.md)"),
+        "{plan}"
+    );
+    assert_eq!(plan.matches("unchanged").count(), 6, "{plan}");
+}
+
+#[test]
+fn a_push_on_cloud_adopts_a_folder_of_the_same_title_and_leaves_the_rest_in_place() {
+    let fake = Fake::start(TOKEN);
+    let dir = TempDir::new("folders-adopt");
+    folder_site(&dir, &fake);
+    let home = fake.add("Home", None, "someone");
+    let archive = fake.add_other_under("folder", "Archive", Some(&home));
+    let poc = fake.add_other_under("folder", "Poc & Design", Some(&home));
+    let notes = fake.add("Notes", Some(&poc), "someone");
+    on_cloud_under(&dir, &home);
+    let plan = ok(&dkt_cloud(&dir, &["plan"]));
+    assert!(
+        plan.contains("adopt     folder  Poc & Design (section:poc)"),
+        "{plan}"
+    );
+    ok(&dkt_cloud(&dir, &["push"]));
+    assert_eq!(folder_id(&fake, "Poc & Design"), poc);
+    assert!(fake.folders("Poc & Design")[0].props.contains_key("dkt"));
+    assert_eq!(
+        fake.children(Some("Poc & Design")),
+        ["Notes", "Intro", "2026"]
+    );
+    assert_eq!(
+        fake.children(Some("Home")),
+        ["Archive", "Guide", "Poc & Design"]
+    );
+    for id in [&archive, &notes] {
+        assert!(
+            !writes(&fake).iter().any(|l| l.contains(&format!("/{id}/"))),
+            "{id} is not the site's: {:?}",
+            writes(&fake)
+        );
+    }
+    dir.file(
+        "site/poc/2026/index.md",
+        b"<!-- site: page folder weight=-50 -->\n# 2026\n",
+    );
+    fake.clear_log();
+    ok(&dkt_cloud(&dir, &["push"]));
+    assert_eq!(
+        fake.children(Some("Poc & Design")),
+        ["Notes", "2026", "Intro"]
+    );
+    let year = folder_id(&fake, "2026");
+    assert!(
+        writes(&fake)
+            .iter()
+            .any(|l| l.starts_with(&format!("PUT /rest/api/content/{year}/move/before/"))),
+        "{:?}",
+        writes(&fake)
+    );
+    let plan = ok(&dkt_cloud(&dir, &["plan"]));
+    assert!(
+        plan.contains("unchanged folder  Poc & Design (section:poc)"),
+        "{plan}"
+    );
+}
+
+#[test]
+fn a_folder_the_site_no_longer_holds_is_reported_and_kept() {
+    let fake = Fake::start(TOKEN);
+    let dir = TempDir::new("folders-orphan");
+    folder_site(&dir, &fake);
+    let home = fake.add("Home", None, "someone");
+    on_cloud_under(&dir, &home);
+    ok(&dkt_cloud(&dir, &["push"]));
+    let year = folder_id(&fake, "2026");
+    dir.file(
+        "site/poc/2026/index.md",
+        b"<!-- site: page folder -->\n# 2027\n",
+    );
+    let plan = ok(&dkt_cloud(&dir, &["plan"]));
+    assert!(plan.contains("create    folder  2027"), "{plan}");
+    assert!(
+        plan.contains(&format!("orphan    folder  2026 ({year})")),
+        "{plan}"
+    );
+    ok(&dkt_cloud(&dir, &["push", "--orphans", "delete"]));
+    assert_eq!(
+        folder_id(&fake, "2026"),
+        year,
+        "an orphan folder is never removed"
+    );
+}
+
+#[test]
+fn a_folder_at_the_root_of_a_cloud_space_is_refused() {
+    let fake = Fake::start(TOKEN);
+    let dir = TempDir::new("folders-root");
+    folder_site(&dir, &fake);
+    let config = std::fs::read_to_string(dir.config()).unwrap();
+    dir.file(
+        "dkt.toml",
+        config
+            .replace("kind = \"datacenter\"", "kind = \"cloud\"")
+            .as_bytes(),
+    );
+    let error = err(&dkt_cloud(&dir, &["plan"]));
+    assert!(
+        error.contains("section:poc: a folder at the root of the space cannot be found again"),
+        "{error}"
+    );
+    assert!(fake.folders("Poc & Design").is_empty());
+}
+
+#[test]
+fn a_folder_on_data_center_is_an_empty_page_with_the_labels_of_the_site() {
+    let fake = Fake::start(TOKEN);
+    let dir = TempDir::new("folders-datacenter");
+    folder_site(&dir, &fake);
+    let plan = ok(&dkt(&dir, &["plan"], TOKEN));
+    assert!(
+        plan.contains("create [+doc]  Poc & Design (section:poc)"),
+        "{plan}"
+    );
+    assert!(!plan.contains("folder"), "{plan}");
+    ok(&dkt(&dir, &["push"], TOKEN));
+    let poc = fake.page("Poc & Design").unwrap();
+    assert_eq!(poc.body, "");
+    assert_eq!(poc.labels, ["doc"]);
+    assert!(poc.props.contains_key("dkt"));
+    let year = fake.page("2026").unwrap();
+    assert_eq!(year.parent.as_deref(), Some(poc.id.as_str()));
+    assert_eq!(fake.children(Some("2026")), ["Credentials API"]);
+    assert!(fake.folders("2026").is_empty());
+    assert_eq!(writes_v2(&fake), Vec::<String>::new());
+    fake.clear_log();
+    ok(&dkt(&dir, &["push"], TOKEN));
+    assert_eq!(writes(&fake), Vec::<String>::new());
+}

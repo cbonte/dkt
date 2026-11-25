@@ -135,13 +135,22 @@ fn options(args: &PushArgs, session: &Session) -> Options {
 fn plan_of(session: &Session, tree: &Tree, opts: &Options) -> Result<sync::Plan> {
     let mut remotes = session.api.pages()?;
     sync::read_attachments(tree, &mut remotes, opts, |id| session.api.attachments(id))?;
-    sync::plan(
+    let root = session.settings.parent.as_deref();
+    let mut plan = sync::plan_with(
         tree,
         &remotes,
         &session.me,
-        session.settings.parent.as_deref(),
+        root,
         opts,
-    )
+        &mut |parent, folder, title| session.api.folder_named(parent, folder, title),
+    )?;
+    // Only Confluence Cloud has folders, and a part of a site holds no orphan.
+    if session.settings.kind == settings::Kind::Cloud && opts.only.is_empty() {
+        plan.orphan_folders = sync::orphan_folders(tree, &plan, root, &mut |parent, folder| {
+            session.api.folders_under(parent, folder)
+        })?;
+    }
+    Ok(plan)
 }
 
 fn warn(tree: &Tree) {
@@ -156,6 +165,9 @@ fn print(tree: &Tree, plan: &sync::Plan) {
     }
     for orphan in &plan.orphans {
         println!("orphan    {} ({})", orphan.title, orphan.id);
+    }
+    for orphan in &plan.orphan_folders {
+        println!("orphan    folder  {} ({})", orphan.title, orphan.id);
     }
 }
 
@@ -211,6 +223,9 @@ pub fn run(args: &Args) -> Result<ExitCode> {
                 for orphan in &plan.orphans {
                     eprintln!("orphan    {} ({})", orphan.title, orphan.id);
                 }
+            }
+            for orphan in &plan.orphan_folders {
+                eprintln!("orphan    folder  {} ({})", orphan.title, orphan.id);
             }
             sync::check_clean(&outcome)?;
         }

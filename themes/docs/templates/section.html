@@ -1,3 +1,4 @@
+{# The index page of a section: its document, or its title and its description, then a card for each page directly below it. A folder is a card of its title with a link to each page below it. #}
 {% extends "base.html" %}
 {% block title %}{{ section.title }} - {{ site.title }}{% endblock %}
 {% block main %}
@@ -5,7 +6,7 @@
 {% if page.content %}{{ page.content }}{% else %}<h1>{{ section.title }}</h1>
 {% if section.description %}<p>{{ section.description }}</p>{% endif %}{% endif %}
 <div class="cards">
-{% for p in section.tree %}<a class="card" href="{{ p.url }}"{% if p["if"] %} data-dkt-if="{{ p["if"] }}"{% endif %}><b>{{ p.title }}</b>{% if p.description %}<span>{{ p.description }}</span>{% endif %}</a>
+{% for p in section.tree %}{% if p.folder %}<div class="card folder"{% if p["if"] %} data-dkt-if="{{ p["if"] }}"{% endif %}><b>{{ p.title }}</b>{% for c in p.children recursive %}{% if c.folder %}<span>{{ c.title }}</span>{% else %}<a href="{{ c.url }}"{% if c["if"] %} data-dkt-if="{{ c["if"] }}"{% endif %}>{{ c.title }}</a>{% endif %}{% if c.folder %}{{ loop(c.children) }}{% endif %}{% endfor %}</div>{% else %}<a class="card" href="{{ p.url }}"{% if p["if"] %} data-dkt-if="{{ p["if"] }}"{% endif %}><b>{{ p.title }}</b>{% if p.description %}<span>{{ p.description }}</span>{% endif %}</a>{% endif %}
 {% endfor %}
 </div>
 </main></div>

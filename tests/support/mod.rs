@@ -34,6 +34,9 @@ pub struct Content {
     pub id: String,
     pub kind: String,
     pub title: String,
+    pub parent: Option<String>,
+    /// The content properties, each as its value, its version and its identifier, by its key.
+    pub props: HashMap<String, (Value, u64, String)>,
 }
 
 /// The identifier of the space in the REST API v2.
@@ -106,6 +109,11 @@ impl Fake {
 
     /// Adds a content that is not a page, such as a folder.
     pub fn add_other(&self, kind: &str, title: &str) -> String {
+        self.add_other_under(kind, title, None)
+    }
+
+    /// Adds a content that is not a page under a page or a folder.
+    pub fn add_other_under(&self, kind: &str, title: &str, parent: Option<&str>) -> String {
         let mut s = self.state.lock().unwrap();
         s.next += 1;
         let id = s.next.to_string();
@@ -113,8 +121,21 @@ impl Fake {
             id: id.clone(),
             kind: kind.into(),
             title: title.into(),
+            parent: parent.map(str::to_string),
+            props: HashMap::new(),
         });
+        s.order.push(id.clone());
         id
+    }
+
+    /// The folders of a title, in the order they were made.
+    pub fn folders(&self, title: &str) -> Vec<Content> {
+        let s = self.state.lock().unwrap();
+        s.others
+            .iter()
+            .filter(|c| c.kind == "folder" && c.title == title)
+            .cloned()
+            .collect()
     }
 
     /// Edits a page as a person would.
@@ -186,21 +207,26 @@ impl Fake {
             .collect()
     }
 
-    /// The titles under a page or a folder, in order.
+    /// The titles of the pages and of the other contents under a page or a folder, in order.
     pub fn children(&self, parent: Option<&str>) -> Vec<String> {
         let s = self.state.lock().unwrap();
         let id = parent.and_then(|t| {
             s.pages
                 .iter()
-                .find(|p| p.title == t)
+                .find(|p| p.title == t && p.status == "current")
                 .map(|p| p.id.clone())
                 .or_else(|| s.others.iter().find(|c| c.title == t).map(|c| c.id.clone()))
         });
         s.order
             .iter()
-            .filter_map(|i| s.pages.iter().find(|p| &p.id == i))
-            .filter(|p| p.status == "current" && p.parent == id)
-            .map(|p| p.title.clone())
+            .filter_map(|i| match s.pages.iter().find(|p| &p.id == i) {
+                Some(p) => (p.status == "current" && p.parent == id).then(|| p.title.clone()),
+                None => s
+                    .others
+                    .iter()
+                    .find(|c| &c.id == i && c.parent == id)
+                    .map(|c| c.title.clone()),
+            })
             .collect()
     }
 
@@ -358,7 +384,14 @@ fn view(s: &State, p: &Page, keys: &[&str]) -> Value {
             .pages
             .iter()
             .find(|q| q.id == id)
-            .and_then(|q| q.parent.clone());
+            .map(|q| q.parent.clone())
+            .or_else(|| {
+                s.others
+                    .iter()
+                    .find(|c| c.id == id)
+                    .map(|c| c.parent.clone())
+            })
+            .flatten();
     }
     let props: serde_json::Map<String, Value> = p
         .props
@@ -421,7 +454,10 @@ fn route(s: &mut State, r: &Request) -> (u16, Value) {
             if s.can_create {
                 ops.push(json!({"operation": "create", "targetType": "page"}));
             }
-            (200, json!({"key": key, "name": "Docs", "operations": ops}))
+            (
+                200,
+                json!({"id": SPACE_ID.parse::<u64>().unwrap_or_default(), "key": key, "name": "Docs", "operations": ops}),
+            )
         }
         ("GET", ["rest", "api", "content"]) => {
             let limit: usize = r
@@ -587,6 +623,11 @@ fn route(s: &mut State, r: &Request) -> (u16, Value) {
             (200, json!({}))
         }
         ("PUT", ["rest", "api", "content", id, "move", position, target]) => {
+            let known =
+                |i: &str| s.pages.iter().any(|p| p.id == i) || s.others.iter().any(|c| c.id == i);
+            if !known(id) || !known(target) {
+                return (404, json!({"message": "not found"}));
+            }
             let order = &mut s.order;
             order.retain(|i| i != id);
             let at = order.iter().position(|i| i == target);
@@ -596,19 +637,25 @@ fn route(s: &mut State, r: &Request) -> (u16, Value) {
                 ("append", _) => order.push(id.to_string()),
                 _ => return (400, json!({"message": "position"})),
             }
-            if *position == "append" {
-                if let Some(p) = s.pages.iter_mut().find(|p| p.id == *id) {
-                    p.parent = Some(target.to_string());
-                }
+            let parent = if *position == "append" {
+                Some(target.to_string())
             } else {
-                let parent = s
-                    .pages
+                s.pages
                     .iter()
                     .find(|p| p.id == *target)
-                    .and_then(|p| p.parent.clone());
-                if let Some(p) = s.pages.iter_mut().find(|p| p.id == *id) {
-                    p.parent = parent;
-                }
+                    .map(|p| p.parent.clone())
+                    .or_else(|| {
+                        s.others
+                            .iter()
+                            .find(|c| c.id == *target)
+                            .map(|c| c.parent.clone())
+                    })
+                    .flatten()
+            };
+            if let Some(p) = s.pages.iter_mut().find(|p| p.id == *id) {
+                p.parent = parent;
+            } else if let Some(c) = s.others.iter_mut().find(|c| c.id == *id) {
+                c.parent = parent;
             }
             (200, json!({}))
         }
@@ -683,7 +730,7 @@ fn route(s: &mut State, r: &Request) -> (u16, Value) {
                         "type": "folder",
                         "title": c.title,
                         "spaceId": SPACE_ID,
-                        "parentId": null,
+                        "parentId": c.parent,
                         "parentType": null,
                         "position": 0,
                         "version": {"number": 1},
@@ -691,6 +738,119 @@ fn route(s: &mut State, r: &Request) -> (u16, Value) {
                 ),
                 None => (404, json!({"message": "not found"})),
             }
+        }
+        (
+            "GET",
+            [
+                "api",
+                "v2",
+                kind @ ("pages" | "folders"),
+                id,
+                "direct-children",
+            ],
+        ) => {
+            let found = match *kind {
+                "pages" => s.pages.iter().any(|p| p.id == *id && p.status == "current"),
+                _ => is_folder(s, Some(id)),
+            };
+            if !found {
+                return (404, json!({"message": "not found"}));
+            }
+            let kids: Vec<Value> = s
+                .order
+                .iter()
+                .filter_map(|i| match s.pages.iter().find(|p| &p.id == i) {
+                    Some(p) => (p.status == "current" && p.parent.as_deref() == Some(*id))
+                        .then(|| json!({"id": p.id, "title": p.title, "type": "page"})),
+                    None => s
+                        .others
+                        .iter()
+                        .find(|c| &c.id == i && c.parent.as_deref() == Some(*id))
+                        .map(|c| json!({"id": c.id, "title": c.title, "type": c.kind})),
+                })
+                .enumerate()
+                .map(|(n, mut kid)| {
+                    kid["childPosition"] = json!(n);
+                    kid["status"] = json!("current");
+                    kid["spaceId"] = json!(SPACE_ID);
+                    kid
+                })
+                .collect();
+            (200, json!({"results": kids, "_links": {}}))
+        }
+        ("POST", ["api", "v2", "folders"]) => {
+            let b = json_body();
+            let parent = b["parentId"].as_str().unwrap_or_default().to_string();
+            let title = b["title"].as_str().unwrap_or_default().to_string();
+            if b["spaceId"].as_str() != Some(SPACE_ID) || title.is_empty() || !is_parent(s, &parent)
+            {
+                return (400, json!({"message": "invalid folder"}));
+            }
+            s.next += 1;
+            let id = s.next.to_string();
+            s.others.push(Content {
+                id: id.clone(),
+                kind: "folder".into(),
+                title: title.clone(),
+                parent: Some(parent.clone()),
+                props: HashMap::new(),
+            });
+            s.order.push(id.clone());
+            (
+                200,
+                json!({"id": id, "type": "folder", "title": title, "parentId": parent, "spaceId": SPACE_ID}),
+            )
+        }
+        ("GET", ["api", "v2", "folders", id, "properties"]) => {
+            let Some(c) = s.others.iter().find(|c| c.id == *id && c.kind == "folder") else {
+                return (404, json!({"message": "not found"}));
+            };
+            let key = r.query.get("key");
+            let found: Vec<Value> = c
+                .props
+                .iter()
+                .filter(|(k, _)| key.is_none_or(|key| key == *k))
+                .map(|(k, (v, n, pid))| json!({"id": pid, "key": k, "value": v, "version": {"number": n}}))
+                .collect();
+            (200, json!({"results": found}))
+        }
+        ("POST", ["api", "v2", "folders", id, "properties"]) => {
+            let b = json_body();
+            let key = b["key"].as_str().unwrap_or_default().to_string();
+            s.next += 1;
+            let pid = format!("prop{}", s.next);
+            let Some(c) = s
+                .others
+                .iter_mut()
+                .find(|c| c.id == *id && c.kind == "folder")
+            else {
+                return (404, json!({}));
+            };
+            if c.props.contains_key(&key) {
+                return (409, json!({"message": "exists"}));
+            }
+            c.props.insert(key, (b["value"].clone(), 1, pid.clone()));
+            (200, json!({"id": pid}))
+        }
+        ("PUT", ["api", "v2", "folders", id, "properties", pid]) => {
+            let b = json_body();
+            let Some(c) = s
+                .others
+                .iter_mut()
+                .find(|c| c.id == *id && c.kind == "folder")
+            else {
+                return (404, json!({}));
+            };
+            let key = b["key"].as_str().unwrap_or_default().to_string();
+            let Some((value, version, held)) = c.props.get_mut(&key) else {
+                return (404, json!({"message": "no property"}));
+            };
+            if held != pid || b["version"]["number"].as_u64() != Some(*version + 1) {
+                return (409, json!({"message": "version"}));
+            }
+            *value = b["value"].clone();
+            *version += 1;
+            (200, json!({"id": pid}))
         }
         ("POST", ["api", "v2", "pages"]) => {
             let b = json_body();

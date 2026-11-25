@@ -1,10 +1,11 @@
+{# The index page of a section: its document, or its title and its description, then the tree of its pages. A folder is its title without a link. #}
 {% extends "base.html" %}
 {% block title %}{{ section.title }} - {{ site.title }}{% endblock %}
 {% block main %}
 {% if page.content %}{{ page.content }}{% else %}<h1>{{ section.title }}</h1>
 {% if section.description %}<p>{{ section.description }}</p>{% endif %}{% endif %}
 <ul>
-{% for p in section.tree recursive %}<li{% if p["if"] %} data-dkt-if="{{ p["if"] }}"{% endif %}><a href="{{ p.url }}">{{ p.title }}</a>{% if p.description %}: {{ p.description }}{% endif %}{% if p.children %}<ul>{{ loop(p.children) }}</ul>{% endif %}</li>
+{% for p in section.tree recursive %}<li{% if p["if"] %} data-dkt-if="{{ p["if"] }}"{% endif %}>{% if p.folder %}<b>{{ p.title }}</b>{% else %}<a href="{{ p.url }}">{{ p.title }}</a>{% endif %}{% if p.description %}: {{ p.description }}{% endif %}{% if p.children %}<ul>{{ loop(p.children) }}</ul>{% endif %}</li>
 {% endfor %}
 </ul>
 {% endblock %}

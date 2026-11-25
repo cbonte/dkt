@@ -1810,3 +1810,137 @@ fn the_docs_theme_puts_the_pages_of_the_section_in_the_menu_of_the_header() {
             .contains("nav-section\">")
     );
 }
+
+/// A site in the theme `theme` whose section `poc` is a folder, which holds the folder `2026`.
+fn folder_site(dir: &TempDir, theme: &str) {
+    dir.file(
+        "dkt.toml",
+        &format!(
+            "[site]\ntitle = \"T\"\ndir = \"site\"\nbase_url = \"https://example.com/t\"\ntheme = \"{theme}\"\n"
+        ),
+    );
+    dir.file("site/index.md", "# Sample\n\nThe lede.\n");
+    dir.file("site/guides/index.md", "# Guides\n\nHow to.\n");
+    dir.file("site/guides/a.md", "# A\n\nlede\n");
+    dir.file(
+        "site/poc/index.md",
+        "<!-- site: page folder -->\n# Poc & Design\n",
+    );
+    dir.file("site/poc/01-intro.md", "# Intro\n\nlede\n");
+    dir.file(
+        "site/poc/2026/index.md",
+        "<!-- site: page folder -->\n\n# 2026\n",
+    );
+    dir.file(
+        "site/poc/2026/credentials-api.md",
+        "# Credentials API\n\nlede\n",
+    );
+}
+
+#[test]
+fn a_folder_has_no_page_and_opens_its_branch_in_the_menu() {
+    let dir = TempDir::new("folder-flag");
+    folder_site(&dir, "docs");
+    let out = build(&dir, &[]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(!dir.exists("public/poc/2026/index.html"));
+    assert!(dir.exists("public/poc/2026/credentials-api/index.html"));
+    let index = dir.read("public/poc/index.html");
+    assert!(index.contains("<h1>Poc &amp; Design</h1>"), "{index}");
+    assert!(index.contains("href=\"/t/poc/intro/\""), "{index}");
+    assert!(
+        index.contains(
+            "<div class=\"card folder\"><b>2026</b><a href=\"/t/poc/2026/credentials-api/\">"
+        ),
+        "{index}"
+    );
+    let page = dir.read("public/poc/2026/credentials-api/index.html");
+    let menu = side(&page);
+    assert!(
+        menu.contains("<span class=\"folder\" title=\"2026\">2026</span><div class=\"branch\"><a href=\"/t/poc/2026/credentials-api/\""),
+        "{menu}"
+    );
+    assert_eq!(
+        pager(&page),
+        (Some("/t/poc/intro/".to_string()), None),
+        "the pager skips the folder"
+    );
+    let intro = dir.read("public/poc/intro/index.html");
+    let menu = side(&intro);
+    assert!(
+        menu.contains("<span class=\"folder\" title=\"2026\">2026</span>"),
+        "{menu}"
+    );
+    assert!(
+        !menu.contains("credentials-api"),
+        "a folder off the branch is closed: {menu}"
+    );
+    assert_eq!(
+        pager(&intro),
+        (None, Some("/t/poc/2026/credentials-api/".to_string()))
+    );
+}
+
+#[test]
+fn every_built_in_theme_shows_a_folder_without_a_link() {
+    for theme in ["docs", "paper", "plain"] {
+        let dir = TempDir::new(&format!("folder-{theme}"));
+        folder_site(&dir, theme);
+        let out = build(&dir, &[]);
+        assert!(out.status.success(), "{theme}: {}", stderr(&out));
+        for page in ["poc", "poc/intro", "poc/2026/credentials-api", "guides/a"] {
+            let html = dir.read(&format!("public/{page}/index.html"));
+            assert!(
+                !html.contains("href=\"/t/poc/2026/\""),
+                "{theme} {page}: {html}"
+            );
+        }
+        let index = dir.read("public/poc/index.html");
+        assert!(index.contains("2026"), "{theme}: {index}");
+        assert!(
+            index.contains("href=\"/t/poc/2026/credentials-api/\""),
+            "{theme}: {index}"
+        );
+        assert!(!dir.exists("public/poc/2026/index.html"), "{theme}");
+    }
+}
+
+#[test]
+fn the_flag_folder_stops_the_build_outside_the_index_of_a_folder() {
+    let dir = TempDir::new("folder-misplaced");
+    folder_site(&dir, "docs");
+    dir.file("site/guides/a.md", "<!-- site: page folder -->\n# A\n");
+    let out = build(&dir, &[]);
+    assert!(!out.status.success());
+    assert!(
+        stderr(&out).contains("site/guides/a.md: only the index.md"),
+        "{}",
+        stderr(&out)
+    );
+    folder_site(&dir, "docs");
+    dir.file("site/index.md", "<!-- site: page folder -->\n# Sample\n");
+    let out = build(&dir, &[]);
+    assert!(!out.status.success());
+    assert!(
+        stderr(&out).contains("site/index.md: the home page cannot be a folder"),
+        "{}",
+        stderr(&out)
+    );
+}
+
+#[test]
+fn a_folder_that_holds_more_than_its_title_stops_the_build() {
+    let dir = TempDir::new("folder-content");
+    folder_site(&dir, "docs");
+    dir.file(
+        "site/poc/2026/index.md",
+        "<!-- site: page folder -->\n# 2026\n\nThe plans of the year.\n",
+    );
+    let out = build(&dir, &[]);
+    assert!(!out.status.success());
+    assert!(
+        stderr(&out).contains("site/poc/2026/index.md: a folder shows only its title"),
+        "{}",
+        stderr(&out)
+    );
+}

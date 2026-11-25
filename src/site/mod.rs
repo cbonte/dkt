@@ -468,6 +468,8 @@ struct PageLink {
     cond: Vec<String>,
     /// The pages below it in the tree of its section, empty in a flat list.
     children: Vec<PageLink>,
+    /// Whether it is a folder: a title and the pages below it, with no page of its own.
+    folder: bool,
 }
 
 #[derive(Serialize)]
@@ -484,9 +486,10 @@ struct SectionView {
     title: String,
     description: String,
     url: String,
-    /// The pages of the section in the depth-first order of its tree.
+    /// The pages of the section in the depth-first order of its tree, without its folders.
     pages: Vec<PageLink>,
-    /// The pages directly below the index page of the section, each with the pages below it.
+    /// The pages and the folders directly below the index page of the section, each with the
+    /// pages below it.
     tree: Vec<PageLink>,
     /// The names a reader needs to see the section: those of its index page.
     #[serde(rename = "if")]
@@ -535,7 +538,7 @@ fn parents(pages: &[(Option<&str>, &str)]) -> Vec<Option<usize>> {
 struct PageTree {
     /// The top pages, each with the pages below it.
     tops: Vec<PageLink>,
-    /// The pages in depth-first order, without their children.
+    /// The pages in depth-first order, without their children and without the folders.
     flat: Vec<PageLink>,
     /// The addresses of the pages above each page and its own, outer first, by its address.
     trails: HashMap<String, Vec<String>>,
@@ -559,7 +562,9 @@ fn page_tree(pages: &[PageLink]) -> PageTree {
         link
     }
     fn walk(at: usize, below: &[Vec<usize>], pages: &[PageLink], flat: &mut Vec<PageLink>) {
-        flat.push(pages[at].clone());
+        if !pages[at].folder {
+            flat.push(pages[at].clone());
+        }
         for &k in &below[at] {
             walk(k, below, pages, flat);
         }
@@ -584,6 +589,22 @@ fn page_tree(pages: &[PageLink]) -> PageTree {
         tops: tops.iter().map(|&at| node(at, &below, pages)).collect(),
         flat,
         trails,
+    }
+}
+
+/// The entry of the list of the pages of a section for a page of its tree.
+/// A page stands alone, and a folder holds the entries below it.
+fn listed(p: &PageLink) -> embed::Listed {
+    embed::Listed {
+        url: (!p.folder).then(|| p.url.clone()),
+        title: p.title.clone(),
+        description: p.description.clone(),
+        cond: p.cond.clone(),
+        children: if p.folder {
+            p.children.iter().map(listed).collect()
+        } else {
+            Vec::new()
+        },
     }
 }
 
@@ -965,6 +986,8 @@ struct Meta {
     description: String,
     weight: i64,
     hidden: bool,
+    /// Whether the document is a folder, which has no page of its own.
+    folder: bool,
     template: Option<String>,
     data: BTreeMap<String, String>,
 }
@@ -976,6 +999,7 @@ fn meta(entry: &Entry, page: &Page) -> Meta {
         description: page.description.clone().unwrap_or_default(),
         weight: page.weight.unwrap_or(entry.order),
         hidden: page.hidden,
+        folder: page.folder,
         template: page.template.clone(),
         data: page.data.clone(),
         title,
@@ -1062,6 +1086,25 @@ fn headings(page: &Page, cond: &[String]) -> Vec<HeadingView> {
             if_attr: gate::attr(&crate::conditions::joined([cond, h.cond.as_slice()])),
         })
         .collect()
+}
+
+/// Stops on a folder that the document `src` cannot be, read from `markdown`.
+/// `origin` is the document in the default language, whose place in the tree of folders counts.
+/// A folder is the index document of the folder of a section or of a folder below it.
+/// A folder holds nothing besides its title and its annotations, since no page shows it.
+fn check_folder(cfg: &Config, origin: &str, src: &str, markdown: &str) -> Result<()> {
+    let dirs = cfg.section.iter().filter_map(|s| s.dir.as_deref());
+    if !dir::is_folder_index(dirs, origin) {
+        bail!(
+            "{src}: only the index.md of the folder of a section, or of a folder below it, can be a folder"
+        );
+    }
+    if !page::only_title(markdown) {
+        bail!(
+            "{src}: a folder shows only its title, and this one holds more: move the rest to a page below it"
+        );
+    }
+    Ok(())
 }
 
 /// Stops on a key that a table of the properties does not have, naming the keys it has.
@@ -1177,6 +1220,8 @@ pub struct Source {
     pub width: Option<String>,
     /// The data of the page: `[data]`, then the data of the index documents above it, then its own.
     pub data: toml::Table,
+    /// Whether the document is a folder: a title and the pages below it, with no body.
+    pub folder: bool,
 }
 
 /// A section of the site, as an export reads it.
@@ -1316,6 +1361,9 @@ pub fn layout(config: &Path, render: Option<&str>) -> Result<Layout> {
         let markdown = expand_document(&root, entry, kept, None, None)?;
         let page = page::render(&markdown, None);
         let meta = meta(entry, &page);
+        if meta.folder {
+            check_folder(&cfg, &entry.origin, &entry.src, &markdown)?;
+        }
         if meta.hidden {
             continue;
         }
@@ -1343,6 +1391,7 @@ pub fn layout(config: &Path, render: Option<&str>) -> Result<Layout> {
             weight: meta.weight,
             markdown,
             cond,
+            folder: meta.folder,
         });
     }
     for source in &mut sources {
@@ -1489,7 +1538,7 @@ fn embed_nav(
     fn page(p: &PageLink, base: &str) -> embed::NavEntry {
         embed::NavEntry {
             title: p.nav_title.clone(),
-            url: Some(embed::page_path(base, &p.url)),
+            url: (!p.folder).then(|| embed::page_path(base, &p.url)),
             children: p.children.iter().map(|c| page(c, base)).collect(),
             cond: p.cond.clone(),
         }
@@ -1927,6 +1976,22 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
     let metas = parallel::map(&jobs, |(entry, md)| {
         md.map(|md| meta(entry, &page::render(md, None)))
     });
+    for ((entry, md), meta) in jobs.iter().zip(&metas) {
+        if let (Some(md), Some(meta)) = (md, meta)
+            && meta.folder
+        {
+            check_folder(&cfg, &entry.origin, &entry.src, md)?;
+        }
+    }
+    if let (Some(entry), Some(md)) = (&home_doc, &home_md)
+        && page::render(md, None).folder
+    {
+        bail!(
+            "{}: the home page cannot be a folder, only the index.md of the folder of a section or of a folder below it",
+            entry.src
+        );
+    }
+    drop(jobs);
     let mut kept = Vec::new();
     let mut kept_meta = Vec::new();
     let mut kept_md = Vec::new();
@@ -1937,6 +2002,10 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
     let mut served_entries = Vec::new();
     // The documents of the default language whose twin a page of the build is read from.
     let mut twins = Vec::new();
+    // The folders, which take their place in the trees of the sections and have no page.
+    let mut folder_links: Vec<PageLink> = Vec::new();
+    // The template and the data that each folder names, by its document.
+    let mut folder_indexes: Vec<(String, Option<String>, BTreeMap<String, String>)> = Vec::new();
     for ((((entry, meta), md), cond), left) in entries
         .drain(..)
         .zip(metas)
@@ -1949,6 +2018,23 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
             continue;
         }
         if meta.as_ref().is_some_and(|m| m.hidden) {
+            continue;
+        }
+        if let Some(meta) = meta.as_ref().filter(|m| m.folder) {
+            folder_links.push(PageLink {
+                missing: entry.missing,
+                title: meta.title.clone(),
+                nav_title: meta.nav_title.clone(),
+                description: meta.description.clone(),
+                url: entry.url.clone(),
+                weight: meta.weight,
+                section: entry.section.clone(),
+                if_attr: gate::attr(&cond),
+                cond: cond.clone(),
+                children: Vec::new(),
+                folder: true,
+            });
+            folder_indexes.push((entry.src.clone(), meta.template.clone(), meta.data.clone()));
             continue;
         }
         served_entries.push((entry.src.clone(), entry.url.clone()));
@@ -1991,7 +2077,12 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
                 home_template.as_ref(),
                 home_data.clone(),
             )
-        }));
+        }))
+        .chain(
+            folder_indexes
+                .iter()
+                .map(|(src, template, data)| (src.as_str(), template.as_ref(), data.clone())),
+        );
     for (src, template, data) in indexes {
         let path = Path::new(src);
         let named = path
@@ -2089,6 +2180,7 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
             if_attr: gate::attr(cond),
             cond: cond.clone(),
             children: Vec::new(),
+            folder: false,
         })
         .collect();
     // The names that each page with conditions needs, by its address.
@@ -2125,13 +2217,18 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
             },
         );
     }
-    for link in &links_of_pages {
+    // The sections whose index document is a folder, which get the page of a section without one.
+    let mut folder_sections: HashSet<String> = HashSet::new();
+    for link in links_of_pages.iter().chain(&folder_links) {
         if let Some(view) = link.section.as_ref().and_then(|n| sections.get_mut(n)) {
             if view.url != link.url {
                 view.pages.push(link.clone());
             } else {
                 view.cond = link.cond.clone();
                 view.if_attr = link.if_attr.clone();
+                if link.folder {
+                    folder_sections.insert(view.name.clone());
+                }
             }
         }
     }
@@ -2547,26 +2644,15 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
     let mut written = pages.len();
     // The pages of an embed build that no document gives: the sections without an index, the home page.
     let mut embedded: Vec<(String, embed::PageInfo)> = Vec::new();
-    for s in cfg
-        .section
-        .iter()
-        .filter(|s| s.index.is_none() && scope.builds_section(&s.name))
-    {
-        let view = &site.sections[&s.name];
+    for s in cfg.section.iter().filter(|s| {
+        (s.index.is_none() || folder_sections.contains(&s.name)) && scope.builds_section(&s.name)
+    }) {
+        let Some(view) = site.sections.get(&s.name) else {
+            continue;
+        };
         if embed {
             let path = embed::page_path(&base, &view.url);
-            let listed: Vec<(String, String, String, Vec<String>)> = view
-                .tree
-                .iter()
-                .map(|p| {
-                    (
-                        p.url.clone(),
-                        p.title.clone(),
-                        p.description.clone(),
-                        p.cond.clone(),
-                    )
-                })
-                .collect();
+            let listed: Vec<embed::Listed> = view.tree.iter().map(listed).collect();
             let content = embed::section_content(&view.title, &view.description, &listed);
             let sheet = embed::write_fragment(&out, code, &path, &content, &strings_json)?;
             embedded.push((
@@ -3007,6 +3093,7 @@ mod tests {
             if_attr: String::new(),
             cond: Vec::new(),
             children: Vec::new(),
+            folder: false,
         };
         let pages = [
             link("/s/a/"),
@@ -3027,6 +3114,38 @@ mod tests {
         assert!(tree.flat.iter().all(|p| p.children.is_empty()));
         assert_eq!(tree.trails["/s/a/x/z/"], ["/s/a/", "/s/a/x/", "/s/a/x/z/"]);
         assert_eq!(tree.trails["/s/b/"], ["/s/b/"]);
+    }
+
+    #[test]
+    fn a_folder_holds_its_branch_and_the_pager_skips_it() {
+        let link = |url: &str, folder: bool| PageLink {
+            missing: false,
+            title: url.to_string(),
+            nav_title: url.to_string(),
+            description: String::new(),
+            url: url.to_string(),
+            weight: 0,
+            section: Some("s".to_string()),
+            if_attr: String::new(),
+            cond: Vec::new(),
+            children: Vec::new(),
+            folder,
+        };
+        let pages = [
+            link("/s/a/", false),
+            link("/s/2026/", true),
+            link("/s/2026/x/", false),
+        ];
+        let tree = page_tree(&pages);
+        let urls = |list: &[PageLink]| list.iter().map(|p| p.url.clone()).collect::<Vec<_>>();
+        assert_eq!(urls(&tree.tops), ["/s/a/", "/s/2026/"]);
+        assert_eq!(urls(&tree.tops[1].children), ["/s/2026/x/"]);
+        assert_eq!(urls(&tree.flat), ["/s/a/", "/s/2026/x/"]);
+        assert_eq!(tree.trails["/s/2026/x/"], ["/s/2026/", "/s/2026/x/"]);
+        let entry = listed(&tree.tops[1]);
+        assert_eq!(entry.url, None);
+        assert_eq!(entry.children[0].url.as_deref(), Some("/s/2026/x/"));
+        assert!(listed(&tree.tops[0]).children.is_empty());
     }
 
     #[test]

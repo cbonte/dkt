@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use anyhow::{Result, anyhow, bail};
 
-use super::api::{Confluence, Owner, Property, Remote, RemoteAttachment, appearance};
+use super::api::{Confluence, Owner, Place, Property, Remote, RemoteAttachment, appearance};
 use super::export::{Page, Tree};
 use super::settings::{Kind, Width};
 
@@ -69,6 +69,8 @@ pub struct Step {
     pub width: Option<Width>,
     /// Whether an adopted page goes under another parent.
     pub moves: bool,
+    /// Whether the page is a Confluence Cloud folder, which has no body, attachment, width or label.
+    pub folder: bool,
 }
 
 impl Step {
@@ -163,6 +165,9 @@ fn missing_labels(page: &Page, remote: Option<&Remote>) -> Vec<String> {
 pub struct Plan {
     pub steps: Vec<Step>,
     pub orphans: Vec<Remote>,
+    /// The folders of Confluence Cloud that the site marked and no longer holds.
+    /// A push reports them and never changes them.
+    pub orphan_folders: Vec<Remote>,
 }
 
 impl Plan {
@@ -199,14 +204,78 @@ fn selected(tree: &Tree, only: &[String]) -> Result<Option<Vec<String>>> {
     Ok(Some(out))
 }
 
+/// Finds the folder of a title under a content of the space: `find(parent, folder, title)`, where
+/// `folder` tells that the parent is a folder of the site.
+pub type FindFolder<'a> = dyn FnMut(&str, bool, &str) -> Result<Option<Remote>> + 'a;
+
 /// The plan of a push, from the pages of the site and those of the space.
 /// `me` is the account that pushes.
+/// A site with folders on Confluence Cloud needs `plan_with`, which finds them.
 pub fn plan(
     tree: &Tree,
     remotes: &[Remote],
     me: &str,
     root: Option<&str>,
     opts: &Options,
+) -> Result<Plan> {
+    plan_with(tree, remotes, me, root, opts, &mut |_, _, _| Ok(None))
+}
+
+/// The step of a folder of the site on Confluence Cloud.
+/// `under` is the content the folder goes under, with whether it is a folder of the site, none
+/// when the plan creates it.
+/// A folder of its title under it is the folder of the site: unchanged when its property names
+/// it, adopted when it has no property of the site.
+/// A folder that another folder of the site marked conflicts.
+/// Without such a folder, the plan creates it.
+fn folder_step(
+    index: usize,
+    tree: &Tree,
+    under: Option<(&str, bool)>,
+    find: &mut FindFolder<'_>,
+) -> Result<Step> {
+    let page = &tree.pages[index];
+    let mut step = Step {
+        page: index,
+        change: Change::Create,
+        remote: None,
+        conflict: None,
+        attachments: Vec::new(),
+        add_labels: Vec::new(),
+        remove_labels: Vec::new(),
+        width: None,
+        moves: false,
+        folder: true,
+    };
+    let Some((parent, folder)) = under else {
+        return Ok(step);
+    };
+    let Some(remote) = find(parent, folder, &page.title)? else {
+        return Ok(step);
+    };
+    match remote.owner.as_ref().filter(|o| o.site == tree.site) {
+        Some(owner) if owner.id == page.id => step.change = Change::Unchanged,
+        Some(_) => {
+            step.conflict = Some("another folder of the site has this title here".into());
+        }
+        None => step.change = Change::Adopt(remote.id.clone()),
+    }
+    step.remote = Some(remote);
+    Ok(step)
+}
+
+/// The plan of a push, from the pages of the site and those of the space.
+/// `me` is the account that pushes.
+/// On Confluence Cloud, `find` finds a folder of the site by its title under the content that
+/// its parent stands for.
+/// On Confluence Data Center, a folder of the site is a page.
+pub fn plan_with(
+    tree: &Tree,
+    remotes: &[Remote],
+    me: &str,
+    root: Option<&str>,
+    opts: &Options,
+    find: &mut FindFolder<'_>,
 ) -> Result<Plan> {
     let only = selected(tree, &opts.only)?;
     let owned: HashMap<&str, &Remote> = remotes
@@ -218,13 +287,45 @@ pub fn plan(
         .collect();
     let by_title: HashMap<&str, &Remote> = remotes.iter().map(|r| (r.title.as_str(), r)).collect();
     let by_id: HashMap<&str, &Remote> = remotes.iter().map(|r| (r.id.as_str(), r)).collect();
+    // The content of the space that each page of the site stands for, with whether it is a folder,
+    // by the identity of the page.
+    // A page that the plan creates stands for none yet.
+    let mut placed: HashMap<String, (String, bool)> = HashMap::new();
     let mut steps = Vec::new();
     for (index, page) in tree.pages.iter().enumerate() {
         if only.as_ref().is_some_and(|o| !o.contains(&page.id)) {
             continue;
         }
+        if page.folder && opts.kind == Kind::Cloud {
+            let under = match &page.parent {
+                Some(parent) => placed
+                    .get(parent)
+                    .map(|(id, folder)| (id.as_str(), *folder)),
+                None => match root {
+                    Some(root) => Some((root, false)),
+                    None => bail!(
+                        "{}: a folder at the root of the space cannot be found again: give the settings a parent",
+                        page.id
+                    ),
+                },
+            };
+            let step = folder_step(index, tree, under, find)?;
+            if let (None, Some(remote)) = (&step.conflict, &step.remote) {
+                placed.insert(page.id.clone(), (remote.id.clone(), true));
+            }
+            steps.push(step);
+            continue;
+        }
         let expected_parent: Option<String> = match &page.parent {
-            Some(parent) => owned.get(parent.as_str()).map(|r| r.id.clone()),
+            Some(parent) => owned
+                .get(parent.as_str())
+                .map(|r| r.id.clone())
+                .or_else(|| {
+                    placed
+                        .get(parent)
+                        .filter(|(_, folder)| *folder)
+                        .map(|(id, _)| id.clone())
+                }),
             None => root.map(str::to_string),
         };
         let parent_known = page.parent.is_none() || expected_parent.is_some();
@@ -254,6 +355,7 @@ pub fn plan(
                     remove_labels: Vec::new(),
                     width: width_change(page, None, opts.kind),
                     moves: false,
+                    folder: false,
                 };
                 if let Some(remote) = adopted {
                     step.change = Change::Adopt(remote.id.clone());
@@ -284,6 +386,9 @@ pub fn plan(
                 step
             }
         };
+        if let Some(remote) = &step.remote {
+            placed.insert(page.id.clone(), (remote.id.clone(), false));
+        }
         steps.push(step);
     }
     settle_parents(tree, &mut steps, root);
@@ -300,7 +405,51 @@ pub fn plan(
             .cloned()
             .collect()
     };
-    Ok(Plan { steps, orphans })
+    Ok(Plan {
+        steps,
+        orphans,
+        orphan_folders: Vec::new(),
+    })
+}
+
+/// Lists the folders under a content of the space: `list(parent, folder)`, where `folder` tells
+/// that the parent is a folder of the site.
+pub type ListFolders<'a> = dyn FnMut(&str, bool) -> Result<Vec<Remote>> + 'a;
+
+/// The folders that the site marked and that no folder of the plan takes.
+/// They are searched under the parent of the settings and under each page and folder of the plan.
+/// A folder that lies elsewhere in the space is not seen.
+pub fn orphan_folders(
+    tree: &Tree,
+    plan: &Plan,
+    root: Option<&str>,
+    list: &mut ListFolders<'_>,
+) -> Result<Vec<Remote>> {
+    let taken: HashSet<&str> = plan
+        .steps
+        .iter()
+        .filter_map(|s| s.remote.as_ref())
+        .map(|r| r.id.as_str())
+        .collect();
+    let mut parents: Vec<(String, bool)> =
+        root.map(|r| (r.to_string(), false)).into_iter().collect();
+    parents.extend(
+        plan.steps
+            .iter()
+            .filter(|s| s.conflict.is_none())
+            .filter_map(|s| s.remote.as_ref().map(|r| (r.id.clone(), s.folder))),
+    );
+    let mut out: Vec<Remote> = Vec::new();
+    for (parent, folder) in parents {
+        for found in list(&parent, folder)? {
+            let marked = found.owner.as_ref().is_some_and(|o| o.site == tree.site);
+            if marked && !taken.contains(found.id.as_str()) && !out.iter().any(|o| o.id == found.id)
+            {
+                out.push(found);
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// Sets the parent change of each page that the plan adopts or updates.
@@ -376,6 +525,7 @@ fn owned_step(
             .collect(),
         width: width_change(page, Some(remote), opts.kind),
         moves: false,
+        folder: false,
     };
     if remote.version > owner.version && !opts.overwrite {
         step.conflict = Some("a person edited the page since the last push".into());
@@ -437,6 +587,9 @@ fn owner_of(
         property_version: previous
             .and_then(|r| r.owner.as_ref())
             .map_or(1, |o| o.property_version),
+        property_id: previous
+            .and_then(|r| r.owner.as_ref())
+            .and_then(|o| o.property_id.clone()),
     }
 }
 
@@ -499,10 +652,15 @@ pub fn apply(
     }
     let mut outcome = Outcome::default();
     let mut ids: HashMap<String, String> = HashMap::new();
+    // The contents of the space that are folders of the site.
+    let mut folders: HashSet<String> = HashSet::new();
     for step in &plan.steps {
         let page = &tree.pages[step.page];
         if let Some(remote) = &step.remote {
             ids.insert(page.id.clone(), remote.id.clone());
+            if step.folder {
+                folders.insert(remote.id.clone());
+            }
         }
     }
     for step in &plan.steps {
@@ -523,15 +681,27 @@ pub fn apply(
             },
             None => root.map(str::to_string),
         };
-        let result = write(api, tree, page, step, parent.as_deref(), &mut outcome);
+        let result = if step.folder {
+            write_folder(api, tree, page, step, parent.as_deref(), &mut outcome)
+        } else {
+            let under_folder = parent.as_ref().is_some_and(|p| folders.contains(p));
+            let at = Place {
+                parent: parent.as_deref(),
+                folder: under_folder,
+            };
+            write(api, tree, page, step, at, &mut outcome)
+        };
         match result {
             Ok(id) => {
+                if step.folder {
+                    folders.insert(id.clone());
+                }
                 ids.insert(page.id.clone(), id);
             }
             Err(error) => outcome.skipped.push(format!("{}: {error:#}", page.id)),
         }
     }
-    order(api, tree, &ids, root)?;
+    order(api, tree, &ids, &folders, root)?;
     for orphan in &plan.orphans {
         match opts.orphans {
             Orphans::Report => {}
@@ -548,12 +718,52 @@ pub fn apply(
     Ok(outcome)
 }
 
-fn write(
+/// Writes a folder of the site on Confluence Cloud.
+/// A created folder and an adopted one get the property that marks them.
+/// A folder has no body, attachment, width or label, so a folder that the site already marks is left as it is.
+fn write_folder(
     api: &Confluence,
     tree: &Tree,
     page: &Page,
     step: &Step,
     parent: Option<&str>,
+    outcome: &mut Outcome,
+) -> Result<String> {
+    match &step.change {
+        Change::Create => {
+            let Some(parent) = parent else {
+                bail!("a folder goes under a page or a folder");
+            };
+            let id = api.create_folder(&page.title, parent)?;
+            let owner = owner_of(tree, page, step, 1, None);
+            api.mark_folder(&id, &owner)?;
+            outcome.created += 1;
+            Ok(id)
+        }
+        Change::Adopt(_) => {
+            let remote = step
+                .remote
+                .as_ref()
+                .expect("an adopted folder has a remote");
+            let owner = owner_of(tree, page, step, remote.version, Some(remote));
+            api.mark_folder(&remote.id, &owner)?;
+            outcome.updated += 1;
+            Ok(remote.id.clone())
+        }
+        _ => {
+            let remote = step.remote.as_ref().expect("a kept folder has a remote");
+            outcome.unchanged += 1;
+            Ok(remote.id.clone())
+        }
+    }
+}
+
+fn write(
+    api: &Confluence,
+    tree: &Tree,
+    page: &Page,
+    step: &Step,
+    at: Place<'_>,
     outcome: &mut Outcome,
 ) -> Result<String> {
     // The attachments are sent before the property is written.
@@ -563,7 +773,7 @@ fn write(
     // Its properties do not change the version of the page.
     match &step.change {
         Change::Create => {
-            let created = api.create(&page.title, &page.body, parent)?;
+            let created = api.create(&page.title, &page.body, at)?;
             send_attachments(api, page, step, None, &created.id)?;
             send_labels(api, &created.id, step)?;
             let owner = owner_of(tree, page, step, created.version, None);
@@ -579,7 +789,7 @@ fn write(
             send_attachments(api, page, step, Some(remote), &remote.id)?;
             api.mark(&remote.id, &owner, remote.owner.is_some())?;
             send_labels(api, &remote.id, step)?;
-            api.update(&remote.id, version, &page.title, &page.body, parent)?;
+            api.update(&remote.id, version, &page.title, &page.body, at)?;
             send_width(api, &remote.id, step, &remote.appearance)?;
             outcome.updated += 1;
             Ok(remote.id.clone())
@@ -606,11 +816,14 @@ fn write(
     }
 }
 
-/// Puts the pages of the site in the order of their weights, under each page.
+/// Puts the pages and the folders of the site in the order of their weights, under each page or folder.
+/// The contents of the space that the site does not write keep their places.
+/// `folders` names the contents of the space that are folders of the site.
 fn order(
     api: &Confluence,
     tree: &Tree,
     ids: &HashMap<String, String>,
+    folders: &HashSet<String>,
     root: Option<&str>,
 ) -> Result<()> {
     let mut groups: BTreeMap<String, Vec<&Page>> = BTreeMap::new();
@@ -634,7 +847,7 @@ fn order(
         pages.sort_by(|a, b| (a.weight, &a.title).cmp(&(b.weight, &b.title)));
         let wanted: Vec<&String> = pages.iter().filter_map(|p| ids.get(&p.id)).collect();
         let mut current: Vec<String> = api
-            .children(&parent)?
+            .children(&parent, folders.contains(&parent))?
             .into_iter()
             .filter(|id| wanted.contains(&id))
             .collect();
@@ -657,12 +870,21 @@ fn order(
     Ok(())
 }
 
-/// A line that says what the plan does to a page.
+/// A line that says what the plan does to a page or to a folder.
+/// A folder line says `folder` after what the plan does.
 /// It names the attachments to send in brackets, then the labels it adds and removes.
 /// An `update` line names the width when it changes.
 /// A line that writes the whole page, `create`, `adopt` or an interrupted push, does not name it.
 pub fn describe(tree: &Tree, step: &Step) -> String {
     let page = &tree.pages[step.page];
+    if step.folder && step.conflict.is_none() {
+        let verb = match &step.change {
+            Change::Create => "create",
+            Change::Adopt(_) => "adopt",
+            _ => "unchanged",
+        };
+        return format!("{verb:<10}folder  {} ({})", page.title, page.id);
+    }
     let files = (!step.attachments.is_empty())
         .then(|| format!("attachments [{}]", step.attachments.join(" ")));
     let mut what = match (&step.conflict, &step.change) {
@@ -762,6 +984,7 @@ mod tests {
             title: title.into(),
             parent: None,
             weight: 0,
+            folder: false,
             body_file: String::new(),
             body: String::new(),
             hash: hash.into(),
@@ -794,6 +1017,7 @@ mod tests {
                 version: pushed,
                 labels: Vec::new(),
                 property_version: 1,
+                property_id: None,
             }),
             labels: Vec::new(),
             attachments: Vec::new(),
@@ -1118,6 +1342,152 @@ mod tests {
         assert_eq!(
             describe(&t, &step),
             "update    body, width, labels [+doc]  A (page:a)"
+        );
+    }
+
+    /// A folder of the site under `parent`.
+    fn folder(id: &str, title: &str, parent: Option<&str>) -> Page {
+        let mut p = page(id, title, "");
+        p.folder = true;
+        p.parent = parent.map(str::to_string);
+        p
+    }
+
+    /// The plan of `t` on Confluence Cloud under the page `R`, with `found` as the folders of the space.
+    fn folder_plan(t: &Tree, remotes: &[Remote], found: &[Remote]) -> (Plan, Vec<String>) {
+        let mut asked = Vec::new();
+        let plan = plan_with(
+            t,
+            remotes,
+            "me",
+            Some("R"),
+            &Options::default(),
+            &mut |parent, folder, title| {
+                asked.push(format!("{parent} {folder} {title}"));
+                Ok(found
+                    .iter()
+                    .find(|r| r.title == title && r.parent.as_deref() == Some(parent))
+                    .cloned())
+            },
+        )
+        .unwrap();
+        (plan, asked)
+    }
+
+    /// A folder of the space under `parent`, marked as the page `owner` of the site when given.
+    fn remote_folder(id: &str, title: &str, parent: &str, owner: Option<&str>) -> Remote {
+        let mut r = remote(id, title, 1, owner.map(|o| (o, 1)));
+        r.parent = Some(parent.into());
+        r
+    }
+
+    #[test]
+    fn a_folder_is_created_adopted_kept_or_in_conflict() {
+        let mut child = page("page:x", "X", "h");
+        child.parent = Some("section:poc".into());
+        let t = tree(vec![folder("section:poc", "Poc", None), child]);
+        let (plan, asked) = folder_plan(&t, &[], &[]);
+        assert_eq!(asked, ["R false Poc"]);
+        assert_eq!(plan.steps[0].change, Change::Create);
+        assert!(plan.steps[0].folder);
+        assert_eq!(
+            describe(&t, &plan.steps[0]),
+            "create    folder  Poc (section:poc)"
+        );
+        assert_eq!(plan.steps[1].change, Change::Create);
+        let found = [remote_folder("9", "Poc", "R", None)];
+        let (plan, _) = folder_plan(&t, &[], &found);
+        assert_eq!(plan.steps[0].change, Change::Adopt("9".into()));
+        assert!(!plan.steps[0].moves);
+        assert_eq!(
+            describe(&t, &plan.steps[0]),
+            "adopt     folder  Poc (section:poc)"
+        );
+        let found = [remote_folder("9", "Poc", "R", Some("section:poc"))];
+        let mut x = remote("11", "X", 3, Some(("page:x", 3)));
+        x.parent = Some("9".into());
+        let (plan, _) = folder_plan(&t, &[x], &found);
+        assert_eq!(plan.steps[0].change, Change::Unchanged);
+        assert_eq!(
+            describe(&t, &plan.steps[0]),
+            "unchanged folder  Poc (section:poc)"
+        );
+        assert_eq!(
+            plan.steps[1].change,
+            Change::Unchanged,
+            "a page under a kept folder stays"
+        );
+        let found = [remote_folder("9", "Poc", "R", Some("section:other"))];
+        let (plan, _) = folder_plan(&t, &[], &found);
+        assert!(plan.steps[0].conflict.is_some());
+        let mut other = remote_folder("9", "Poc", "R", None);
+        other.owner = Some(Owner {
+            site: "Other".into(),
+            ..remote("9", "Poc", 1, Some(("section:poc", 1)))
+                .owner
+                .unwrap()
+        });
+        let (plan, _) = folder_plan(&t, &[], &[other]);
+        assert_eq!(plan.steps[0].change, Change::Adopt("9".into()));
+    }
+
+    #[test]
+    fn a_folder_is_found_under_the_folder_or_the_page_of_its_parent() {
+        let t = tree(vec![
+            folder("section:poc", "Poc", None),
+            folder("page:poc/2026/index.md", "2026", Some("section:poc")),
+            folder("page:poc/2027/index.md", "2027", Some("section:poc")),
+        ]);
+        let found = [
+            remote_folder("9", "Poc", "R", Some("section:poc")),
+            remote_folder("10", "2026", "9", None),
+        ];
+        let (plan, asked) = folder_plan(&t, &[], &found);
+        assert_eq!(asked, ["R false Poc", "9 true 2026", "9 true 2027"]);
+        assert_eq!(plan.steps[1].change, Change::Adopt("10".into()));
+        assert_eq!(plan.steps[2].change, Change::Create);
+        let t = tree(vec![
+            folder("section:poc", "Poc", None),
+            folder("page:poc/2026/index.md", "2026", Some("section:poc")),
+        ]);
+        let (_, asked) = folder_plan(&t, &[], &[]);
+        assert_eq!(asked, ["R false Poc"], "a folder under a new folder is new");
+        let mut p = page("page:a/index.md", "A", "h");
+        p.parent = None;
+        let t = tree(vec![
+            p,
+            folder("page:a/b/index.md", "B", Some("page:a/index.md")),
+        ]);
+        let (_, asked) = folder_plan(
+            &t,
+            &[remote("5", "A", 1, Some(("page:a/index.md", 1)))],
+            &[],
+        );
+        assert_eq!(asked, ["5 false B"]);
+    }
+
+    #[test]
+    fn a_folder_on_data_center_is_planned_as_a_page() {
+        let t = tree(vec![folder("section:poc", "Poc", None)]);
+        let opts = Options {
+            kind: Kind::Datacenter,
+            ..Options::default()
+        };
+        let plan = plan_with(&t, &[], "me", None, &opts, &mut |_, _, _| {
+            panic!("Data Center has no folders")
+        })
+        .unwrap();
+        assert!(!plan.steps[0].folder);
+        assert_eq!(describe(&t, &plan.steps[0]), "create  Poc (section:poc)");
+    }
+
+    #[test]
+    fn a_folder_at_the_root_of_a_cloud_space_cannot_be_found_again() {
+        let t = tree(vec![folder("section:poc", "Poc", None)]);
+        let error = plan(&t, &[], "me", None, &Options::default()).unwrap_err();
+        assert!(
+            error.to_string().contains("give the settings a parent"),
+            "{error}"
         );
     }
 

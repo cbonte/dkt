@@ -256,15 +256,16 @@ parent   3657662503 "2026" (folder)
 
 `plan` and `push` compare the pages of the site with the pages of the space.
 
-| Line                         | Meaning                                                                         |
-| ---------------------------- | ------------------------------------------------------------------------------- |
-| `create`                     | the page does not exist                                                         |
-| `update`                     | the title, the body, the parent, an attachment, the width or the labels changed |
-| `update    interrupted push` | the last push of the page did not end                                           |
-| `adopt`                      | an existing page becomes the page of the site                                   |
-| `conflict`                   | the page cannot be written                                                      |
-| `unchanged`                  | nothing to write                                                                |
-| `orphan`                     | a page the site no longer holds                                                 |
+| Line                          | Meaning                                                                         |
+| ----------------------------- | ------------------------------------------------------------------------------- |
+| `create`                      | the page does not exist                                                         |
+| `update`                      | the title, the body, the parent, an attachment, the width or the labels changed |
+| `update    interrupted push`  | the last push of the page did not end                                           |
+| `adopt`                       | an existing page becomes the page of the site                                   |
+| `conflict`                    | the page cannot be written                                                      |
+| `unchanged`                   | nothing to write                                                                |
+| `orphan`                      | a page the site no longer holds                                                 |
+| `folder` after the first word | the line is about a [folder](#folders)                                          |
 
 A line that sends attachments names them in brackets after `attachments`.  
 A line that changes labels ends with them in brackets, `+` for a label added and `-` for a label removed.  
@@ -287,8 +288,11 @@ update    body, width  Pies (page:docs/pies.md)
 A section is a page that lists its children.  
 A page is written under the page above it in the [tree of its section](../03-site/01-properties.md#the-tree-of-a-section).  
 A top page of a section is written under the page of its section.  
-The page of a folder is the body of its `index.md`, with no list of its children.  
+The page of a subfolder is the body of its `index.md`, with no list of its children.  
+A subfolder whose `index.md` is a [folder](#folders) is a folder of Confluence Cloud.  
 Siblings follow their `weight`, then their title.  
+On Confluence Cloud, `push` reads the siblings with the REST API v2, folders included.  
+A page or a folder that the site does not write keeps its place among them.  
 The sections come before the top pages, in the order of the site: the order of their folders, or of their `[[section]]` tables.
 
 `push` writes the pages, the attachments that changed, the labels, the width and the order of the siblings.  
@@ -298,6 +302,51 @@ A change of attachments alone writes the attachments and keeps the version of th
 A change of width alone writes the 2 properties of the width and keeps the version of the page.  
 The width is written after the page.  
 An attachment that a page no longer shows stays on the page.
+
+### Folders
+
+A [folder](../03-site/01-properties.md#folders) of the site is a folder of Confluence Cloud.  
+It has no body, no attachment, no width and no label.
+
+| Line               | Meaning                                                                    |
+| ------------------ | -------------------------------------------------------------------------- |
+| `create    folder` | no folder of its title lies under its parent                               |
+| `adopt     folder` | a folder of its title under its parent becomes the folder of the site      |
+| `unchanged folder` | the folder of its title under its parent is already the folder of the site |
+
+```
+create    folder  Poc & Design (section:poc-design)
+adopt     folder  2026 (page:site/poc-design/2026/index.md)
+unchanged folder  2026 (page:site/poc-design/2026/index.md)
+orphan    folder  2025 (98765)
+```
+
+`plan` and `push` find a folder at each run by its title, among the contents under the page or the folder of its parent.  
+A folder needs no `--adopt`.  
+A folder carries the property `dkt`, as a page does.  
+The property tells the folder of the site from a folder that a person made.  
+A folder whose property names another folder of the site is a conflict.  
+The pages below a folder are created and updated with the REST API v2.  
+A folder at the root of the space stops `plan` and `push`.  
+The REST API v2 lists no folder at the root of a space, so the settings need a `parent`.  
+`--orphans` acts on pages only.  
+A folder that carries the property of the site and that no folder of the site takes is an orphan.  
+`plan` and `push` report it on an `orphan    folder` line, and never change it.  
+They look for it under the parent of the settings and under each page and folder of the site, not elsewhere in the space.
+
+| Request                                         | Use                                              |
+| ----------------------------------------------- | ------------------------------------------------ |
+| `GET /api/v2/pages/ID/direct-children`          | list the contents under a page                   |
+| `GET /api/v2/folders/ID/direct-children`        | list the contents under a folder                 |
+| `POST /api/v2/folders`                          | create a folder                                  |
+| `GET /api/v2/folders/ID/properties?key=dkt`     | read the property of a folder                    |
+| `POST /api/v2/folders/ID/properties`            | add the property to a folder                     |
+| `PUT /api/v2/folders/ID/properties/PROPERTY`    | replace the property, at its version plus 1      |
+| `PUT /rest/api/content/ID/move/POSITION/TARGET` | put a page or a folder before or after a sibling |
+
+`PROPERTY` is the identifier of the property that the read gives.  
+Confluence Data Center has no folders.  
+There a folder is a page with no body, with the labels, the lines, the property and the order of a page.
 
 ### Attachments
 
@@ -378,40 +427,42 @@ Its attachments are compared with the files of the site, and each one that diffe
 `export` reads the site as `dkt site` does and writes the pages to a directory.  
 It makes no request.
 
-| Path            | Holds                                                   |
-| --------------- | ------------------------------------------------------- |
-| `manifest.json` | the pages, their parents, their labels and their hashes |
-| `pages/`        | the storage format of each page                         |
-| `attachments/`  | the images and the diagrams of each page                |
+| Path            | Holds                                                                   |
+| --------------- | ----------------------------------------------------------------------- |
+| `manifest.json` | the pages and the folders, their parents, their labels and their hashes |
+| `pages/`        | the storage format of each page                                         |
+| `attachments/`  | the images and the diagrams of each page                                |
 
 `dkt confluence export` clears the directory first, if it made it.
 
-| In the site                      | In Confluence                        |
-| -------------------------------- | ------------------------------------ |
-| a section                        | a page with a list of its children   |
-| a top page of a section          | a child of the page of the section   |
-| a page below another page        | a child of that page                 |
-| a page outside any section       | a page under the root                |
-| a link to another document       | a link to its page, with its anchor  |
-| a link to a file the site lacks  | its text, and a warning              |
-| an image of a file               | an attachment of the page            |
-| a diagram that dkt draws         | an SVG attachment, shown as an image |
-| a hidden page                    | no page                              |
-| an alert `NOTE` or `IMPORTANT`   | an `info` macro, blue                |
-| an alert `TIP`                   | a `tip` macro, green                 |
-| an alert `WARNING`               | a `note` macro, yellow               |
-| an alert `CAUTION`               | a `warning` macro, red               |
-| a `fold` widget                  | an `expand` macro with its title     |
-| another widget                   | the blocks it holds                  |
-| a conditional block, admitted    | a panel titled by its condition      |
-| a page with conditions, admitted | a panel for each name at its top     |
-| a condition without `--render`   | nothing                              |
+| In the site                                    | In Confluence                        |
+| ---------------------------------------------- | ------------------------------------ |
+| a section                                      | a page with a list of its children   |
+| a folder, or a section whose `index.md` is one | a folder                             |
+| a top page of a section                        | a child of the page of the section   |
+| a page below another page                      | a child of that page                 |
+| a page outside any section                     | a page under the root                |
+| a link to another document                     | a link to its page, with its anchor  |
+| a link to a file the site lacks                | its text, and a warning              |
+| an image of a file                             | an attachment of the page            |
+| a diagram that dkt draws                       | an SVG attachment, shown as an image |
+| a hidden page                                  | no page                              |
+| an alert `NOTE` or `IMPORTANT`                 | an `info` macro, blue                |
+| an alert `TIP`                                 | a `tip` macro, green                 |
+| an alert `WARNING`                             | a `note` macro, yellow               |
+| an alert `CAUTION`                             | a `warning` macro, red               |
+| a `fold` widget                                | an `expand` macro with its title     |
+| another widget                                 | the blocks it holds                  |
+| a conditional block, admitted                  | a panel titled by its condition      |
+| a page with conditions, admitted               | a panel for each name at its top     |
+| a condition without `--render`                 | nothing                              |
 
 The title of a page is unique in a space.  
 `export` stops when 2 pages have the same title, and `[confluence.titles]` sets the one to change.
 
 Each page has a `hash` in the manifest.  
-It changes when the body, an attachment or a label changes.
+It changes when the body, an attachment or a label changes.  
+A folder has `folder` set to `true`, its `title`, its `parent` and its `weight`, and no `body_file` and no `hash`.
 
 ### Diagrams
 

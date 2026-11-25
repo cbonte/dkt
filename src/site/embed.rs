@@ -342,38 +342,62 @@ pub fn write_fragment(
     Ok(sheet)
 }
 
+/// An entry of the list of the pages of a section.
+pub struct Listed {
+    /// The address of the page, none for a folder.
+    pub url: Option<String>,
+    pub title: String,
+    pub description: String,
+    pub cond: Vec<String>,
+    /// The entries below a folder, empty for a page.
+    pub children: Vec<Listed>,
+}
+
+/// The items of `pages`, a page with conditions in an item that names them.
+/// A folder is its title without a link, followed by the list of the entries below it.
+fn listed_items(pages: &[Listed], out: &mut String) {
+    for page in pages {
+        let gate = if page.cond.is_empty() {
+            String::new()
+        } else {
+            format!(
+                " data-dkt-if=\"{}\"",
+                crate::escape::html(&page.cond.join(" "))
+            )
+        };
+        let title = crate::escape::html(&page.title);
+        match &page.url {
+            Some(url) => out.push_str(&format!(
+                "<li{gate}><a href=\"{}\">{title}</a>",
+                crate::escape::html(url)
+            )),
+            None => out.push_str(&format!("<li{gate}><b>{title}</b>")),
+        }
+        if !page.description.is_empty() {
+            out.push_str(&format!(
+                " <span>{}</span>",
+                crate::escape::html(&page.description)
+            ));
+        }
+        if !page.children.is_empty() {
+            out.push_str("\n<ul>\n");
+            listed_items(&page.children, out);
+            out.push_str("</ul>\n");
+        }
+        out.push_str("</li>\n");
+    }
+}
+
 /// The content of a section that has no document of its own: its title, its description and its
 /// pages, a page with conditions in an item that names them.
-pub fn section_content(
-    title: &str,
-    description: &str,
-    pages: &[(String, String, String, Vec<String>)],
-) -> String {
+pub fn section_content(title: &str, description: &str, pages: &[Listed]) -> String {
     let mut out = format!("<h1>{}</h1>\n", crate::escape::html(title));
     if !description.is_empty() {
         out.push_str(&format!("<p>{}</p>\n", crate::escape::html(description)));
     }
     if !pages.is_empty() {
         out.push_str("<ul class=\"dkt-section-pages\">\n");
-        for (url, title, description, cond) in pages {
-            let gate = if cond.is_empty() {
-                String::new()
-            } else {
-                format!(" data-dkt-if=\"{}\"", crate::escape::html(&cond.join(" ")))
-            };
-            out.push_str(&format!(
-                "<li{gate}><a href=\"{}\">{}</a>",
-                crate::escape::html(url),
-                crate::escape::html(title)
-            ));
-            if !description.is_empty() {
-                out.push_str(&format!(
-                    " <span>{}</span>",
-                    crate::escape::html(description)
-                ));
-            }
-            out.push_str("</li>\n");
-        }
+        listed_items(pages, &mut out);
         out.push_str("</ul>\n");
     }
     out

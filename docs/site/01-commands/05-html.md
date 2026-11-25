@@ -319,15 +319,15 @@ A document can carry notes for the site in HTML comments, which GitHub does not 
 A comment is an annotation when it starts with `site:` and a kind.  
 The kind sets what it applies to.
 
-| Kind               | Applies to                       | Keys and flags                                                                                                                                            |
-| ------------------ | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `page`             | the page, wherever it is written | `title`, `description`, `nav-title`, `weight`, `template`, `data-NAME`, `if`, `labels` and `width` for Confluence, flags `hide`, `no-search` and `slides` |
-| `figure`           | the place where it is written    | `src`, `dark`, `alt`, `caption`, `title`                                                                                                                  |
-| `replace` to `end` | the blocks between them          | the keys of `figure`, and the blocks give way to its figure                                                                                               |
-| `alias`            | the section it is written in     | `words`, the words that find the section in a search                                                                                                      |
-| `widget` to `end`  | the blocks between them          | the name of a [widget](../04-widgets/01-widgets.md), `id`, and `answer` for a quiz                                                                        |
-| `light`            | the step of a scene it is in     | the ids of the parts that the step lights, `-id` to turn one off, `-*` to turn all off                                                                    |
-| `if` to `end if`   | the blocks between them          | the names of the [conditions](../03-site/09-conditions.md) a reader needs to see them                                                                     |
+| Kind               | Applies to                       | Keys and flags                                                                                                                                                      |
+| ------------------ | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `page`             | the page, wherever it is written | `title`, `description`, `nav-title`, `weight`, `template`, `data-NAME`, `if`, `labels` and `width` for Confluence, flags `hide`, `no-search`, `slides` and `folder` |
+| `figure`           | the place where it is written    | `src`, `dark`, `alt`, `caption`, `title`                                                                                                                            |
+| `replace` to `end` | the blocks between them          | the keys of `figure`, and the blocks give way to its figure                                                                                                         |
+| `alias`            | the section it is written in     | `words`, the words that find the section in a search                                                                                                                |
+| `widget` to `end`  | the blocks between them          | the name of a [widget](../04-widgets/01-widgets.md), `id`, and `answer` for a quiz                                                                                  |
+| `light`            | the step of a scene it is in     | the ids of the parts that the step lights, `-id` to turn one off, `-*` to turn all off                                                                              |
+| `if` to `end if`   | the blocks between them          | the names of the [conditions](../03-site/09-conditions.md) a reader needs to see them                                                                               |
 
 ```
 <!-- site: page title="The tour" nav-title="Tour" weight=2 -->
@@ -342,7 +342,8 @@ the screen as text, which GitHub shows
 ```
 
 A `page` annotation wins over what the text gives: the title is the first level one heading until a `page` annotation sets another, and the same goes for the description.  
-A value with spaces goes in double quotes.
+A value with spaces goes in double quotes.  
+The flag `folder` makes the `index.md` of a folder a [folder](../03-site/01-properties.md#folders), which has a title and no page.
 
 `dkt lint` reports an annotation that does not hold: an unknown kind, widget or key, a missing `src`, an `alias` with no words, a weight that is not a number, an `end` with no `replace`, a `replace` never closed, a `light` outside a scene, a condition that does not hold.  
 A comment that does not start with `site:` is left alone.

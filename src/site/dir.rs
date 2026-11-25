@@ -44,6 +44,21 @@ fn is_index(name: &str) -> bool {
     INDEX.contains(&name.to_lowercase().as_str())
 }
 
+/// Whether the document `src` is the index document of the folder of a section or of a folder
+/// below it, given the folders `dirs` of the sections.
+/// Only such a document can be a folder.
+pub(crate) fn is_folder_index<'a>(mut dirs: impl Iterator<Item = &'a str>, src: &str) -> bool {
+    let path = Path::new(src);
+    let named = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(is_index);
+    let Some(parent) = path.parent().filter(|_| named) else {
+        return false;
+    };
+    dirs.any(|dir| parent.starts_with(Path::new(dir.trim_end_matches('/'))))
+}
+
 /// The entries of a folder, as (name, path), in order.
 fn list(dir: &Path) -> Result<Vec<(String, PathBuf)>> {
     let mut out: Vec<(String, PathBuf)> = std::fs::read_dir(dir)
@@ -667,6 +682,19 @@ mod tests {
             .filter_map(|p| p["src"].as_str())
             .collect();
         assert_eq!(srcs, ["a.md", "b.md", "own.md"]);
+    }
+
+    #[test]
+    fn only_the_index_of_a_section_folder_or_of_a_folder_below_it_can_be_a_folder() {
+        let dirs = ["site/poc-design", "docs/"];
+        let can = |src: &str| is_folder_index(dirs.iter().copied(), src);
+        assert!(can("site/poc-design/index.md"));
+        assert!(can("site/poc-design/2026/index.md"));
+        assert!(can("docs/a/README.md"));
+        assert!(!can("site/index.md"), "the home page");
+        assert!(!can("site/poc-design/2026/credentials-api.md"));
+        assert!(!can("site/poc-design-old/index.md"));
+        assert!(!can("other/index.md"));
     }
 
     #[test]

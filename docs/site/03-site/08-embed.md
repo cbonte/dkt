@@ -115,6 +115,7 @@ The scripts of dkt set their styles through the style of an element, which such 
 | `files`       | the files cited under conditions only, each with the conditions a reader needs               |
 
 A page holds the pages below it as `children`.  
+A [folder](01-properties.md#folders) is an entry of `nav` without `url`, with the pages below it as `children`, and `pages` has no entry for it.  
 The paths of files are relative to the folder of the manifest.  
 The fields `if`, `reader`, `conditions` and `files` come with [conditions](09-conditions.md), which the host prunes for each reader before it sends anything.
 

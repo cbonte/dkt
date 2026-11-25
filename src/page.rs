@@ -47,6 +47,9 @@ pub struct Page {
     pub slides: bool,
     /// Whether the slides show the parts that a narration frames only once it reaches them.
     pub reveal: bool,
+    /// True when a `page` annotation makes the index document of a folder a folder: a title and the
+    /// pages below it, with no page of its own.
+    pub folder: bool,
     /// The sound theme of the slides, from a `page` annotation.
     pub sound: Option<String>,
     /// The music of the presentation, from a `page` annotation.
@@ -972,6 +975,7 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
         page.no_search |= note.has("no-search");
         page.slides |= note.has("slides");
         page.reveal |= note.has("reveal");
+        page.folder |= note.has("folder");
         let frame = crate::slides::Frame::of(&note);
         if !frame.is_empty() {
             page_frame = frame;
@@ -1026,6 +1030,38 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
     page
 }
 
+/// Whether a document holds nothing besides its first heading of level 1, its comments and its
+/// metadata block.
+/// A comment holds the annotations, which a reader does not see.
+pub fn only_title(markdown: &str) -> bool {
+    let mut titled = false;
+    let mut inside = false;
+    let mut metadata = false;
+    for event in Parser::new_ext(markdown, parser_options()) {
+        match event {
+            Event::Start(Tag::MetadataBlock(_)) => metadata = true,
+            Event::End(TagEnd::MetadataBlock(_)) => metadata = false,
+            _ if metadata => {}
+            Event::Start(Tag::Heading {
+                level: pulldown_cmark::HeadingLevel::H1,
+                ..
+            }) if !titled => {
+                titled = true;
+                inside = true;
+            }
+            Event::End(TagEnd::Heading(pulldown_cmark::HeadingLevel::H1)) if inside => {
+                inside = false
+            }
+            _ if inside => {}
+            Event::Start(Tag::HtmlBlock) | Event::End(TagEnd::HtmlBlock) => {}
+            Event::Html(html) | Event::InlineHtml(html)
+                if html.trim().is_empty() || annotation::comment(&html).is_some() => {}
+            _ => return false,
+        }
+    }
+    true
+}
+
 /// A code block of the documentation of HAProxy, each run of a line in a `span` of its class.
 fn coloured_block(lang: &str, text: &str) -> String {
     let mut out = format!(
@@ -1051,6 +1087,19 @@ fn coloured_block(lang: &str, text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_folder_holds_its_title_its_comments_and_its_metadata_only() {
+        let folder =
+            "---\nkey: v\n---\n<!-- site: page folder -->\n<!-- a note -->\n\n# Poc & *Design*\n";
+        assert!(only_title(folder));
+        assert!(render(folder, None).folder);
+        assert!(!only_title("<!-- site: page folder -->\n# T\n\nText.\n"));
+        assert!(!only_title("# T\n\n# Again\n"));
+        assert!(!only_title("# T\n\n<div>shown</div>\n"));
+        assert!(!only_title("# T\n\n- item\n"));
+        assert!(!render("# T\n", None).folder);
+    }
 
     #[test]
     fn a_conditional_block_is_a_div_that_names_its_conditions() {

@@ -48,6 +48,7 @@ code { font: 13px var(--mono); background: var(--surface2); padding: 1px 6px; bo
 .side a { padding: 5px 10px; border-radius: 6px; color: var(--soft); flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .side a:hover { background: var(--surface2); text-decoration: none; }
 .side a[aria-current="page"] { background: var(--accent-bg); color: var(--accent); font-weight: 600; border-radius: 0 6px 6px 0; box-shadow: inset 2px 0 0 var(--accent); }
+.side .folder, .nav-section .folder { padding: 5px 10px; color: var(--fg); font-weight: 600; flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .prose { flex: 999 1 520px; min-width: 0; padding: 28px 0 72px; }
 .toc { flex: 0 0 190px; padding: 32px 0; font-size: 13.5px; display: flex; flex-direction: column; gap: 6px; align-self: flex-start; position: sticky; top: 58px; max-height: calc(100vh - 58px); overflow-y: auto; overscroll-behavior: contain; }
 .toc b { padding: 0 0 4px; }
@@ -96,6 +97,8 @@ code { font: 13px var(--mono); background: var(--surface2); padding: 1px 6px; bo
 .card:hover { border-color: var(--accent); text-decoration: none; }
 .card b { font-size: 16px; }
 .card span { color: var(--muted); font-size: 14px; }
+.card.folder:hover { border-color: var(--line); }
+.card.folder a { font-size: 14px; }
 footer { border-top: 1px solid var(--line); color: var(--muted); font-size: 13.5px; }
 footer .bar { display: flex; flex-wrap: wrap; gap: 8px 22px; padding-block: 18px 28px; }
 .search-open[hidden] { display: none; }

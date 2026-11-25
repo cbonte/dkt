@@ -537,3 +537,77 @@ fn the_banner_fills_its_marks_with_the_page_and_its_data() {
         "{body}"
     );
 }
+
+#[test]
+fn a_folder_is_marked_in_the_manifest_with_no_body_file() {
+    let dir = TempDir::new("folders");
+    dir.file(
+        "dkt.toml",
+        b"[site]\ntitle = \"T\"\ndir = \"site\"\n\n[confluence]\nurl = \"https://example.atlassian.net/wiki\"\nspace = \"DOC\"\nlabels = [\"doc\"]\nwidth = \"full\"\n",
+    );
+    dir.file("site/index.md", b"# T\n");
+    dir.file("site/guide/index.md", b"# Guide\n\nHow to.\n");
+    dir.file(
+        "site/guide/a.md",
+        b"# A\n\nSee [2026](../poc/2026/index.md).\n",
+    );
+    dir.file(
+        "site/poc/index.md",
+        b"<!-- site: page folder -->\n# Poc & Design\n",
+    );
+    dir.file(
+        "site/poc/2026/index.md",
+        b"<!-- site: page folder -->\n# 2026\n",
+    );
+    dir.file(
+        "site/poc/2026/credentials-api.md",
+        b"# Credentials API\n\nText.\n",
+    );
+    let out = dir.path("out");
+    let run = export(&dir, &out);
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(run.status.success(), "{stderr}");
+    assert!(
+        stderr.contains("the link to ../poc/2026/index.md"),
+        "{stderr}"
+    );
+    let manifest = manifest(&out);
+    let pages = manifest["pages"].as_array().expect("pages");
+    let find = |id: &str| {
+        pages
+            .iter()
+            .find(|p| p["id"] == id)
+            .unwrap_or_else(|| panic!("no {id}: {pages:?}"))
+    };
+    let section = find("section:poc");
+    assert_eq!(section["folder"], true);
+    assert_eq!(section["title"], "Poc & Design");
+    assert!(section["parent"].is_null());
+    assert!(section["weight"].is_i64());
+    let year = find("page:site/poc/2026/index.md");
+    assert_eq!(year["folder"], true);
+    assert_eq!(year["title"], "2026");
+    assert_eq!(year["parent"], "section:poc");
+    assert!(year["weight"].is_i64());
+    for folder in [section, year] {
+        assert!(folder.get("body_file").is_none(), "{folder}");
+        assert!(folder.get("hash").is_none(), "{folder}");
+        assert!(folder.get("width").is_none(), "{folder}");
+        assert_eq!(folder["labels"], serde_json::json!([]));
+        assert_eq!(folder["attachments"], serde_json::json!([]));
+    }
+    let page = find("page:site/poc/2026/credentials-api.md");
+    assert_eq!(page["parent"], "page:site/poc/2026/index.md");
+    assert!(page.get("folder").is_none());
+    assert_eq!(page["labels"], serde_json::json!(["doc"]));
+    assert!(find("section:guide").get("folder").is_none());
+    let files: Vec<String> = std::fs::read_dir(out.join("pages"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(
+        files.len(),
+        4,
+        "the home page, A, the section guide and the page below 2026: {files:?}"
+    );
+}

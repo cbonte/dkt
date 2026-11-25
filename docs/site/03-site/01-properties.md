@@ -113,6 +113,7 @@ The key `dir` of a `[[section]]` names a folder of documents.
 | a `.md` document                              | a page of the section                                             |
 | `index.md` or `README.md` of the folder       | the index page of the section, with its title and its description |
 | a subfolder with an `index.md`                | a page, whose body is that `index.md`                             |
+| an `index.md` with the flag `folder`          | a [folder](#folders), with a title and no page                    |
 | a `.md` document of that subfolder            | a page below the page of the subfolder                            |
 | a subfolder with documents and no index       | an error that names the subfolder, and the build stops            |
 | a subfolder with no `.md` file in it or below | nothing, its files are [cited files](#cited-files)                |
@@ -187,6 +188,43 @@ It reads `site.sections.NAME.pages`, the pages in depth-first order.
 
 An entry of the menu is marked as the current one on its own page and on every page whose address starts with its address.  
 The label of a page in the menu is its `nav-title`, or its title.
+
+## Folders
+
+The flag `folder` of a `page` annotation makes the `index.md` of a folder a folder.  
+A folder has a title and the pages below it, and no page of its own.
+
+```
+<!-- site: page folder -->
+# Poc & Design
+```
+
+| Rule    | Effect                                                             |
+| ------- | ------------------------------------------------------------------ |
+| where   | the `index.md` of the folder of a section, or of a folder below it |
+| title   | the first heading of level 1 of the `index.md`                     |
+| content | the heading, annotations and comments only                         |
+| address | none, and the pages below it keep the addresses of their paths     |
+| order   | its place in its folder, or the `weight` of its annotation         |
+
+The flag on any other document stops the build and names the document.  
+An `index.md` with the flag and any other content stops the build and names the file.  
+A link to the `index.md` of a folder is a link to a file that the site does not serve.
+
+| Theme or export   | Shows a folder                                                                       |
+| ----------------- | ------------------------------------------------------------------------------------ |
+| HTML file         | none                                                                                 |
+| side menu         | its title without a link, open when the page shown is below it                       |
+| pager             | nothing, the pager goes on to the first page below it                                |
+| page of a section | its title without a link, then the pages below it                                    |
+| embed manifest    | an entry without `url`, with the pages below it as `children`                        |
+| Confluence        | a [folder](../01-commands/02-confluence.md#folders), or an empty page on Data Center |
+
+`site/poc-design/2026/credentials-api.md` has the address `/poc-design/2026/credentials-api/` when `2026/index.md` is a folder.  
+A section whose `index.md` is a folder gets the page of a section without an index document.  
+That page shows the title of the section and lists its top pages.  
+A template reads `p.folder`, true for a folder of `site.sections.NAME.tree`.  
+`site.sections.NAME.pages` leaves the folders out.
 
 ## The properties file
 

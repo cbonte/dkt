@@ -243,6 +243,35 @@ fn the_menu_of_the_manifest_follows_the_tree_of_a_section() {
 }
 
 #[test]
+fn a_folder_is_a_menu_entry_without_an_address_and_without_a_fragment() {
+    let dir = TempDir::new("folder");
+    dir.file(
+        "dkt.toml",
+        "[site]\ntitle = \"Help\"\ntheme = \"embed\"\nbase_url = \"https://app.example.org/help\"\n\n[[section]]\nname = \"poc\"\ndir = \"docs\"\n",
+    );
+    dir.file(
+        "docs/index.md",
+        "<!-- site: page folder -->\n# Poc & Design\n",
+    );
+    dir.file("docs/2026/index.md", "<!-- site: page folder -->\n# 2026\n");
+    dir.file("docs/2026/x.md", "# X\n\nText.\n");
+    let out = dkt(&dir.0, &["site", "-o", "out"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let manifest = dir.json("out/manifest.json");
+    let nav = &manifest["nav"][0];
+    assert_eq!(nav["title"], "Poc & Design");
+    let folder = &nav["children"][0];
+    assert_eq!(folder["title"], "2026");
+    assert!(folder.get("url").is_none(), "{folder}");
+    assert_eq!(folder["children"][0]["url"], "/poc/2026/x/");
+    assert!(manifest["pages"].get("/poc/2026/").is_none());
+    assert!(!dir.path("out/poc/2026/fragment.html").exists());
+    let section = dir.read("out/poc/fragment.html");
+    assert!(section.contains("<b>2026</b>"), "{section}");
+    assert!(section.contains("href=\"/help/poc/2026/x/\""), "{section}");
+}
+
+#[test]
 fn the_files_are_the_scoped_style_and_the_scripts_with_no_name_a_host_skips() {
     let dir = TempDir::new("files");
     site(&dir);

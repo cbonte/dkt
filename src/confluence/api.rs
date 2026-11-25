@@ -2,6 +2,8 @@
 //!
 //! A page is written with the REST API v1.
 //! A page under a folder is created and updated with the REST API v2 of Confluence Cloud.
+//! A folder is created, found, marked and listed with the REST API v2 of Confluence Cloud.
+//! A page or a folder is moved among its siblings with the REST API v1.
 
 use anyhow::{Result, bail};
 use serde_json::{Value, json};
@@ -49,6 +51,9 @@ pub struct Owner {
     pub labels: Vec<String>,
     /// The version of the property itself.
     pub property_version: u64,
+    /// The identifier of the property, which the REST API v2 names it by.
+    /// Read for a folder only.
+    pub property_id: Option<String>,
 }
 
 impl Owner {
@@ -74,6 +79,10 @@ impl Owner {
                 .pointer("/version/number")
                 .and_then(Value::as_u64)
                 .unwrap_or(1),
+            property_id: property
+                .get("id")
+                .and_then(Value::as_str)
+                .map(str::to_string),
         })
     }
 }
@@ -226,6 +235,15 @@ pub struct Folder {
     pub space_id: String,
 }
 
+/// Where a page is written.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Place<'a> {
+    /// The content it goes under, none for the root of the space.
+    pub parent: Option<&'a str>,
+    /// Whether that content is a folder of the site.
+    pub folder: bool,
+}
+
 /// Confluence, as one space of it is written to.
 pub struct Confluence {
     pub client: Client,
@@ -233,6 +251,8 @@ pub struct Confluence {
     /// The folder that the parent of the settings is, once `read_parent` found it.
     /// A page whose parent is this folder is written with the REST API v2.
     pub folder: Option<Folder>,
+    /// The identifier of the space in the REST API v2, once read.
+    space_id: std::cell::OnceCell<String>,
 }
 
 fn query(text: &str) -> String {
@@ -256,6 +276,7 @@ impl Confluence {
             client,
             settings,
             folder: None,
+            space_id: std::cell::OnceCell::new(),
         }
     }
 
@@ -371,19 +392,36 @@ impl Confluence {
         })
     }
 
-    /// The folder that a page goes under, when its parent is the folder of the settings.
-    fn folder_for(&self, parent: Option<&str>) -> Option<&Folder> {
-        self.folder
-            .as_ref()
-            .filter(|f| parent == Some(f.id.as_str()))
+    /// The folder that a page goes under: the parent of the settings when it is a folder, or a
+    /// folder of the site.
+    fn folder_for<'a>(&self, at: Place<'a>) -> Option<&'a str> {
+        let parent = at.parent?;
+        (at.folder || self.folder.as_ref().is_some_and(|f| f.id == parent)).then_some(parent)
     }
 
-    /// The body of a page for the REST API v2, under a folder.
-    fn body_v2(title: &str, body: &str, folder: &Folder) -> Value {
+    /// The identifier of the space in the REST API v2.
+    /// It is the one of the folder of the settings, else the one that the space gives.
+    pub fn space_id(&self) -> Result<String> {
+        if let Some(folder) = &self.folder {
+            return Ok(folder.space_id.clone());
+        }
+        if let Some(id) = self.space_id.get() {
+            return Ok(id.clone());
+        }
+        let id = match self.space()?.get("id") {
+            Some(Value::String(s)) => s.clone(),
+            Some(Value::Number(n)) => n.to_string(),
+            _ => bail!("reading the space: the answer holds no identifier"),
+        };
+        Ok(self.space_id.get_or_init(|| id).clone())
+    }
+
+    /// The body of a page for the REST API v2, under the folder `folder`.
+    fn body_v2(title: &str, body: &str, folder: &str) -> Value {
         json!({
             "status": "current",
             "title": title,
-            "parentId": folder.id,
+            "parentId": folder,
             "body": {"representation": "storage", "value": body},
         })
     }
@@ -426,11 +464,12 @@ impl Confluence {
     }
 
     /// Creates a page and returns it.
-    /// A page under the folder is created with the REST API v2, then read back with v1.
-    pub fn create(&self, title: &str, body: &str, parent: Option<&str>) -> Result<Remote> {
-        if let Some(folder) = self.folder_for(parent) {
+    /// A page under a folder is created with the REST API v2, then read back with v1.
+    pub fn create(&self, title: &str, body: &str, at: Place<'_>) -> Result<Remote> {
+        let parent = at.parent;
+        if let Some(folder) = self.folder_for(at) {
             let mut page = Self::body_v2(title, body, folder);
-            page["spaceId"] = json!(folder.space_id);
+            page["spaceId"] = json!(self.space_id()?);
             let answer = self.send(
                 "POST",
                 "/api/v2/pages",
@@ -458,16 +497,17 @@ impl Confluence {
     }
 
     /// Writes a page at `version`.
-    /// A page under the folder is written with the REST API v2.
+    /// A page under a folder is written with the REST API v2.
     pub fn update(
         &self,
         id: &str,
         version: u64,
         title: &str,
         body: &str,
-        parent: Option<&str>,
+        at: Place<'_>,
     ) -> Result<()> {
-        if let Some(folder) = self.folder_for(parent) {
+        let parent = at.parent;
+        if let Some(folder) = self.folder_for(at) {
             let mut page = Self::body_v2(title, body, folder);
             page["id"] = json!(id);
             page["version"] = json!({"number": version});
@@ -584,7 +624,7 @@ impl Confluence {
         Ok(())
     }
 
-    /// Puts a page after, before or under another one.
+    /// Puts a page or a folder after, before or under another one.
     pub fn place(&self, id: &str, position: &str, target: &str) -> Result<()> {
         let reply = self.client.send(
             "PUT",
@@ -600,8 +640,19 @@ impl Confluence {
         Ok(())
     }
 
-    /// The pages under a page, in the order of the space.
-    pub fn children(&self, id: &str) -> Result<Vec<String>> {
+    /// The contents under a page or a folder, in the order of the space.
+    /// `folder` tells that the content `id` is a folder of the site.
+    /// On Confluence Cloud they are the pages, the folders and the other contents, read with the
+    /// REST API v2.
+    /// On Confluence Data Center they are the pages.
+    pub fn children(&self, id: &str, folder: bool) -> Result<Vec<String>> {
+        if self.settings.kind == Kind::Cloud {
+            return Ok(self
+                .direct_children(id, folder)?
+                .iter()
+                .filter_map(|c| Some(c.get("id")?.as_str()?.to_string()))
+                .collect());
+        }
         let mut out = Vec::new();
         let mut start = 0;
         loop {
@@ -625,6 +676,147 @@ impl Confluence {
             }
             start += results.len();
         }
+    }
+
+    /// The REST API v2 path of a page or a folder: `folders/ID` for a folder, `pages/ID` otherwise.
+    /// The folder of the settings is a folder.
+    fn content_path(&self, id: &str, folder: bool) -> String {
+        let folder = folder || self.folder.as_ref().is_some_and(|f| f.id == id);
+        let kind = if folder { "folders" } else { "pages" };
+        format!("/api/v2/{kind}/{}", query(id))
+    }
+
+    /// The contents directly under a page or a folder, as the REST API v2 lists them, in the order
+    /// of the space.
+    /// A listing goes on with the cursor of the link `next` of the answer.
+    fn direct_children(&self, id: &str, folder: bool) -> Result<Vec<Value>> {
+        let base = format!(
+            "{}/direct-children?limit={BATCH}&sort=child-position",
+            self.content_path(id, folder)
+        );
+        let mut out = Vec::new();
+        let mut path = base.clone();
+        loop {
+            let answer = self.ok(self.client.get(&path)?, "listing the children")?;
+            out.extend(
+                answer
+                    .get("results")
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .unwrap_or_default(),
+            );
+            let cursor = answer
+                .pointer("/_links/next")
+                .and_then(Value::as_str)
+                .and_then(|next| next.split_once("cursor="))
+                .map(|(_, rest)| rest.split('&').next().unwrap_or_default().to_string());
+            match cursor {
+                Some(cursor) if !cursor.is_empty() => path = format!("{base}&cursor={cursor}"),
+                _ => return Ok(out),
+            }
+        }
+    }
+
+    /// The folder of the title `title` directly under a page or a folder, with the property that
+    /// marks it.
+    /// `folder` tells that the content `parent` is a folder of the site.
+    pub fn folder_named(&self, parent: &str, folder: bool, title: &str) -> Result<Option<Remote>> {
+        let found = self.direct_children(parent, folder)?.into_iter().find(|c| {
+            c.get("type").and_then(Value::as_str) == Some("folder")
+                && c.get("title").and_then(Value::as_str) == Some(title)
+        });
+        let Some(id) = found.and_then(|c| Some(c.get("id")?.as_str()?.to_string())) else {
+            return Ok(None);
+        };
+        self.folder_remote(id, title, parent).map(Some)
+    }
+
+    /// The folders directly under a page or a folder, each with the property that marks it.
+    /// `folder` tells that the content `parent` is a folder of the site.
+    pub fn folders_under(&self, parent: &str, folder: bool) -> Result<Vec<Remote>> {
+        let mut out = Vec::new();
+        for child in self.direct_children(parent, folder)? {
+            if child.get("type").and_then(Value::as_str) != Some("folder") {
+                continue;
+            }
+            let (Some(id), Some(title)) = (
+                child.get("id").and_then(Value::as_str),
+                child.get("title").and_then(Value::as_str),
+            ) else {
+                continue;
+            };
+            out.push(self.folder_remote(id.to_string(), title, parent)?);
+        }
+        Ok(out)
+    }
+
+    /// The folder `id` of the title `title` under `parent`, with the property that marks it.
+    fn folder_remote(&self, id: String, title: &str, parent: &str) -> Result<Remote> {
+        let path = format!(
+            "/api/v2/folders/{}/properties?key={}",
+            query(&id),
+            query(PROPERTY)
+        );
+        let answer = self.ok(self.client.get(&path)?, "reading the property of a folder")?;
+        let owner = answer
+            .get("results")
+            .and_then(Value::as_array)
+            .and_then(|r| r.first())
+            .and_then(Owner::read);
+        Ok(Remote {
+            id,
+            title: title.to_string(),
+            version: 1,
+            parent: Some(parent.to_string()),
+            created_by: None,
+            owner,
+            labels: Vec::new(),
+            attachments: Vec::new(),
+            appearance: [None, None],
+        })
+    }
+
+    /// Creates a folder under a page or a folder and returns its identifier.
+    pub fn create_folder(&self, title: &str, parent: &str) -> Result<String> {
+        let answer = self.send(
+            "POST",
+            "/api/v2/folders",
+            json!({"spaceId": self.space_id()?, "title": title, "parentId": parent}),
+            &format!("creating the folder '{title}'"),
+        )?;
+        match answer.get("id") {
+            Some(Value::String(id)) => Ok(id.clone()),
+            Some(Value::Number(id)) => Ok(id.to_string()),
+            _ => bail!("creating the folder '{title}': the answer holds no folder"),
+        }
+    }
+
+    /// Writes the property that marks a folder, or replaces the one it has.
+    /// The REST API v2 replaces a property by its identifier, at its version + 1.
+    pub fn mark_folder(&self, id: &str, owner: &Owner) -> Result<()> {
+        match &owner.property_id {
+            Some(property) => self.send(
+                "PUT",
+                &format!(
+                    "/api/v2/folders/{}/properties/{}",
+                    query(id),
+                    query(property)
+                ),
+                json!({
+                    "key": PROPERTY,
+                    "value": owner.value(),
+                    "version": {"number": owner.property_version + 1},
+                }),
+                "marking a folder",
+            )?,
+            None => self.send(
+                "POST",
+                &format!("/api/v2/folders/{}/properties", query(id)),
+                json!({"key": PROPERTY, "value": owner.value()}),
+                "marking a folder",
+            )?,
+        };
+        Ok(())
     }
 
     /// The attachments of a page, with the comment of each.

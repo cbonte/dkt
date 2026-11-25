@@ -98,6 +98,7 @@ It can extend and include the others.
 
 Each entry of `pages` has `title`, `nav_title`, `description`, `url`, `weight` and `section`.  
 Each entry of `tree` has them too, with `children`, the pages below it.  
+An entry of `tree` with `folder` true is a [folder](01-properties.md#folders), which has no page, and `pages` leaves it out.  
 `page.trail` lists the addresses of the pages above the page and its own, as [The tree of a section](01-properties.md#the-tree-of-a-section) tells.  
 The content is HTML already, so it is not escaped.  
 Everything else is, except the slash.

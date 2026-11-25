@@ -41,11 +41,17 @@ pub struct Page {
     pub parent: Option<String>,
     /// The place among its siblings, lower first.
     pub weight: i64,
-    /// The path of its storage format in the export.
+    /// Whether it is a folder: a title and the pages below it, with no body, attachment, width or label.
+    /// On Confluence Data Center, which has no folders, it is a page with no body.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub folder: bool,
+    /// The path of its storage format in the export, empty for a folder.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub body_file: String,
     #[serde(skip)]
     pub body: String,
-    /// Changes when the body, an attachment or a label changes.
+    /// Changes when the body, an attachment or a label changes, empty for a folder.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub hash: String,
     /// Changes when the body or an attachment changes, and not with the labels.
     #[serde(skip)]
@@ -220,6 +226,7 @@ fn banner_sentence(code: &str) -> String {
 
 /// The page of each section with an index document takes the body, the attachments and the
 /// labels of that document, followed by the list of its children.
+/// The page of a section whose index document is a folder is a folder, and takes nothing.
 ///
 /// The document then makes no page of its own, so the section and its index never share a title.
 fn merge_indexes(pages: &mut Vec<Page>, sections: &[site::SectionInfo]) {
@@ -241,6 +248,16 @@ fn merge_indexes(pages: &mut Vec<Page>, sections: &[site::SectionInfo]) {
         let Some(page) = pages.iter_mut().find(|p| p.id == section_id) else {
             continue;
         };
+        if doc.folder {
+            *page = Page {
+                id: page.id.clone(),
+                title: page.title.clone(),
+                parent: page.parent.clone(),
+                weight: page.weight,
+                ..doc
+            };
+            continue;
+        }
         page.body = format!("{}<ac:structured-macro ac:name=\"children\" />\n", doc.body);
         page.attachments = doc.attachments;
         page.width = doc.width;
@@ -249,6 +266,31 @@ fn merge_indexes(pages: &mut Vec<Page>, sections: &[site::SectionInfo]) {
         labels.sort();
         labels.dedup();
         page.labels = labels;
+    }
+}
+
+/// A folder: a title under its parent at its place, with no body, attachment or width.
+/// It takes `labels`, which only a folder of Confluence Data Center has.
+fn folder(
+    id: String,
+    title: String,
+    parent: Option<String>,
+    weight: i64,
+    labels: Vec<String>,
+) -> Page {
+    Page {
+        id,
+        title,
+        parent,
+        weight,
+        folder: true,
+        body_file: String::new(),
+        body: String::new(),
+        hash: String::new(),
+        content: String::new(),
+        labels,
+        width: None,
+        attachments: Vec::new(),
     }
 }
 
@@ -323,9 +365,11 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
     }
     let mut warnings = Vec::new();
     // A link to the index document of a section leads to the page of its section.
+    // A link to a folder leads to no page, and is written as text.
     let mut titles: HashMap<String, String> = layout
         .sources
         .iter()
+        .filter(|s| !s.folder)
         .map(|s| (s.src.clone(), s.title.clone()))
         .collect();
     for section in &layout.sections {
@@ -372,6 +416,7 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
             title: section.title.clone(),
             parent: None,
             weight,
+            folder: false,
             body_file: String::new(),
             hash: String::new(),
             content: String::new(),
@@ -381,6 +426,27 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
     }
     for source in &layout.sources {
         let id = format!("page:{}", source.src);
+        let parent = match (&source.parent, &source.section) {
+            (Some(parent), _) => Some(format!("page:{parent}")),
+            (None, Some(section)) => Some(format!("section:{section}")),
+            (None, None) => None,
+        };
+        if source.folder {
+            // A folder of Confluence Data Center is a page, which takes the labels of every page.
+            // A folder of Confluence Cloud takes no label.
+            let labels = match settings.kind {
+                Kind::Datacenter => labels_of(&settings.labels, &[], &id)?,
+                Kind::Cloud => Vec::new(),
+            };
+            pages.push(folder(
+                id,
+                source.title.clone(),
+                parent,
+                source.weight,
+                labels,
+            ));
+            continue;
+        }
         let width = width_of(settings.width, source.width.as_deref(), &id)?;
         // The tables of a page take widths on Confluence Cloud only.
         // A page without a width sets them as a fixed page does.
@@ -475,12 +541,9 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
             width,
             id,
             title: source.title.clone(),
-            parent: match (&source.parent, &source.section) {
-                (Some(parent), _) => Some(format!("page:{parent}")),
-                (None, Some(section)) => Some(format!("section:{section}")),
-                (None, None) => None,
-            },
+            parent,
             weight: source.weight,
+            folder: false,
             body_file: String::new(),
             hash: String::new(),
             content: String::new(),
@@ -510,6 +573,9 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
         }
     }
     for (n, page) in pages.iter_mut().enumerate() {
+        if page.folder {
+            continue;
+        }
         let stem = format!("{n:03}-{}", slug(&page.id));
         page.body_file = format!("pages/{stem}.xhtml");
         for attachment in &mut page.attachments {
@@ -561,7 +627,8 @@ pub fn write(tree: &Tree, out: &Path) -> Result<()> {
     }
     fs::create_dir_all(out)?;
     fs::write(out.join(MARKER), "")?;
-    for page in &tree.pages {
+    // A folder has no body file.
+    for page in tree.pages.iter().filter(|p| !p.folder) {
         let to = out.join(&page.body_file);
         fs::create_dir_all(to.parent().unwrap_or(out))?;
         fs::write(&to, &page.body).with_context(|| format!("cannot write {}", to.display()))?;
@@ -668,6 +735,7 @@ mod tests {
             title: id.to_string(),
             parent: parent.map(str::to_string),
             weight: 0,
+            folder: false,
             body_file: String::new(),
             body: String::new(),
             hash: String::new(),

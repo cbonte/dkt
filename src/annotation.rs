@@ -173,7 +173,7 @@ impl Kind {
 
     fn flags(self) -> &'static [&'static str] {
         match self {
-            Kind::Page => &["hide", "no-search", "slides", "reveal"],
+            Kind::Page => &["hide", "no-search", "slides", "reveal", "folder"],
             Kind::Slide | Kind::Say => &["narration"],
             _ => &[],
         }
@@ -590,6 +590,9 @@ mod tests {
         assert_eq!(a.get("title"), Some("The tour"));
         assert_eq!(a.get("weight"), Some("3"));
         assert!(a.has("hide"));
+        assert!(parsed(" site: page folder ").has("folder"));
+        assert!(refused(" site: page folder=yes ").contains("does not take 'folder'"));
+        assert!(refused(" site: figure src=a.png folder ").contains("does not take 'folder'"));
     }
 
     #[test]

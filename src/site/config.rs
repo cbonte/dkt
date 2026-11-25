@@ -168,6 +168,8 @@ pub struct Section {
     /// Whether a page of the section ends with links to the previous and to the next page of its tree.
     #[serde(default)]
     pub pager: bool,
+    /// The folder that the pages of the section are read from.
+    pub dir: Option<String>,
 }
 
 fn default_section_template() -> String {
