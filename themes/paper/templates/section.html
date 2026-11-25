@@ -5,7 +5,7 @@
 {% if page.content %}{{ page.content }}{% else %}<h1>{{ section.title }}</h1>
 {% if section.description %}<p>{{ section.description }}</p>{% endif %}{% endif %}
 <ul class="index">
-{% for p in section.pages %}<li{% if p["if"] %} data-dkt-if="{{ p["if"] }}"{% endif %}><a href="{{ p.url }}">{{ p.title }}</a>{% if p.description %}<span>{{ p.description }}</span>{% endif %}</li>
+{% for p in section.tree recursive %}<li{% if p["if"] %} data-dkt-if="{{ p["if"] }}"{% endif %}><a href="{{ p.url }}">{{ p.title }}</a>{% if p.description %}<span>{{ p.description }}</span>{% endif %}{% if p.children %}<ul>{{ loop(p.children) }}</ul>{% endif %}</li>
 {% endfor %}
 </ul>
 </main>

@@ -1453,60 +1453,220 @@ fn a_document_is_the_index_page_of_its_section() {
     assert!(!side.contains("Welcome"), "the index is not listed: {side}");
 }
 
-#[test]
-fn a_folder_is_a_section_with_a_group_for_each_subfolder() {
-    let dir = TempDir::new("section-dir");
+/// A section `docs` from the folder `site`, 3 levels deep, with 2 documents of the same name.
+fn tree_site(dir: &TempDir, extra: &str) {
     dir.file(
         "dkt.toml",
-        "[site]\ntitle = \"T\"\nbase_url = \"https://example.com/t\"\n\n[[section]]\nname = \"docs\"\ndir = \"site\"\n",
+        &format!(
+            "[site]\ntitle = \"T\"\nbase_url = \"https://example.com/t\"\n\n[[section]]\nname = \"docs\"\ndir = \"site\"\n{extra}"
+        ),
     );
     dir.file("site/README.md", "# Docs\n\nThe start.\n");
-    dir.file("site/01-start/index.md", "# Get started\n");
+    dir.file("site/01-start/index.md", "# Get started\n\nFirst steps.\n");
     dir.file("site/01-start/02-install.md", "# Install\n\nlede\n");
     dir.file("site/01-start/01-overview.md", "# Overview\n\nlede\n");
+    dir.file("site/01-start/03-deep/index.md", "# Deep\n\nlede\n");
+    dir.file("site/01-start/03-deep/x.md", "# X\n\nlede\n");
+    dir.file("site/02-guides/index.md", "# Guides\n\nHow to.\n");
+    dir.file(
+        "site/02-guides/01-overview.md",
+        "# Guide overview\n\nlede\n",
+    );
     dir.file("site/02-guides/a.md", "# A guide\n\nlede\n");
     dir.file("other/API.md", "# API\n");
+}
+
+/// The side menu of a page.
+fn side(page: &str) -> &str {
+    let side = page
+        .split("<aside class=\"side\">")
+        .nth(1)
+        .expect("a side menu");
+    side.split("</aside>").next().unwrap_or(side)
+}
+
+/// The addresses of the previous and of the next page of a page.
+fn pager(page: &str) -> (Option<String>, Option<String>) {
+    let link = |rel: &str| {
+        let at = page.find(&format!("rel=\"{rel}\""))?;
+        let head = &page[..at];
+        let href = head.rfind("href=\"")?;
+        head[href + 6..].split('"').next().map(str::to_string)
+    };
+    (link("prev"), link("next"))
+}
+
+#[test]
+fn a_folder_is_a_section_with_a_tree_of_pages() {
+    let dir = TempDir::new("section-dir");
+    tree_site(&dir, "");
     let out = build(&dir, &[]);
     assert!(out.status.success(), "{}", stderr(&out));
-    assert!(dir.exists("public/docs/overview/index.html"));
-    assert!(dir.exists("public/docs/install/index.html"));
-    assert!(dir.exists("public/docs/a/index.html"));
+    for page in [
+        "start",
+        "start/overview",
+        "start/install",
+        "start/deep",
+        "start/deep/x",
+        "guides",
+        "guides/overview",
+        "guides/a",
+    ] {
+        assert!(
+            dir.exists(&format!("public/docs/{page}/index.html")),
+            "{page}"
+        );
+    }
     assert!(!dir.exists("public/docs/api/index.html"));
     let index = dir.read("public/docs/index.html");
     assert!(index.contains("The start."), "{index}");
-    let page = dir.read("public/docs/overview/index.html");
-    let start = page.find("Get started").expect("the title of the group");
-    let guides = page.find("Guides").expect("the name of the other group");
-    assert!(start < guides, "the groups are in order: {page}");
-    let overview = page.find("/t/docs/overview/").expect("overview");
-    let install = page.find("/t/docs/install/").expect("install");
-    assert!(overview < install, "the pages are in order: {page}");
+    assert!(index.contains("href=\"/t/docs/start/\""), "{index}");
+    assert!(index.contains("href=\"/t/docs/guides/\""), "{index}");
     assert!(
-        page.contains("href=\"/t/docs/\""),
-        "the bar has the section: {page}"
+        !index.contains("href=\"/t/docs/start/install/\""),
+        "the section lists its top pages: {index}"
+    );
+    let start = dir.read("public/docs/start/index.html");
+    assert!(start.contains("First steps."), "{start}");
+    assert!(
+        !start.contains("class=\"card\""),
+        "the page of a folder is its document: {start}"
+    );
+    assert!(
+        start.contains("href=\"/t/docs/\""),
+        "the bar has the section: {start}"
     );
 }
 
 #[test]
-fn a_document_outside_the_folder_names_the_group_that_lists_it() {
-    let dir = TempDir::new("page-group");
-    dir.file(
-        "dkt.toml",
-        "[site]\ntitle = \"T\"\nbase_url = \"https://example.com/t\"\n\n[[section]]\nname = \"docs\"\ndir = \"site\"\n\n[[page]]\nsrc = \"OUTSIDE.md\"\nsection = \"docs\"\ngroup = \"Start\"\n\n[[page]]\nsrc = \"SECURITY.md\"\nsection = \"docs\"\ngroup = \"Project\"\nurl = \"/docs/security/\"\n",
+fn the_side_menu_opens_the_branch_of_the_page() {
+    let dir = TempDir::new("section-branch");
+    tree_site(&dir, "");
+    let out = build(&dir, &[]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let page = dir.read("public/docs/start/overview/index.html");
+    let menu = side(&page);
+    let overview = menu.find("/t/docs/start/overview/").expect("overview");
+    let install = menu.find("/t/docs/start/install/").expect("install");
+    let deep = menu.find("/t/docs/start/deep/").expect("deep");
+    let guides = menu.find("/t/docs/guides/").expect("guides");
+    assert!(
+        overview < install && install < deep && deep < guides,
+        "{menu}"
     );
-    dir.file("site/01-start/a.md", "# A\n\nlede\n");
+    assert!(
+        !menu.contains("/t/docs/start/deep/x/"),
+        "a page off the branch is closed: {menu}"
+    );
+    assert!(
+        !menu.contains("/t/docs/guides/a/"),
+        "another top page is closed: {menu}"
+    );
+    let page = dir.read("public/docs/start/deep/index.html");
+    let menu = side(&page);
+    assert!(
+        menu.contains("href=\"/t/docs/start/deep/x/\""),
+        "the children of the page are open: {menu}"
+    );
+    assert!(menu.contains("/t/docs/start/install/"), "{menu}");
+    let page = dir.read("public/docs/start/deep/x/index.html");
+    let menu = side(&page);
+    assert!(
+        menu.contains("href=\"/t/docs/start/deep/x/\" title=\"X\" aria-current=\"page\""),
+        "{menu}"
+    );
+    assert!(!menu.contains("/t/docs/guides/a/"), "{menu}");
+}
+
+#[test]
+fn the_pager_follows_the_tree_depth_first() {
+    let dir = TempDir::new("section-pager");
+    tree_site(&dir, "");
+    let out = build(&dir, &[]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let order = [
+        "start",
+        "start/overview",
+        "start/install",
+        "start/deep",
+        "start/deep/x",
+        "guides",
+        "guides/overview",
+        "guides/a",
+    ];
+    for (at, page) in order.iter().enumerate() {
+        let html = dir.read(&format!("public/docs/{page}/index.html"));
+        let (prev, next) = pager(&html);
+        let want = |k: Option<usize>| {
+            k.and_then(|k| order.get(k))
+                .map(|p| format!("/t/docs/{p}/"))
+        };
+        assert_eq!(prev, want(at.checked_sub(1)), "previous of {page}");
+        assert_eq!(next, want(Some(at + 1)), "next of {page}");
+    }
+}
+
+#[test]
+fn a_document_outside_the_folder_sits_under_the_page_of_its_address() {
+    let dir = TempDir::new("page-tree");
+    tree_site(
+        &dir,
+        "\n[[page]]\nsrc = \"OUTSIDE.md\"\nsection = \"docs\"\n\n[[page]]\nsrc = \"SECURITY.md\"\nsection = \"docs\"\nurl = \"/docs/start/security/\"\n",
+    );
     dir.file("OUTSIDE.md", "# Outside\n\nlede\n");
     dir.file("SECURITY.md", "# Security\n\nlede\n");
     let out = build(&dir, &[]);
     assert!(out.status.success(), "{}", stderr(&out));
-    let page = dir.read("public/docs/a/index.html");
-    let a = page.find("/t/docs/a/").expect("a");
-    let outside = page.find("/t/docs/outside/").expect("outside");
-    let security = page.find("/t/docs/security/").expect("security");
-    assert!(a < outside && outside < security, "{page}");
-    let start = page.find("Start").expect("the folder group");
-    let project = page.find("Project").expect("the named group");
-    assert!(start < outside && outside < project, "{page}");
+    let page = dir.read("public/docs/start/index.html");
+    let menu = side(&page);
+    let deep = menu.find("/t/docs/start/deep/").expect("deep");
+    let security = menu.find("/t/docs/start/security/").expect("security");
+    let guides = menu.find("/t/docs/guides/").expect("guides");
+    let outside = menu.find("/t/docs/outside/").expect("outside");
+    assert!(
+        deep < security && security < guides && guides < outside,
+        "{menu}"
+    );
+}
+
+#[test]
+fn a_group_in_the_properties_stops_the_build() {
+    let dir = TempDir::new("group-refused");
+    tree_site(
+        &dir,
+        "\n[[section.group]]\ntitle = \"Start\"\npages = [\"site/01-start/*.md\"]\n",
+    );
+    let out = build(&dir, &[]);
+    assert!(!out.status.success());
+    assert!(
+        stderr(&out).contains("[[section]] has no key `group`"),
+        "{}",
+        stderr(&out)
+    );
+    tree_site(
+        &dir,
+        "\n[[page]]\nsrc = \"OUTSIDE.md\"\nsection = \"docs\"\ngroup = \"Start\"\n",
+    );
+    dir.file("OUTSIDE.md", "# Outside\n");
+    let out = build(&dir, &[]);
+    assert!(!out.status.success());
+    assert!(
+        stderr(&out).contains("[[page]] has no key `group`"),
+        "{}",
+        stderr(&out)
+    );
+}
+
+#[test]
+fn a_folder_with_documents_and_no_index_stops_the_build() {
+    let dir = TempDir::new("no-index");
+    tree_site(&dir, "");
+    dir.file("site/03-loose/a.md", "# A\n");
+    dir.file("site/04-media/a.mp3", "a");
+    let out = build(&dir, &[]);
+    assert!(!out.status.success());
+    assert!(stderr(&out).contains("site/03-loose"), "{}", stderr(&out));
+    assert!(!stderr(&out).contains("04-media"), "{}", stderr(&out));
 }
 
 #[test]

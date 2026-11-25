@@ -9,9 +9,9 @@ use std::path::Path;
 
 use anyhow::{Context, Result, bail};
 
-/// The keys whose text is a path of a tree: the document of a table, its pattern, the list of
-/// documents of a group, and the folder and the index document of a section.
-const PATH_KEYS: [&str; 5] = ["src", "glob", "pages", "index", "dir"];
+/// The keys whose text is a path of a tree: the document of a table, its pattern, and the folder
+/// and the index document of a section.
+const PATH_KEYS: [&str; 4] = ["src", "glob", "index", "dir"];
 
 /// A name of a tree is 2 characters or more of lower case letters, digits, `-` and `_`, and begins with a letter.
 /// A single letter would be read as the drive of a path.
@@ -68,13 +68,6 @@ fn walk(value: &mut toml::Value, paths: &BTreeMap<String, String>) {
                 match inner {
                     toml::Value::String(text) if PATH_KEYS.contains(&key.as_str()) => {
                         *text = replaced(text, paths);
-                    }
-                    toml::Value::Array(list) if PATH_KEYS.contains(&key.as_str()) => {
-                        for item in list.iter_mut() {
-                            if let toml::Value::String(text) = item {
-                                *text = replaced(text, paths);
-                            }
-                        }
                     }
                     other => walk(other, paths),
                 }
@@ -164,7 +157,7 @@ pub fn trees(config: &Path, overrides: &[String]) -> Vec<std::path::PathBuf> {
 mod tests {
     use super::*;
 
-    const SITE: &str = "[[source]]\nname = \"soups\"\npath = \".src/soups\"\n\n[[page]]\nsrc = \"soups:docs/a.md\"\ntitle = \"soups: a\"\n\n[[section]]\nname = \"s\"\npages = [\"soups:docs/b.md\", \"other.md\"]\n";
+    const SITE: &str = "[[source]]\nname = \"soups\"\npath = \".src/soups\"\n\n[[page]]\nsrc = \"soups:docs/a.md\"\ntitle = \"soups: a\"\n\n[[section]]\nname = \"s\"\nindex = \"soups:docs/b.md\"\n\n[[page]]\nsrc = \"other.md\"\n";
 
     #[test]
     fn the_pattern_of_a_page_may_name_a_tree() {

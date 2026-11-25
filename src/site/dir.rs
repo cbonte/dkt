@@ -3,7 +3,10 @@
 //! The key `dir` of `[site]` names the folder of a site: its `index.md` is the home page,
 //! and each subfolder is a section.
 //! The key `dir` of a `[[section]]` names a folder of documents.
-//! Its subfolders are the groups of the section, and its documents are the pages, in the order of their names.
+//! Its documents are the pages of the section, in the order of their names.
+//! A subfolder with an index document is a page, at any depth, and its documents are the pages below it.
+//! A subfolder with documents and no index document stops the build.
+//! The address of a page is its path from the folder of the section, below the address of the section.
 //! A number and a hyphen in front of a name set the order and are left out of the address.
 //! The section has a side menu and a pager unless it says otherwise.
 
@@ -13,7 +16,7 @@ use anyhow::{Context, Result, bail};
 
 use super::lang;
 
-/// The names of the document of a folder that gives its title, and the index page of a section.
+/// The names of the index document of a folder: the index page of a section, or the page of a subfolder.
 const INDEX: [&str; 2] = ["index.md", "readme.md"];
 
 /// A name without the number and the hyphen that order it.
@@ -132,15 +135,59 @@ fn stem(file: &str) -> String {
     clean(file.strip_suffix(".md").unwrap_or(file)).to_lowercase()
 }
 
-fn page(src: String, section: &str, file: &str) -> toml::Value {
+/// The table of a page of a section, at the path `at` below the address of the section.
+fn page(src: String, section: &str, at: &str) -> toml::Value {
     let mut table = toml::Table::new();
     table.insert("src".into(), src.into());
     table.insert("section".into(), section.into());
-    table.insert("url".into(), format!("/{section}/{}/", stem(file)).into());
+    table.insert("url".into(), format!("/{section}/{at}").into());
     table.into()
 }
 
-/// The tables that a section with a `dir` stands for: its pages, its groups and its index.
+/// Whether a folder holds a `.md` file in itself.
+fn holds_md(dir: &Path) -> Result<bool> {
+    Ok(list(dir)?
+        .iter()
+        .any(|(name, path)| path.is_file() && name.to_lowercase().ends_with(".md")))
+}
+
+/// The pages of the folder `here`, written `src` in the properties, at the path `at` below the
+/// address of the section, in the order of their names.
+/// A subfolder with an index document is a page, and the pages below it follow it.
+/// A subfolder with documents and no index document stops the build.
+fn pages_of(
+    here: &Path,
+    src: &str,
+    at: &str,
+    section: &str,
+    codes: &[String],
+    pages: &mut Vec<toml::Value>,
+) -> Result<()> {
+    let files = documents(here, codes)?;
+    for (name, path) in list(here)? {
+        if files.contains(&name) {
+            let url = format!("{at}{}/", stem(&name));
+            pages.push(page(format!("{src}/{name}"), section, &url));
+            continue;
+        }
+        if !path.is_dir() {
+            continue;
+        }
+        let src = format!("{src}/{name}");
+        let at = format!("{at}{}/", clean(&name).to_lowercase());
+        match index_of(&path)? {
+            Some(index) => pages.push(page(format!("{src}/{index}"), section, &at)),
+            None if holds_md(&path)? => bail!(
+                "the folder {src} holds documents and no index.md: write its index.md, which is the page of the folder"
+            ),
+            None => {}
+        }
+        pages_of(&path, &src, &at, section, codes, pages)?;
+    }
+    Ok(())
+}
+
+/// The tables that a section with a `dir` stands for: its index and its pages, at any depth.
 fn tables(
     section: &mut toml::Table,
     root: &Path,
@@ -177,36 +224,7 @@ fn tables(
             section.insert("description".into(), text.into());
         }
     }
-    for file in documents(&here, codes)? {
-        pages.push(page(format!("{dir}/{file}"), &name, &file));
-    }
-    let mut groups: Vec<toml::Value> = Vec::new();
-    for (folder, path) in list(&here)? {
-        if !path.is_dir() {
-            continue;
-        }
-        let files = documents(&path, codes)?;
-        if files.is_empty() {
-            continue;
-        }
-        let title = index_of(&path)?
-            .and_then(|file| heading(&path.join(file)))
-            .unwrap_or_else(|| humanize(&folder));
-        let mut srcs: Vec<toml::Value> = Vec::new();
-        for file in files {
-            let src = format!("{dir}/{folder}/{file}");
-            srcs.push(src.clone().into());
-            pages.push(page(src, &name, &file));
-        }
-        let mut group = toml::Table::new();
-        group.insert("title".into(), title.into());
-        group.insert("pages".into(), srcs.into());
-        groups.push(group.into());
-    }
-    if !groups.is_empty() {
-        section.insert("group".into(), groups.into());
-    }
-    Ok(())
+    pages_of(&here, &dir, "", &name, codes, pages)
 }
 
 /// The table `key` of the properties, made when it is missing.
@@ -409,7 +427,7 @@ fn navs(doc: &mut toml::Table, top: &[Top]) -> Result<()> {
     Ok(())
 }
 
-/// The properties text with the pages, the groups and the menu entries of the sections that have a `dir`.
+/// The properties text with the pages and the menu entries of the sections that have a `dir`.
 pub fn expand(text: String, config: &Path) -> Result<String> {
     let Ok(mut doc) = text.parse::<toml::Table>() else {
         return Ok(text);
@@ -531,6 +549,7 @@ mod tests {
         std::fs::write(site.join("img/a.png"), "a").unwrap();
         std::fs::write(site.join("img/raw/b.png"), "b").unwrap();
         std::fs::write(site.join("guide/deep/a.md"), "# A\n").unwrap();
+        std::fs::write(site.join("guide/deep/index.md"), "# Deep\n").unwrap();
         std::fs::write(site.join("media/c.mp3"), "c").unwrap();
         let text = "[site]\ndir = \"site\"\n\n[[section]]\nname = \"media\"\n".to_string();
         let out: toml::Table = expand(text, &root.join("dkt.toml"))
@@ -551,6 +570,84 @@ mod tests {
             .map(|n| n["url"].as_str().unwrap())
             .collect();
         assert!(!navs.contains(&"/img/"), "{navs:?}");
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// The pages that the section `docs` of the folder `site` below `root` stands for, as (src, url).
+    fn section_pages(root: &Path) -> Result<Vec<(String, String)>> {
+        let text = "[[section]]\nname = \"docs\"\ndir = \"site\"\n".to_string();
+        let out: toml::Table = expand(text, &root.join("dkt.toml"))?.parse().unwrap();
+        Ok(out["page"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| {
+                (
+                    p["src"].as_str().unwrap().to_string(),
+                    p["url"].as_str().unwrap().to_string(),
+                )
+            })
+            .collect())
+    }
+
+    #[test]
+    fn a_subfolder_with_an_index_is_a_page_at_its_full_path() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/dir-tree");
+        let _ = std::fs::remove_dir_all(&root);
+        let site = root.join("site");
+        std::fs::create_dir_all(site.join("02-apis/01-deep/img")).unwrap();
+        std::fs::create_dir_all(site.join("03-other/disponibilite")).unwrap();
+        std::fs::write(site.join("index.md"), "# Docs\n").unwrap();
+        std::fs::write(site.join("01-start.md"), "# Start\n").unwrap();
+        std::fs::write(site.join("02-apis/index.md"), "# APIs\n").unwrap();
+        std::fs::write(site.join("02-apis/03-disponibilite.md"), "# D\n").unwrap();
+        std::fs::write(site.join("02-apis/01-deep/README.md"), "# Deep\n").unwrap();
+        std::fs::write(site.join("02-apis/01-deep/x.md"), "# X\n").unwrap();
+        std::fs::write(site.join("02-apis/01-deep/img/a.png"), "a").unwrap();
+        std::fs::write(site.join("03-other/index.md"), "# Other\n").unwrap();
+        std::fs::write(site.join("03-other/disponibilite/index.md"), "# D\n").unwrap();
+        let pages = section_pages(&root).unwrap();
+        let pages: Vec<(&str, &str)> = pages
+            .iter()
+            .map(|(s, u)| (s.as_str(), u.as_str()))
+            .collect();
+        assert_eq!(
+            pages,
+            [
+                ("site/01-start.md", "/docs/start/"),
+                ("site/02-apis/index.md", "/docs/apis/"),
+                ("site/02-apis/01-deep/README.md", "/docs/apis/deep/"),
+                ("site/02-apis/01-deep/x.md", "/docs/apis/deep/x/"),
+                (
+                    "site/02-apis/03-disponibilite.md",
+                    "/docs/apis/disponibilite/"
+                ),
+                ("site/03-other/index.md", "/docs/other/"),
+                (
+                    "site/03-other/disponibilite/index.md",
+                    "/docs/other/disponibilite/"
+                ),
+            ]
+        );
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn a_subfolder_with_documents_and_no_index_stops_the_build() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/dir-no-index");
+        let _ = std::fs::remove_dir_all(&root);
+        let site = root.join("site");
+        std::fs::create_dir_all(site.join("02-apis")).unwrap();
+        std::fs::create_dir_all(site.join("media")).unwrap();
+        std::fs::write(site.join("a.md"), "# A\n").unwrap();
+        std::fs::write(site.join("media/a.mp3"), "a").unwrap();
+        assert!(
+            section_pages(&root).is_ok(),
+            "a folder of assets is left out"
+        );
+        std::fs::write(site.join("02-apis/b.md"), "# B\n").unwrap();
+        let error = section_pages(&root).unwrap_err().to_string();
+        assert!(error.contains("site/02-apis"), "{error}");
         std::fs::remove_dir_all(&root).ok();
     }
 

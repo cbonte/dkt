@@ -206,6 +206,43 @@ fn a_page_is_a_fragment_that_the_manifest_lists() {
 }
 
 #[test]
+fn the_menu_of_the_manifest_follows_the_tree_of_a_section() {
+    let dir = TempDir::new("tree");
+    dir.file(
+        "dkt.toml",
+        "[site]\ntitle = \"Help\"\ntheme = \"embed\"\nbase_url = \"https://app.example.org/help\"\n\n[[section]]\nname = \"start\"\ntitle = \"Get started\"\ndir = \"docs\"\n",
+    );
+    dir.file("docs/01-a.md", "# A\n\nText.\n");
+    dir.file("docs/02-apis/index.md", "# APIs\n\nText.\n");
+    dir.file("docs/02-apis/01-deep/index.md", "# Deep\n\nText.\n");
+    dir.file("docs/02-apis/01-deep/x.md", "# X\n\nText.\n");
+    dir.file("docs/02-apis/02-b.md", "# B\n\nText.\n");
+    let out = dkt(&dir.0, &["site", "-o", "out"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let manifest = dir.json("out/manifest.json");
+    let nav = &manifest["nav"][0];
+    let urls = |entry: &Value| -> Vec<String> {
+        entry["children"]
+            .as_array()
+            .expect("children")
+            .iter()
+            .map(|c| c["url"].as_str().expect("a url").to_string())
+            .collect()
+    };
+    assert_eq!(urls(nav), ["/start/a/", "/start/apis/"]);
+    let apis = &nav["children"][1];
+    assert_eq!(urls(apis), ["/start/apis/deep/", "/start/apis/b/"]);
+    assert_eq!(urls(&apis["children"][0]), ["/start/apis/deep/x/"]);
+    assert!(nav["children"][0].get("children").is_none());
+    let section = dir.read("out/start/fragment.html");
+    assert!(section.contains("href=\"/help/start/apis/\""), "{section}");
+    assert!(
+        !section.contains("href=\"/help/start/apis/b/\""),
+        "the section lists its top pages: {section}"
+    );
+}
+
+#[test]
 fn the_files_are_the_scoped_style_and_the_scripts_with_no_name_a_host_skips() {
     let dir = TempDir::new("files");
     site(&dir);

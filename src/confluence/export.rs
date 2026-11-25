@@ -1,6 +1,6 @@
 //! The pages of a site in the storage format, with their attachments and a manifest.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -178,6 +178,37 @@ fn merge_indexes(pages: &mut Vec<Page>, sections: &[site::SectionInfo]) {
     }
 }
 
+/// The pages with each one after its parent, in the order given otherwise.
+/// A page whose parent comes later moves to the place right after it.
+fn parents_first(pages: Vec<Page>) -> Vec<Page> {
+    fn emit(
+        page: Page,
+        out: &mut Vec<Page>,
+        placed: &mut HashSet<String>,
+        waiting: &mut HashMap<String, Vec<Page>>,
+    ) {
+        let id = page.id.clone();
+        out.push(page);
+        placed.insert(id.clone());
+        for child in waiting.remove(&id).unwrap_or_default() {
+            emit(child, out, placed, waiting);
+        }
+    }
+    let ids: HashSet<String> = pages.iter().map(|p| p.id.clone()).collect();
+    let mut out = Vec::with_capacity(pages.len());
+    let mut placed: HashSet<String> = HashSet::new();
+    let mut waiting: HashMap<String, Vec<Page>> = HashMap::new();
+    for page in pages {
+        match page.parent.clone() {
+            Some(parent) if ids.contains(&parent) && !placed.contains(&parent) => {
+                waiting.entry(parent).or_default().push(page);
+            }
+            _ => emit(page, &mut out, &mut placed, &mut waiting),
+        }
+    }
+    out
+}
+
 fn slug(text: &str) -> String {
     let mut out = String::new();
     for c in text.chars() {
@@ -231,16 +262,17 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
         }
     }
     let mut pages: Vec<Page> = Vec::new();
-    for section in &layout.sections {
-        let Some(weight) = layout
+    // The sections come before the top pages, in the order of the site.
+    let first = -(layout.sections.len() as i64);
+    for (place, section) in layout.sections.iter().enumerate() {
+        if !layout
             .sources
             .iter()
-            .filter(|s| s.section.as_deref() == Some(&section.name))
-            .map(|s| s.weight)
-            .min()
-        else {
+            .any(|s| s.section.as_deref() == Some(&section.name))
+        {
             continue;
-        };
+        }
+        let weight = first + place as i64;
         let mut body = String::new();
         for name in &section.cond {
             body.push_str(&super::panel_open(
@@ -353,7 +385,11 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
             width,
             id,
             title: source.title.clone(),
-            parent: source.section.as_ref().map(|s| format!("section:{s}")),
+            parent: match (&source.parent, &source.section) {
+                (Some(parent), _) => Some(format!("page:{parent}")),
+                (None, Some(section)) => Some(format!("section:{section}")),
+                (None, None) => None,
+            },
             weight: source.weight,
             body_file: String::new(),
             hash: String::new(),
@@ -368,12 +404,10 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
         if let Some(parent) = &page.parent
             && !known.contains(parent)
         {
-            bail!(
-                "{} sits in the section {parent}, which the site lacks",
-                page.id
-            );
+            bail!("{} sits under {parent}, which the site lacks", page.id);
         }
     }
+    let mut pages = parents_first(pages);
     let mut seen: HashMap<&str, &str> = HashMap::new();
     for page in &pages {
         if let Some(other) = seen.insert(&page.title, &page.id) {
@@ -511,6 +545,41 @@ mod tests {
             "Page generated from {path}. Edit the source, not this page."
         );
         assert_eq!(banner_sentence("de"), banner_sentence("en"));
+    }
+
+    #[test]
+    fn a_page_comes_after_its_parent() {
+        let page = |id: &str, parent: Option<&str>| Page {
+            id: id.to_string(),
+            title: id.to_string(),
+            parent: parent.map(str::to_string),
+            weight: 0,
+            body_file: String::new(),
+            body: String::new(),
+            hash: String::new(),
+            content: String::new(),
+            labels: Vec::new(),
+            width: None,
+            attachments: Vec::new(),
+        };
+        let pages = vec![
+            page("section:s", None),
+            page("page:a/x.md", Some("page:a/index.md")),
+            page("page:b.md", Some("section:s")),
+            page("page:a/index.md", Some("section:s")),
+            page("page:c.md", None),
+        ];
+        let ids: Vec<String> = parents_first(pages).into_iter().map(|p| p.id).collect();
+        assert_eq!(
+            ids,
+            [
+                "section:s",
+                "page:b.md",
+                "page:a/index.md",
+                "page:a/x.md",
+                "page:c.md"
+            ]
+        );
     }
 
     #[test]

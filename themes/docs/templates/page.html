@@ -1,16 +1,14 @@
-{# A page of a section: the other pages of the section on the left when it asks for a sidebar, the headings on the right. #}
+{# A page of a section: the tree of the section on the left when it asks for a sidebar, open along the branch of the page, the headings on the right. #}
 {% extends "base.html" %}
 {% set sec = site.sections[page.section] if page.section else none %}
-{% block navextra %}{% if sec and sec.sidebar %}{% set bar = nav | map(attribute="url") | list %}{% set rest = sec.pages | rejectattr("url", "in", bar) | list %}{% if rest %}<div class="nav-section"><b>{{ sec.title }}</b>
-{% if sec.groups %}{% for g in sec.groups %}{% set mine = g.pages | rejectattr("url", "in", bar) | list %}{% if mine %}<b class="group"{% if g["if"] %} data-dkt-if="{{ g["if"] }}"{% endif %}>{{ g.title }}</b>{% for p in mine %}<a href="{{ p.url }}" title="{{ p.nav_title }}"{% if p["if"] %} data-dkt-if="{{ p["if"] }}"{% endif %}{% if p.url == page.url %} aria-current="page"{% endif %}>{{ p.nav_title }}</a>{% endfor %}{% endif %}{% endfor %}
-{% else %}{% for p in rest %}<a href="{{ p.url }}" title="{{ p.nav_title }}"{% if p["if"] %} data-dkt-if="{{ p["if"] }}"{% endif %}{% if p.url == page.url %} aria-current="page"{% endif %}>{{ p.nav_title }}</a>{% endfor %}{% endif %}</div>{% endif %}{% endif %}{% endblock %}
+{% block navextra %}{% if sec and sec.sidebar %}{% set bar = nav | map(attribute="url") | list %}{% set rest = sec.tree | rejectattr("url", "in", bar) | list %}{% if rest %}<div class="nav-section"><b>{{ sec.title }}</b>
+{% for p in rest recursive %}<a href="{{ p.url }}" title="{{ p.nav_title }}"{% if p["if"] %} data-dkt-if="{{ p["if"] }}"{% endif %}{% if p.url == page.url %} aria-current="page"{% endif %}>{{ p.nav_title }}</a>{% if p.children and p.url in page.trail %}<div class="branch">{{ loop(p.children) }}</div>{% endif %}{% endfor %}</div>{% endif %}{% endif %}{% endblock %}
 {% block main %}
 {% set toc = page.headings | rejectattr("tab") | selectattr("level", "in", [2, 3]) | list %}
 <div class="layout{% if sec and sec.sidebar %} has-side{% endif %}">
 {% if sec and sec.sidebar %}
 <aside class="side">{% include "partials/side-top.html" %}<b>{{ sec.title }}</b>
-{% if sec.groups %}{% for g in sec.groups %}<b class="group"{% if g["if"] %} data-dkt-if="{{ g["if"] }}"{% endif %}>{{ g.title }}</b>{% for p in g.pages %}<a href="{{ p.url }}" title="{{ p.nav_title }}"{% if p["if"] %} data-dkt-if="{{ p["if"] }}"{% endif %}{% if p.url == page.url %} aria-current="page"{% endif %}>{{ p.nav_title }}</a>{% endfor %}{% endfor %}
-{% else %}{% for p in sec.pages %}<a href="{{ p.url }}" title="{{ p.nav_title }}"{% if p["if"] %} data-dkt-if="{{ p["if"] }}"{% endif %}{% if p.url == page.url %} aria-current="page"{% endif %}>{{ p.nav_title }}</a>{% endfor %}{% endif %}</aside>
+{% for p in sec.tree recursive %}<a href="{{ p.url }}" title="{{ p.nav_title }}"{% if p["if"] %} data-dkt-if="{{ p["if"] }}"{% endif %}{% if p.url == page.url %} aria-current="page"{% endif %}>{{ p.nav_title }}</a>{% if p.children and p.url in page.trail %}<div class="branch">{{ loop(p.children) }}</div>{% endif %}{% endfor %}</aside>
 {% endif %}
 <main class="prose dkt">
 {% if sec %}<div class="crumbs">{{ sec.title }} <span aria-hidden="true">/</span> {{ page.nav_title }}</div>{% endif %}

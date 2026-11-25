@@ -397,3 +397,104 @@ fn a_table_takes_the_widths_of_its_columns_on_confluence_cloud_only() {
     let datacenter = body("kind = \"datacenter\"", "");
     assert!(datacenter.contains("<table><tbody>\n"), "{datacenter}");
 }
+
+#[test]
+fn a_page_sits_under_the_page_of_its_folder() {
+    let dir = TempDir::new("tree");
+    dir.file(
+        "dkt.toml",
+        b"[site]\ntitle = \"T\"\n\n[[section]]\nname = \"guide\"\ntitle = \"Guide\"\ndir = \"docs\"\n",
+    );
+    dir.file("docs/index.md", b"# Guide\n\nThe guide.\n");
+    dir.file("docs/01-start.md", b"# Start\n\nText.\n");
+    dir.file(
+        "docs/02-apis/index.md",
+        b"# APIs\n\n```mermaid\nflowchart LR\n  A --> B\n```\n",
+    );
+    dir.file("docs/02-apis/01-deep/index.md", b"# Deep\n\nText.\n");
+    dir.file("docs/02-apis/01-deep/x.md", b"# X\n\nText.\n");
+    dir.file(
+        "docs/02-apis/03-disponibilite.md",
+        b"# Availability\n\nText.\n",
+    );
+    let out = dir.path("out");
+    let run = export(&dir, &out);
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let manifest = manifest(&out);
+    let pages = manifest["pages"].as_array().expect("pages");
+    let parent = |id: &str| {
+        pages
+            .iter()
+            .find(|p| p["id"] == id)
+            .unwrap_or_else(|| panic!("no page {id}"))["parent"]
+            .clone()
+    };
+    assert_eq!(parent("page:docs/01-start.md"), "section:guide");
+    assert_eq!(parent("page:docs/02-apis/index.md"), "section:guide");
+    assert_eq!(
+        parent("page:docs/02-apis/01-deep/index.md"),
+        "page:docs/02-apis/index.md"
+    );
+    assert_eq!(
+        parent("page:docs/02-apis/01-deep/x.md"),
+        "page:docs/02-apis/01-deep/index.md"
+    );
+    assert_eq!(
+        parent("page:docs/02-apis/03-disponibilite.md"),
+        "page:docs/02-apis/index.md"
+    );
+    let ids: Vec<&str> = pages.iter().map(|p| p["id"].as_str().unwrap()).collect();
+    for page in pages {
+        if let Some(up) = page["parent"].as_str() {
+            let at = ids.iter().position(|id| *id == up).expect("a parent");
+            let me = ids.iter().position(|id| *id == page["id"]).unwrap();
+            assert!(at < me, "{} comes after its parent: {ids:?}", page["id"]);
+        }
+    }
+    let apis = pages
+        .iter()
+        .find(|p| p["id"] == "page:docs/02-apis/index.md")
+        .unwrap();
+    assert_eq!(apis["title"], "APIs");
+    assert!(
+        apis["attachments"][0]["name"]
+            .as_str()
+            .is_some_and(|n| n.ends_with(".svg")),
+        "{apis}"
+    );
+    let body = dir.read(&format!("out/{}", apis["body_file"].as_str().unwrap()));
+    assert!(!body.contains("ac:name=\"children\""), "{body}");
+}
+
+#[test]
+fn the_sections_keep_the_order_of_their_folders() {
+    let dir = TempDir::new("order");
+    dir.file(
+        "dkt.toml",
+        b"[site]\ntitle = \"T\"\ndir = \"docs\"\n\n[confluence]\nspace = \"X\"\n",
+    );
+    dir.file("docs/index.md", b"# Home\n");
+    dir.file("docs/01-zeta/index.md", b"# Zeta\n");
+    dir.file("docs/01-zeta/a.md", b"# A\n");
+    dir.file("docs/02-alpha/index.md", b"# Alpha\n");
+    dir.file("docs/02-alpha/b.md", b"# B\n");
+    let out = dir.path("out");
+    let run = export(&dir, &out);
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let pages = manifest(&out)["pages"].as_array().unwrap().clone();
+    let weight = |id: &str| {
+        pages.iter().find(|p| p["id"] == id).unwrap()["weight"]
+            .as_i64()
+            .unwrap()
+    };
+    assert!(weight("section:zeta") < weight("section:alpha"));
+    assert!(weight("section:alpha") < weight("page:docs/index.md"));
+}

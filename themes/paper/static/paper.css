@@ -50,6 +50,8 @@ code { font: 0.82em var(--mono); background: var(--code); padding: 1px 5px; bord
 .index { list-style: none; padding: 0; margin: 0 0 20px; }
 .index li { padding: 10px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; }
 .index span { color: var(--muted); font-size: 16px; }
+.index ul { list-style: none; margin: 6px 0 0; padding: 0 0 0 20px; }
+.index li li:last-child { border-bottom: 0; }
 .more { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 44px; padding-top: 18px; border-top: 1px solid var(--line); font: 500 14px var(--sans); }
 footer { padding-bottom: 36px; color: var(--muted); font: 13.5px var(--sans); }
 @media (max-width: 600px) {

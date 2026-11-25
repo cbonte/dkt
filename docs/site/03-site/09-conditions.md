@@ -187,7 +187,7 @@ Every theme, `embed` included, writes the conditions of what it keeps.
 | a page of a theme with pages          | `data-dkt-if` on its `html` element                                                   |
 | an entry of a menu, a list or a pager | `data-dkt-if` on the element of the entry                                             |
 
-A template reads the list of a page, a section, a group or a heading as `if`, the names separated by spaces.  
+A template reads the list of a page, a section or a heading as `if`, the names separated by spaces.  
 A template of a theme of its own writes it as `data-dkt-if` on the element that shows the entry.  
 dkt adds `data-dkt-if` to a link to a page with conditions that a template wrote without it.
 

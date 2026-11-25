@@ -262,8 +262,11 @@ update    body, width  Pies (page:docs/pies.md)
 ```
 
 A section is a page that lists its children.  
-A page is written under the page of its section.  
-Siblings follow their `weight`, then their title.
+A page is written under the page above it in the [tree of its section](../03-site/01-properties.md#the-tree-of-a-section).  
+A top page of a section is written under the page of its section.  
+The page of a folder is the body of its `index.md`, with no list of its children.  
+Siblings follow their `weight`, then their title.  
+The sections come before the top pages, in the order of the site: the order of their folders, or of their `[[section]]` tables.
 
 `push` writes the pages, the attachments that changed, the labels, the width and the order of the siblings.  
 It writes nothing for a page that is unchanged.  
@@ -363,7 +366,8 @@ It makes no request.
 | In the site                      | In Confluence                        |
 | -------------------------------- | ------------------------------------ |
 | a section                        | a page with a list of its children   |
-| a page of a section              | a child of the page of the section   |
+| a top page of a section          | a child of the page of the section   |
+| a page below another page        | a child of that page                 |
 | a page outside any section       | a page under the root                |
 | a link to another document       | a link to its page, with its anchor  |
 | a link to a file the site lacks  | its text, and a warning              |

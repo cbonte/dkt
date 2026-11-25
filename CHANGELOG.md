@@ -74,6 +74,7 @@
 - haproxy: write the places that a keyword is usable in as a table.
 - haproxy: put a sign before yes and no in the table of the sections of a keyword.
 - html: set a single-edge source of another subgraph beside its target.
+- site: make each subfolder of a section a page with its index.md, at any depth.
 
 ## Fixed
 
@@ -93,6 +94,7 @@
 ## Removed
 
 - site: remove the figures table and the name of a figure, which a src replaces.
+- site: remove the groups of a section, which the tree of its folders replaces.
 
 # 0.3.0 - 2026-11-01
 

@@ -85,18 +85,20 @@ These values of `[data]` are read:
 A template is a Jinja file in the `templates` directory.  
 It can extend and include the others.
 
-| Name       | Value                                                                                                                         |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `site`     | `title`, `description`, `base_url`, `base_path`, `root_path`, `lang`, `search`, `nav` and `sections`                          |
-| `sections` | by name: `title`, `description`, `url`, `sidebar` and `pages`, in order                                                       |
-| `nav`      | the menu for the page being drawn, each entry with `name`, `url` and `current`                                                |
-| `page`     | `title`, `description`, `content`, `rest`, `headings`, `path`, `url`, `section`, `nav_title`, `weight`, `updated`, `reviewed` |
-| `section`  | on an index page, the section it lists                                                                                        |
-| `data`     | the `[data]` table                                                                                                            |
-| `languages` | the same page in each language of the site, each with `code`, `name`, `url`, `current` and `missing`, none with 1 language    |
-| `t`        | a function: `t("Next")` gives the word in the language of the page, or the English text without one                           |
+| Name        | Value                                                                                                                                  |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `site`      | `title`, `description`, `base_url`, `base_path`, `root_path`, `lang`, `search`, `nav` and `sections`                                   |
+| `sections`  | by name: `title`, `description`, `url`, `sidebar`, `pager`, `pages` in depth-first order, and `tree`, the top pages                    |
+| `nav`       | the menu for the page being drawn, each entry with `name`, `url` and `current`                                                         |
+| `page`      | `title`, `description`, `content`, `rest`, `headings`, `path`, `url`, `section`, `trail`, `nav_title`, `weight`, `updated`, `reviewed` |
+| `section`   | on an index page, the section it lists                                                                                                 |
+| `data`      | the `[data]` table                                                                                                                     |
+| `languages` | the same page in each language of the site, each with `code`, `name`, `url`, `current` and `missing`, none with 1 language             |
+| `t`         | a function: `t("Next")` gives the word in the language of the page, or the English text without one                                    |
 
 Each entry of `pages` has `title`, `nav_title`, `description`, `url`, `weight` and `section`.  
+Each entry of `tree` has them too, with `children`, the pages below it.  
+`page.trail` lists the addresses of the pages above the page and its own, as [The tree of a section](01-properties.md#the-tree-of-a-section) tells.  
 The content is HTML already, so it is not escaped.  
 Everything else is, except the slash.
 

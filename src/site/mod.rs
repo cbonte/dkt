@@ -466,6 +466,8 @@ struct PageLink {
     if_attr: String,
     #[serde(skip)]
     cond: Vec<String>,
+    /// The pages below it in the tree of its section, empty in a flat list.
+    children: Vec<PageLink>,
 }
 
 #[derive(Serialize)]
@@ -482,36 +484,15 @@ struct SectionView {
     title: String,
     description: String,
     url: String,
+    /// The pages of the section in the depth-first order of its tree.
     pages: Vec<PageLink>,
-    groups: Vec<GroupView>,
+    /// The pages directly below the index page of the section, each with the pages below it.
+    tree: Vec<PageLink>,
     /// The names a reader needs to see the section: those of its index page.
     #[serde(rename = "if")]
     if_attr: String,
     #[serde(skip)]
     cond: Vec<String>,
-}
-
-#[derive(Serialize)]
-struct GroupView {
-    title: String,
-    pages: Vec<PageLink>,
-    /// The names that every page of the group needs, space separated.
-    #[serde(rename = "if")]
-    if_attr: String,
-    #[serde(skip)]
-    cond: Vec<String>,
-}
-
-/// The names that every list holds.
-fn common(lists: &[&[String]]) -> Vec<String> {
-    match lists.split_first() {
-        None => Vec::new(),
-        Some((first, rest)) => first
-            .iter()
-            .filter(|n| rest.iter().all(|l| l.contains(n)))
-            .cloned()
-            .collect(),
-    }
 }
 
 /// Whether the document `src` is named by `pattern`, an exact path or one with a single `*`.
@@ -527,74 +508,83 @@ pub(crate) fn names(pattern: &str, src: &str) -> bool {
     }
 }
 
-/// The groups of the menu of a section: the pages each one names, in the order it names them.
-/// A pattern that names only pages removed at build names nothing.
-/// A group left with no page goes.
-fn menu_groups(
-    section: &config::Section,
-    declared: &[config::PageEntry],
-    pages: &[(&str, &PageLink)],
-    removed: &HashSet<String>,
-) -> Result<Vec<GroupView>> {
-    let mut groups = Vec::new();
-    for group in &section.group {
-        let mut members: Vec<PageLink> = Vec::new();
-        for pattern in &group.pages {
-            let mut found: Vec<&PageLink> = pages
-                .iter()
-                .filter(|(src, link)| {
-                    names(pattern, src) && link.section.as_deref() == Some(&section.name)
-                })
-                .map(|(_, link)| *link)
-                .collect();
-            if found.is_empty() && removed.iter().any(|src| names(pattern, src)) {
-                continue;
-            }
-            if found.is_empty() {
-                bail!(
-                    "the group '{}' of the section '{}' names '{pattern}', which is no page of it",
-                    group.title,
-                    section.name
-                );
-            }
-            found.sort_by(|a, b| (a.weight, &a.title).cmp(&(b.weight, &b.title)));
-            members.extend(found.into_iter().cloned());
-        }
-        groups.push(GroupView {
-            title: group.title.clone(),
-            pages: members,
-            if_attr: String::new(),
-            cond: Vec::new(),
-        });
-    }
-    // The documents that name their group come after the pages that the group holds.
-    for page in declared
+/// Whether the address `url` lies below the address `above`.
+fn is_below(url: &str, above: &str) -> bool {
+    let above = above.trim_end_matches('/');
+    url.len() > above.len() + 1 && url.starts_with(above) && url.as_bytes()[above.len()] == b'/'
+}
+
+/// The parent of each page, given as its section and its address.
+/// The parent is the page of the same section whose address is the longest one above its address.
+/// A page without one is a top page of its section: none.
+fn parents(pages: &[(Option<&str>, &str)]) -> Vec<Option<usize>> {
+    pages
         .iter()
-        .filter(|p| p.section.as_deref() == Some(&section.name))
-    {
-        let (Some(title), Some(src)) = (&page.group, &page.src) else {
-            continue;
-        };
-        let Some((_, link)) = pages.iter().find(|(s, _)| names(src, s)) else {
-            continue;
-        };
-        match groups.iter_mut().find(|g| &g.title == title) {
-            Some(group) => group.pages.push((*link).clone()),
-            None => groups.push(GroupView {
-                title: title.clone(),
-                pages: vec![(*link).clone()],
-                if_attr: String::new(),
-                cond: Vec::new(),
-            }),
+        .map(|(section, url)| {
+            pages
+                .iter()
+                .enumerate()
+                .filter(|(_, (other, above))| other == section && is_below(url, above))
+                .max_by_key(|(_, (_, above))| above.trim_end_matches('/').len())
+                .map(|(at, _)| at)
+        })
+        .collect()
+}
+
+/// The tree of the pages of a section, kept in the order of the list among siblings.
+struct PageTree {
+    /// The top pages, each with the pages below it.
+    tops: Vec<PageLink>,
+    /// The pages in depth-first order, without their children.
+    flat: Vec<PageLink>,
+    /// The addresses of the pages above each page and its own, outer first, by its address.
+    trails: HashMap<String, Vec<String>>,
+}
+
+/// The tree of `pages`, the pages of one section without its index page.
+fn page_tree(pages: &[PageLink]) -> PageTree {
+    let keys: Vec<(Option<&str>, &str)> = pages.iter().map(|p| (None, p.url.as_str())).collect();
+    let parent = parents(&keys);
+    let mut below: Vec<Vec<usize>> = vec![Vec::new(); pages.len()];
+    let mut tops = Vec::new();
+    for (at, up) in parent.iter().enumerate() {
+        match up {
+            Some(up) => below[*up].push(at),
+            None => tops.push(at),
         }
     }
-    groups.retain(|g| !g.pages.is_empty());
-    for group in &mut groups {
-        let lists: Vec<&[String]> = group.pages.iter().map(|p| p.cond.as_slice()).collect();
-        group.cond = common(&lists);
-        group.if_attr = gate::attr(&group.cond);
+    fn node(at: usize, below: &[Vec<usize>], pages: &[PageLink]) -> PageLink {
+        let mut link = pages[at].clone();
+        link.children = below[at].iter().map(|&k| node(k, below, pages)).collect();
+        link
     }
-    Ok(groups)
+    fn walk(at: usize, below: &[Vec<usize>], pages: &[PageLink], flat: &mut Vec<PageLink>) {
+        flat.push(pages[at].clone());
+        for &k in &below[at] {
+            walk(k, below, pages, flat);
+        }
+    }
+    let mut flat = Vec::with_capacity(pages.len());
+    for &at in &tops {
+        walk(at, &below, pages, &mut flat);
+    }
+    let trails = (0..pages.len())
+        .map(|at| {
+            let mut trail = vec![pages[at].url.clone()];
+            let mut up = parent[at];
+            while let Some(k) = up {
+                trail.push(pages[k].url.clone());
+                up = parent[k];
+            }
+            trail.reverse();
+            (pages[at].url.clone(), trail)
+        })
+        .collect();
+    PageTree {
+        tops: tops.iter().map(|&at| node(at, &below, pages)).collect(),
+        flat,
+        trails,
+    }
 }
 
 #[derive(Serialize)]
@@ -1069,39 +1059,80 @@ fn headings(page: &Page, cond: &[String]) -> Vec<HeadingView> {
         .collect()
 }
 
-/// A properties file of an earlier version that still gives `repo` or `branch` is refused, since
-/// they would be dropped without a word.
-fn refuse_the_repository(text: &str, config: &Path) -> Result<()> {
-    let Ok(table) = text.parse::<toml::Table>() else {
-        return Ok(());
-    };
-    let Some(site) = table.get("site").and_then(|s| s.as_table()) else {
-        return Ok(());
-    };
-    for key in ["repo", "branch"] {
-        if site.contains_key(key) {
-            bail!(
-                "{}: `{key}` is no longer an option of [site]: give the address of the repository as `repo` in [data], and write a link to a file that the site does not serve as a full address",
-                config.display()
-            );
-        }
-    }
-    for key in site.keys() {
-        if !SITE_KEYS.contains(&key.as_str()) {
-            let near = SITE_KEYS
+/// Stops on a key that a table of the properties does not have, naming the keys it has.
+fn refuse_unknown(table: &toml::Table, name: &str, keys: &[&str], config: &Path) -> Result<()> {
+    for key in table.keys() {
+        if !keys.contains(&key.as_str()) {
+            let near = keys
                 .iter()
                 .find(|k| k.starts_with(key.as_str()) || key.starts_with(*k))
                 .map(|k| format!(", did you mean `{k}`?"))
                 .unwrap_or_default();
             bail!(
-                "{}: [site] has no key `{key}`{near} Its keys are {}",
+                "{}: {name} has no key `{key}`{near} Its keys are {}",
                 config.display(),
-                SITE_KEYS.map(|k| format!("`{k}`")).join(", ")
+                keys.iter()
+                    .map(|k| format!("`{k}`"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
             );
         }
     }
     Ok(())
 }
+
+/// Stops on a key that `[site]`, a `[[section]]` or a `[[page]]` does not have.
+/// A properties file of an earlier version that still gives `repo` or `branch` is refused with
+/// what replaces them.
+fn refuse_unknown_keys(text: &str, config: &Path) -> Result<()> {
+    let Ok(table) = text.parse::<toml::Table>() else {
+        return Ok(());
+    };
+    if let Some(site) = table.get("site").and_then(|s| s.as_table()) {
+        for key in ["repo", "branch"] {
+            if site.contains_key(key) {
+                bail!(
+                    "{}: `{key}` is no longer an option of [site]: give the address of the repository as `repo` in [data], and write a link to a file that the site does not serve as a full address",
+                    config.display()
+                );
+            }
+        }
+        refuse_unknown(site, "[site]", &SITE_KEYS, config)?;
+    }
+    for (list, name, keys) in [
+        ("section", "[[section]]", &SECTION_KEYS[..]),
+        ("page", "[[page]]", &PAGE_KEYS[..]),
+    ] {
+        for entry in table
+            .get(list)
+            .and_then(toml::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(toml::Value::as_table)
+        {
+            refuse_unknown(entry, name, keys, config)?;
+        }
+    }
+    Ok(())
+}
+
+/// The keys of each `[[section]]`.
+const SECTION_KEYS: [&str; 9] = [
+    "name",
+    "url",
+    "title",
+    "description",
+    "index",
+    "template",
+    "sidebar",
+    "pager",
+    "dir",
+];
+
+/// The keys of each `[[page]]`.
+const PAGE_KEYS: [&str; 8] = [
+    "src", "glob", "url", "section", "order", "title", "format", "template",
+];
 
 /// The keys of `[site]`, so that a key written wrong stops the build instead of being dropped.
 const SITE_KEYS: [&str; 13] = [
@@ -1125,6 +1156,8 @@ pub struct Source {
     /// The path of the document from the properties file, or its address.
     pub src: String,
     pub section: Option<String>,
+    /// The document of the page it sits under, none for a top page of its section.
+    pub parent: Option<String>,
     pub title: String,
     pub description: String,
     /// The place among its siblings, lower first.
@@ -1170,7 +1203,7 @@ pub(crate) fn read_config(config: &Path, sources: &[String]) -> Result<(Config, 
     let text = data::expand(text, config)?;
     let text = sources::resolve(&text, config, sources)?;
     let text = dir::expand(text, config)?;
-    refuse_the_repository(&text, config)?;
+    refuse_unknown_keys(&text, config)?;
     let cfg: Config = toml::from_str(&text)
         .with_context(|| format!("cannot read the properties in {}", config.display()))?;
     let root = config
@@ -1239,7 +1272,7 @@ pub fn layout(config: &Path, render: Option<&str>) -> Result<Layout> {
     let text = data::expand(text, config)?;
     let text = sources::resolve(&text, config, &[])?;
     let text = dir::expand(text, config)?;
-    refuse_the_repository(&text, config)?;
+    refuse_unknown_keys(&text, config)?;
     let cfg: Config = toml::from_str(&text)
         .with_context(|| format!("cannot read the properties in {}", config.display()))?;
     let root = config
@@ -1253,6 +1286,8 @@ pub fn layout(config: &Path, render: Option<&str>) -> Result<Layout> {
         found.insert(0, home);
     }
     let mut sources = Vec::new();
+    // The address of each document that is kept, by its source.
+    let mut urls: HashMap<String, String> = HashMap::new();
     // The conditions of each document that is kept.
     let mut index_conds: HashMap<String, Vec<String>> = HashMap::new();
     // The documents removed at build, whose section goes with its index.
@@ -1273,11 +1308,13 @@ pub fn layout(config: &Path, render: Option<&str>) -> Result<Layout> {
         if meta.hidden {
             continue;
         }
+        urls.insert(entry.src.clone(), entry.url.clone());
         sources.push(Source {
             labels: page.labels,
             width: page.width,
             src: entry.src.clone(),
             section: entry.section.clone(),
+            parent: None,
             title: meta.title,
             description: meta.description,
             weight: meta.weight,
@@ -1286,6 +1323,31 @@ pub fn layout(config: &Path, render: Option<&str>) -> Result<Layout> {
         });
     }
     sources.sort_by(|a, b| (a.weight, &a.title).cmp(&(b.weight, &b.title)));
+    // The index document of a section is the page of its section, which is no parent.
+    let indexes: HashSet<&str> = cfg
+        .section
+        .iter()
+        .filter_map(|s| s.index.as_deref())
+        .collect();
+    let placed: Vec<usize> = (0..sources.len())
+        .filter(|&at| sources[at].section.is_some() && !indexes.contains(sources[at].src.as_str()))
+        .collect();
+    let keys: Vec<(Option<&str>, &str)> = placed
+        .iter()
+        .map(|&at| {
+            (
+                sources[at].section.as_deref(),
+                urls[&sources[at].src].as_str(),
+            )
+        })
+        .collect();
+    let found: Vec<Option<String>> = parents(&keys)
+        .into_iter()
+        .map(|up| up.map(|k| sources[placed[k]].src.clone()))
+        .collect();
+    for (&at, parent) in placed.iter().zip(found) {
+        sources[at].parent = parent;
+    }
     Ok(Layout {
         title: cfg.site.title.clone(),
         sections: cfg
@@ -1385,8 +1447,8 @@ fn alternate_paths(links: &[LanguageLink], root_base: &str) -> BTreeMap<String, 
         .collect()
 }
 
-/// The menu of an embed build: the entries of `nav` in their order, a section with its groups and
-/// its pages as children, then the sections that no entry names.
+/// The menu of an embed build: the entries of `nav` in their order, a section with the tree of its
+/// pages as children, then the sections that no entry names.
 /// The addresses are paths below the base path of the site.
 /// `kept` tells the entries of `nav` that stay, and `conds` gives the names that a page needs.
 fn embed_nav(
@@ -1396,28 +1458,18 @@ fn embed_nav(
     kept: &dyn Fn(&config::Nav) -> bool,
     conds: &HashMap<String, Vec<String>>,
 ) -> Vec<embed::NavEntry> {
-    let page = |p: &PageLink| embed::NavEntry {
-        title: p.nav_title.clone(),
-        url: Some(embed::page_path(base, &p.url)),
-        children: Vec::new(),
-        cond: p.cond.clone(),
-    };
+    fn page(p: &PageLink, base: &str) -> embed::NavEntry {
+        embed::NavEntry {
+            title: p.nav_title.clone(),
+            url: Some(embed::page_path(base, &p.url)),
+            children: p.children.iter().map(|c| page(c, base)).collect(),
+            cond: p.cond.clone(),
+        }
+    }
     let section = |view: &SectionView, title: &str| embed::NavEntry {
         title: title.to_string(),
         url: Some(embed::page_path(base, &view.url)),
-        children: if view.groups.is_empty() {
-            view.pages.iter().map(page).collect()
-        } else {
-            view.groups
-                .iter()
-                .map(|g| embed::NavEntry {
-                    title: g.title.clone(),
-                    url: None,
-                    children: g.pages.iter().map(page).collect(),
-                    cond: g.cond.clone(),
-                })
-                .collect()
-        },
+        children: view.tree.iter().map(|p| page(p, base)).collect(),
         cond: view.cond.clone(),
     };
     let mut named = HashSet::new();
@@ -1525,7 +1577,7 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
     let text = data::expand(text, &opts.config)?;
     let text = sources::resolve(&text, &opts.config, &opts.sources)?;
     let text = dir::expand(text, &opts.config)?;
-    refuse_the_repository(&text, &opts.config)?;
+    refuse_unknown_keys(&text, &opts.config)?;
     let cfg: Config = toml::from_str(&text)
         .with_context(|| format!("cannot read the properties in {}", opts.config.display()))?;
     let root = opts
@@ -2008,6 +2060,7 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
             section: entry.section.clone(),
             if_attr: gate::attr(cond),
             cond: cond.clone(),
+            children: Vec::new(),
         })
         .collect();
     // The names that each page with conditions needs, by its address.
@@ -2038,7 +2091,7 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
                 description: s.description.clone(),
                 url,
                 pages: Vec::new(),
-                groups: Vec::new(),
+                tree: Vec::new(),
                 if_attr: String::new(),
                 cond: Vec::new(),
             },
@@ -2054,19 +2107,15 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
             }
         }
     }
+    // The addresses of the pages above each page of a section and its own, by its address.
+    let mut trails: HashMap<String, Vec<String>> = HashMap::new();
     for view in sections.values_mut() {
         view.pages
             .sort_by(|a, b| (a.weight, &a.title).cmp(&(b.weight, &b.title)));
-    }
-    let by_src: Vec<(&str, &PageLink)> = entries
-        .iter()
-        .zip(&links_of_pages)
-        .map(|(entry, link)| (entry.origin.as_str(), link))
-        .collect();
-    for s in &cfg.section {
-        if let Some(view) = sections.get_mut(&s.name) {
-            view.groups = menu_groups(s, &cfg.page, &by_src, &removed_srcs)?;
-        }
+        let tree = page_tree(&view.pages);
+        view.pages = tree.flat;
+        view.tree = tree.tops;
+        trails.extend(tree.trails);
     }
 
     // The root of the versions holds no page of its own: an entry shows there when it leads to the
@@ -2387,6 +2436,7 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
             path => &entry.src,
             url => &entry.url,
             section => &entry.section,
+            trail => trails.get(&entry.url).cloned().unwrap_or_default(),
             nav_title => &link.nav_title,
             weight => link.weight,
             updated => &page.updated,
@@ -2477,13 +2527,9 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
         let view = &site.sections[&s.name];
         if embed {
             let path = embed::page_path(&base, &view.url);
-            let listed: Vec<&PageLink> = if view.groups.is_empty() {
-                view.pages.iter().collect()
-            } else {
-                view.groups.iter().flat_map(|g| &g.pages).collect()
-            };
-            let listed: Vec<(String, String, String, Vec<String>)> = listed
-                .into_iter()
+            let listed: Vec<(String, String, String, Vec<String>)> = view
+                .tree
+                .iter()
                 .map(|p| {
                     (
                         p.url.clone(),
@@ -2869,29 +2915,90 @@ mod tests {
     #[test]
     fn a_key_that_site_does_not_have_stops_the_build() {
         let config = Path::new("dkt.toml");
-        let err = refuse_the_repository("[site]\ntitle = \"T\"\nlang = \"fr\"\n", config)
+        let err = refuse_unknown_keys("[site]\ntitle = \"T\"\nlang = \"fr\"\n", config)
             .unwrap_err()
             .to_string();
         assert!(
             err.contains("no key `lang`, did you mean `languages`?"),
             "{err}"
         );
-        let err = refuse_the_repository("[site]\ntitle = \"T\"\ncolour = 1\n", config)
+        let err = refuse_unknown_keys("[site]\ntitle = \"T\"\ncolour = 1\n", config)
             .unwrap_err()
             .to_string();
         assert!(err.contains("no key `colour` Its keys"), "{err}");
-        assert!(refuse_the_repository("[site]\ntitle = \"T\"\ndir = \"d\"\n", config).is_ok());
+        assert!(refuse_unknown_keys("[site]\ntitle = \"T\"\ndir = \"d\"\n", config).is_ok());
+    }
+
+    #[test]
+    fn a_group_of_a_section_or_of_a_page_stops_the_build() {
+        let config = Path::new("dkt.toml");
+        let text = "[[section]]\nname = \"s\"\n\n[[section.group]]\ntitle = \"G\"\npages = []\n";
+        let err = refuse_unknown_keys(text, config).unwrap_err().to_string();
+        assert!(err.contains("[[section]] has no key `group`"), "{err}");
+        let text = "[[page]]\nsrc = \"a.md\"\nsection = \"s\"\ngroup = \"G\"\n";
+        let err = refuse_unknown_keys(text, config).unwrap_err().to_string();
+        assert!(err.contains("[[page]] has no key `group`"), "{err}");
+        let text = "[[section]]\nname = \"s\"\ndir = \"d\"\nsidebar = true\npager = true\n\n[[page]]\nsrc = \"a.md\"\nsection = \"s\"\nurl = \"/a/\"\n";
+        assert!(refuse_unknown_keys(text, config).is_ok());
     }
 
     use super::*;
 
     #[test]
-    fn a_group_names_pages_by_path_or_by_pattern() {
+    fn a_pattern_names_pages_by_path_or_by_pattern() {
         assert!(names("docs/a.md", "docs/a.md"));
         assert!(names("./docs/a.md", "docs/a.md"));
         assert!(names("docs/guides/*.md", "docs/guides/x.md"));
         assert!(!names("docs/guides/*.md", "docs/guides/sub/x.md"));
         assert!(!names("docs/guides/*.md", "docs/other/x.md"));
+    }
+
+    #[test]
+    fn the_parent_of_a_page_is_the_longest_address_above_it_in_its_section() {
+        let pages = [
+            (Some("s"), "/s/apis/"),
+            (Some("s"), "/s/apis/deep/x/"),
+            (Some("s"), "/s/apis/deep/"),
+            (Some("s"), "/s/apisx/"),
+            (Some("t"), "/s/apis/other/"),
+            (Some("s"), "/s/other/apis/"),
+        ];
+        assert_eq!(parents(&pages), [None, Some(2), Some(0), None, None, None]);
+    }
+
+    #[test]
+    fn the_tree_of_a_section_gives_its_pages_depth_first_with_their_trail() {
+        let link = |url: &str| PageLink {
+            missing: false,
+            title: url.to_string(),
+            nav_title: url.to_string(),
+            description: String::new(),
+            url: url.to_string(),
+            weight: 0,
+            section: Some("s".to_string()),
+            if_attr: String::new(),
+            cond: Vec::new(),
+            children: Vec::new(),
+        };
+        let pages = [
+            link("/s/a/"),
+            link("/s/b/"),
+            link("/s/a/x/"),
+            link("/s/b/y/"),
+            link("/s/a/x/z/"),
+        ];
+        let tree = page_tree(&pages);
+        let urls = |list: &[PageLink]| list.iter().map(|p| p.url.clone()).collect::<Vec<_>>();
+        assert_eq!(urls(&tree.tops), ["/s/a/", "/s/b/"]);
+        assert_eq!(urls(&tree.tops[0].children), ["/s/a/x/"]);
+        assert_eq!(urls(&tree.tops[0].children[0].children), ["/s/a/x/z/"]);
+        assert_eq!(
+            urls(&tree.flat),
+            ["/s/a/", "/s/a/x/", "/s/a/x/z/", "/s/b/", "/s/b/y/"]
+        );
+        assert!(tree.flat.iter().all(|p| p.children.is_empty()));
+        assert_eq!(tree.trails["/s/a/x/z/"], ["/s/a/", "/s/a/x/", "/s/a/x/z/"]);
+        assert_eq!(tree.trails["/s/b/"], ["/s/b/"]);
     }
 
     #[test]

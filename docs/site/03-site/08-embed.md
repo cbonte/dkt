@@ -102,7 +102,7 @@ The scripts of dkt set their styles through the style of an element, which such 
 | `version`     | the version of the shape of the manifest                                                     |
 | `site`        | the title, the language of the build, the languages of the site and `base_url`               |
 | `assets`      | the files that every page loads                                                              |
-| `nav`         | the menu of the site in its order, a section with its groups and its pages as `children`     |
+| `nav`         | the menu of the site in its order, a section with the tree of its pages as `children`        |
 | `pages`       | each page by its path below `base_url`                                                       |
 | `fragment`    | the file of the fragment, relative to the output folder                                      |
 | `lang`        | the language of the text, the default one for a page not translated yet                      |
@@ -114,7 +114,7 @@ The scripts of dkt set their styles through the style of an element, which such 
 | `conditions`  | the conditions that the render admits, as trees                                              |
 | `files`       | the files cited under conditions only, each with the conditions a reader needs               |
 
-A group of a section has a title and no `url`.  
+A page holds the pages below it as `children`.  
 The paths of files are relative to the folder of the manifest.  
 The fields `if`, `reader`, `conditions` and `files` come with [conditions](09-conditions.md), which the host prunes for each reader before it sends anything.
 

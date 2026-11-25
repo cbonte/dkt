@@ -16,7 +16,7 @@ pub struct Config {
     /// The page at the root of the site, when it has one.
     #[serde(default)]
     pub home: Option<Home>,
-    /// Groups of pages that get an index page of their own.
+    /// The sections: pages below an index page of their own.
     #[serde(default)]
     pub section: Vec<Section>,
     /// The trees that the documents come from, named so that a table writes `NAME:path`.
@@ -162,23 +162,12 @@ pub struct Section {
     pub index: Option<String>,
     #[serde(default = "default_section_template")]
     pub template: String,
-    /// Whether the pages of the section list their siblings in a side menu.
+    /// Whether the pages of the section show the tree of its pages in a side menu.
     #[serde(default)]
     pub sidebar: bool,
-    /// Whether a page of the section ends with links to the previous and to the next page.
+    /// Whether a page of the section ends with links to the previous and to the next page of its tree.
     #[serde(default)]
     pub pager: bool,
-    /// The groups of its menu, in order. A section with none lists its pages in one run.
-    #[serde(default)]
-    pub group: Vec<Group>,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct Group {
-    pub title: String,
-    /// The documents of the group, each by its `src` or by a pattern such as `docs/guides/*.md`
-    /// that stands for several, ordered by weight and title.
-    pub pages: Vec<String>,
 }
 
 fn default_section_template() -> String {
@@ -195,9 +184,6 @@ pub struct PageEntry {
     pub url: Option<String>,
     /// The section the documents belong to, which also prefixes their address.
     pub section: Option<String>,
-    /// The title of the group of the section that lists the document, after the pages that the group
-    /// already holds. It goes with a `src`.
-    pub group: Option<String>,
     /// File stems in the order they come, before the others.
     #[serde(default)]
     pub order: Vec<String>,

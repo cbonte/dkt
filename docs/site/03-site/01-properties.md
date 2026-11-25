@@ -108,20 +108,34 @@ dir = "docs/site"
 
 The key `dir` of a `[[section]]` names a folder of documents.
 
-| In the folder                           | Gives                                                             |
-| --------------------------------------- | ----------------------------------------------------------------- |
-| a `.md` document                        | a page of the section                                             |
-| a subfolder                             | a group of the menu, named by its `index.md` or `README.md` title |
-| `index.md` or `README.md` of the folder | the index page of the section, with its title and its description |
-| a number and a hyphen, as in `01-`      | the order of the name, and left out of the address                |
+| In the folder                                 | Gives                                                             |
+| --------------------------------------------- | ----------------------------------------------------------------- |
+| a `.md` document                              | a page of the section                                             |
+| `index.md` or `README.md` of the folder       | the index page of the section, with its title and its description |
+| a subfolder with an `index.md`                | a page, whose body is that `index.md`                             |
+| a `.md` document of that subfolder            | a page below the page of the subfolder                            |
+| a subfolder with documents and no index       | an error that names the subfolder, and the build stops            |
+| a subfolder with no `.md` file in it or below | nothing, its files are [cited files](#cited-files)                |
+| a number and a hyphen, as in `01-`            | the order of the name, and left out of the address                |
 
-The documents come in the order of their numbers, then of their names.  
-A subfolder with no group title in its `index.md` or `README.md` is named by its own name.  
-A folder deeper than the groups, and a name that starts with a dot, are left out.  
+A subfolder is read with the same rules at any depth.  
+The pages of a folder come in the order of their numbers, then of their names.  
+A subfolder and a document of the same folder share that order.  
+A name that starts with a dot is left out.
+
+The address of a page is its path in the folder, below the address of the section, without the numbers.
+
+| In the folder of the section `guide` | Address                       |
+| ------------------------------------ | ----------------------------- |
+| `01-start.md`                        | `/guide/start/`               |
+| `02-apis/index.md`                   | `/guide/apis/`                |
+| `02-apis/03-availability.md`         | `/guide/apis/availability/`   |
+| `03-status/availability/index.md`    | `/guide/status/availability/` |
+
+2 documents of the same name in 2 folders get 2 addresses.
+
 The section has a side menu and a pager, and an entry in the menu of the site, unless the properties say otherwise.  
-The entries of the folders come before the `[[nav]]` entries.  
-A `[[page]]` with a `group` lists a document that lies outside the folder in the group of that title, after the pages the group holds.  
-A title that no folder gives makes a group of its own.
+The entries of the folders come before the `[[nav]]` entries.
 
 ```toml
 [[section]]
@@ -139,12 +153,37 @@ The tables `[[nav]]`, `[[section]]` and `[[page]]` of the properties file say wh
 | `[[page]]`    | a page, or the pages of a `glob`, in the section it names          |
 | `[[nav]]`     | an entry of the menu of the site, current in the section it names  |
 
-A section with a `dir` takes its pages from a folder, and a section holds a list or groups, not both.  
+A section with a `dir` takes its pages from a folder.  
 The pages of a `[[page]]` come in the order written, after the pages of the `dir` of their section.  
 The key `index` names the document that is the page of the section.  
 The template of the section shows it as `page`, and it is not listed among the pages.  
-A document may be written as `NAME:path`, for a tree of [sources](../01-commands/08-site.md#trees-of-sources).  
-The docs theme shows the groups in its menu and on the page of the section, and a template reads them as `site.sections.NAME.groups`, each with a `title` and its `pages`.
+A document may be written as `NAME:path`, for a tree of [sources](../01-commands/08-site.md#trees-of-sources).
+
+## The tree of a section
+
+The pages of a section form a tree that their addresses give.
+
+| Page                     | Sits under                                                  |
+| ------------------------ | ----------------------------------------------------------- |
+| a page of the section    | the page whose address is the longest one above its address |
+| a page with no such page | the index page of the section                               |
+
+`/guide/apis/availability/` sits under `/guide/apis/`.  
+`/guide/apis/` sits under the index page `/guide/`.  
+A `[[page]]` with a `url` takes its place in the tree by that address.  
+A page whose address has no page above it in its section sits under the index page, as `/guide/a/b/` does when `/guide/a/` is no page.
+
+| Theme or export   | Shows the tree                                                                    |
+| ----------------- | --------------------------------------------------------------------------------- |
+| side menu         | every top page, and the pages below the page shown and below each page above it   |
+| pager             | the pages in depth-first order: a page, the pages below it, then its next sibling |
+| page of a section | the top pages in the docs theme, the whole tree in the paper and plain themes     |
+| embed manifest    | each page with the pages below it as `children`                                   |
+| Confluence        | each page under the page above it, a top page under the page of its section       |
+
+A template reads `site.sections.NAME.tree`, the top pages, each with the pages below it as `children`.  
+It reads `site.sections.NAME.pages`, the pages in depth-first order.  
+`page.trail` lists the addresses of the pages above the page shown and its own, outer first.
 
 An entry of the menu is marked as the current one on its own page and on every page whose address starts with its address.  
 The label of a page in the menu is its `nav-title`, or its title.
@@ -153,22 +192,24 @@ The label of a page in the menu is its `nav-title`, or its title.
 
 It is a TOML file.
 
-| Table           | What it says                                                                                                                                       |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `[site]`        | `dir`, `title`, `description`, `base_url`, `templates`, `static`, `theme`, `search`, `previews`, `llms`, `versions`, `latest`, `languages`         |
-| `[[nav]]`       | a menu entry: `name`, `url`, and `section` to keep it current in a section                                                                         |
-| `[home]`        | the page at the root: a `src` document that the template shows, and its `template`                                                                 |
-| `[[section]]`   | a group of pages with an index of its own: `name`, `url`, `title`, `description`, `template`, `sidebar`, `index`, `dir`                            |
-| `[[page]]`      | documents to serve: a `src`, a file or an address, with its `url`, `title` and `group`, or a `glob` such as `docs/guides/*.md`, and their `format` |
-| `[[asset]]`     | a directory that the site serves whole: `src`, the `url` it is served at, and `exclude`, the patterns it leaves out                                |
-| `[[mirror]]`    | an address that the documents write for a file of another tree: `url`, and the `src` directory of the tree                                         |
-| `[colors]`      | `light` and `dark`, tables of colours that replace those of the theme                                                                              |
-| `[lint]`        | `disable` and `enable`, lists of rules for the check that runs first                                                                               |
-| `[narration]`   | how the voice of slides and scenes is recorded, as [narration](../01-commands/10-narration.md) tells                                               |
-| `[reader]`      | the attributes of a reader, each with the values it allows, as [Conditions](09-conditions.md) tells                                                |
-| `[conditions]`  | each condition by its name: `if`, the expression, and `title`, the title of its Confluence panel                                                   |
-| `[render.NAME]` | `conditions`, the conditions that `--render NAME` admits                                                                                           |
-| `[data]`        | anything, read by the templates as `data`                                                                                                          |
+| Table           | What it says                                                                                                                                            |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `[site]`        | `dir`, `title`, `description`, `base_url`, `templates`, `static`, `theme`, `search`, `previews`, `llms`, `versions`, `latest`, `languages`              |
+| `[[nav]]`       | a menu entry: `name`, `url`, and `section` to keep it current in a section                                                                              |
+| `[home]`        | the page at the root: a `src` document that the template shows, and its `template`                                                                      |
+| `[[section]]`   | pages with an index of their own: `name`, `url`, `title`, `description`, `template`, `sidebar`, `pager`, `index`, `dir`                                 |
+| `[[page]]`      | documents to serve: a `src`, a file or an address, with its `url` and `title`, or a `glob` such as `docs/guides/*.md`, and their `section` and `format` |
+| `[[asset]]`     | a directory that the site serves whole: `src`, the `url` it is served at, and `exclude`, the patterns it leaves out                                     |
+| `[[mirror]]`    | an address that the documents write for a file of another tree: `url`, and the `src` directory of the tree                                              |
+| `[colors]`      | `light` and `dark`, tables of colours that replace those of the theme                                                                                   |
+| `[lint]`        | `disable` and `enable`, lists of rules for the check that runs first                                                                                    |
+| `[narration]`   | how the voice of slides and scenes is recorded, as [narration](../01-commands/10-narration.md) tells                                                    |
+| `[reader]`      | the attributes of a reader, each with the values it allows, as [Conditions](09-conditions.md) tells                                                     |
+| `[conditions]`  | each condition by its name: `if`, the expression, and `title`, the title of its Confluence panel                                                        |
+| `[render.NAME]` | `conditions`, the conditions that `--render NAME` admits                                                                                                |
+| `[data]`        | anything, read by the templates as `data`                                                                                                               |
+
+A key that `[site]`, a `[[section]]` or a `[[page]]` does not have stops the build, and the message lists the keys of the table.
 
 For a `glob`, `section` puts the pages in a section and in its address, and `order` lists the file stems that come first.  
 The pages of a `src` come in the order they are written.  
@@ -227,7 +268,7 @@ Only a declared code makes a twin, so `v1.2.md` stays a document of its own.
 | Text the site shows              | Its twin in French                                                    |
 | -------------------------------- | --------------------------------------------------------------------- |
 | a document                       | `install.fr.md`, with its title, captions, slides and `scenes` blocks |
-| a title of a section or a group  | the twin of the `index.md` of its folder, `index.fr.md`               |
+| a title of a section or a folder | the twin of the `index.md` of its folder, `index.fr.md`               |
 | an image, a figure, a scene file | `fig.fr.svg`, `load.fr.scenes`, when the words differ                 |
 | a narration clip or a sound      | `narration/proofing-1-1.fr.mp3`                                       |
 | a table or a session of a widget | `rules.fr.tsv`, `run.fr.cast`                                         |

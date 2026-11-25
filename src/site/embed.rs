@@ -59,7 +59,7 @@ pub struct PageInfo {
     pub cond: Vec<String>,
 }
 
-/// An entry of the menu: a link, a section or a group, with the entries it holds.
+/// An entry of the menu: a link, a section or a page, with the pages below it.
 #[derive(Clone, Serialize)]
 pub struct NavEntry {
     pub title: String,
