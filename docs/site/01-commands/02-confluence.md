@@ -245,6 +245,7 @@ parent   3657662503 "2026" (folder)
 
 A line that sends attachments names them in brackets after `attachments`.  
 A line that changes labels ends with them in brackets, `+` for a label added and `-` for a label removed.  
+An `adopt` line names `parent` when the page goes under another parent.  
 An `update` line names `width` when the width changes.  
 `create`, `adopt` and `update    interrupted push` write the whole page, and do not name the width.
 
@@ -254,6 +255,7 @@ update    body, attachments [alerts-1.svg]  Pies (page:docs/pies.md)
 update    attachments [shot.png]  Start (page:docs/start.md)
 update    interrupted push, attachments [alerts-1.svg]  Pies (page:docs/pies.md)
 adopt     attachments [map.png]  Map (page:docs/map.md)
+adopt     parent  Pies (page:docs/pies.md)
 update    labels [+pastry -baking]  Pies (page:docs/pies.md)
 update    width  Start (page:docs/start.md)
 update    body, width  Pies (page:docs/pies.md)

@@ -67,6 +67,8 @@ pub struct Step {
     pub remove_labels: Vec<String>,
     /// The width to write, none when the page keeps the width it has.
     pub width: Option<Width>,
+    /// Whether an adopted page goes under another parent.
+    pub moves: bool,
 }
 
 impl Step {
@@ -251,6 +253,7 @@ pub fn plan(
                     add_labels: page.labels.clone(),
                     remove_labels: Vec::new(),
                     width: width_change(page, None, opts.kind),
+                    moves: false,
                 };
                 if let Some(remote) = adopted {
                     step.change = Change::Adopt(remote.id.clone());
@@ -283,6 +286,7 @@ pub fn plan(
         };
         steps.push(step);
     }
+    settle_parents(tree, &mut steps, root);
     let orphans = if only.is_some() {
         Vec::new()
     } else {
@@ -297,6 +301,55 @@ pub fn plan(
             .collect()
     };
     Ok(Plan { steps, orphans })
+}
+
+/// Sets the parent change of each page that the plan adopts or updates.
+/// The parent a page expects is the page of the space that its parent in the site owns or adopts.
+/// A parent that the plan creates is a new page, so the page moves under it.
+fn settle_parents(tree: &Tree, steps: &mut [Step], root: Option<&str>) {
+    let taken: HashMap<String, String> = steps
+        .iter()
+        .filter(|s| s.conflict.is_none())
+        .filter_map(|s| {
+            let id = match &s.change {
+                Change::Create => return None,
+                Change::Adopt(id) => id.clone(),
+                _ => s.remote.as_ref()?.id.clone(),
+            };
+            Some((tree.pages[s.page].id.clone(), id))
+        })
+        .collect();
+    for step in steps.iter_mut().filter(|s| s.conflict.is_none()) {
+        let Some(remote) = &step.remote else {
+            continue;
+        };
+        let expected: Option<Option<&str>> = match &tree.pages[step.page].parent {
+            Some(parent) => taken.get(parent).map(|id| Some(id.as_str())),
+            None => Some(root),
+        };
+        let moves = expected != Some(remote.parent.as_deref());
+        match &mut step.change {
+            Change::Adopt(_) => step.moves = moves,
+            Change::Update {
+                title,
+                body,
+                parent,
+            } => {
+                *parent = moves;
+                if !*title && !*body && !moves {
+                    step.change = Change::Unchanged;
+                }
+            }
+            Change::Unchanged if moves => {
+                step.change = Change::Update {
+                    title: false,
+                    body: false,
+                    parent: true,
+                };
+            }
+            _ => {}
+        }
+    }
 }
 
 fn owned_step(
@@ -322,6 +375,7 @@ fn owned_step(
             .cloned()
             .collect(),
         width: width_change(page, Some(remote), opts.kind),
+        moves: false,
     };
     if remote.version > owner.version && !opts.overwrite {
         step.conflict = Some("a person edited the page since the last push".into());
@@ -617,10 +671,18 @@ pub fn describe(tree: &Tree, step: &Step) -> String {
             Some(files) => format!("create    {files}"),
             None => "create".to_string(),
         },
-        (None, Change::Adopt(_)) => match &files {
-            Some(files) => format!("adopt     {files}"),
-            None => "adopt".to_string(),
-        },
+        (None, Change::Adopt(_)) => {
+            let parts: Vec<String> = step
+                .moves
+                .then(|| "parent".to_string())
+                .into_iter()
+                .chain(files)
+                .collect();
+            match parts.is_empty() {
+                true => "adopt".to_string(),
+                false => format!("adopt     {}", parts.join(", ")),
+            }
+        }
         (None, Change::Redo) => match &files {
             Some(files) => format!("update    interrupted push, {files}"),
             None => "update    interrupted push".to_string(),
@@ -772,6 +834,47 @@ mod tests {
         assert_eq!(step.change, Change::Adopt("1".into()));
         let step = change(&t, &[remote("1", "A", 2, None)]);
         assert!(step.conflict.is_some());
+    }
+
+    #[test]
+    fn a_page_adopted_under_another_parent_moves() {
+        let mut child = page("page:a", "A", "h");
+        child.parent = Some("section:s".into());
+        let t = tree(vec![page("section:s", "S", "h"), child]);
+        let opts = Options {
+            adopt: true,
+            ..Options::default()
+        };
+        let under = |parent: &str| {
+            let mut s = remote("10", "S", 2, None);
+            s.parent = Some("R".into());
+            let mut a = remote("11", "A", 2, None);
+            a.parent = Some(parent.into());
+            plan(&t, &[s, a], "me", Some("R"), &opts).unwrap()
+        };
+        let moved = under("R");
+        assert!(!moved.steps[0].moves && moved.steps[1].moves);
+        assert_eq!(
+            describe(&t, &moved.steps[1]),
+            "adopt     parent  A (page:a)"
+        );
+        assert_eq!(describe(&t, &moved.steps[0]), "adopt  S (section:s)");
+        assert!(!under("10").steps[1].moves);
+    }
+
+    #[test]
+    fn a_page_under_a_parent_adopted_by_the_same_plan_keeps_its_place() {
+        let mut child = page("page:a", "A", "h");
+        child.parent = Some("section:s".into());
+        let t = tree(vec![page("section:s", "S", "h"), child]);
+        let mut a = remote("11", "A", 3, Some(("page:a", 3)));
+        a.parent = Some("10".into());
+        let opts = Options {
+            adopt: true,
+            ..Options::default()
+        };
+        let plan = plan(&t, &[remote("10", "S", 2, None), a], "me", None, &opts).unwrap();
+        assert_eq!(plan.steps[1].change, Change::Unchanged);
     }
 
     #[test]
