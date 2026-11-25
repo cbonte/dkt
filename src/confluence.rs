@@ -218,6 +218,8 @@ struct Writer<'a> {
     headings: usize,
     /// Whether a heading was met.
     headed: bool,
+    /// Whether the open heading is the title of a page of a site, which the body leaves out.
+    title: bool,
 }
 
 /// A language of the code macro, from the name a fence gives.
@@ -512,6 +514,8 @@ impl Writer<'_> {
                 if self.headed || *level != HeadingLevel::H1 {
                     self.headings += 1;
                 }
+                // A page of a site takes its first heading of level 1 as its title.
+                self.title = self.context.is_some() && !self.headed && *level == HeadingLevel::H1;
                 self.headed = true;
                 let n = *level as usize;
                 self.heading = Some((std::mem::take(&mut self.out), String::new()));
@@ -727,6 +731,7 @@ impl Writer<'_> {
     }
 
     /// Puts the anchor macro of the heading before it.
+    /// The title of a page of a site keeps its anchor and leaves its heading out.
     fn end_heading(&mut self) {
         let Some((before, plain)) = self.heading.take() else {
             return;
@@ -737,7 +742,9 @@ impl Writer<'_> {
             "<ac:structured-macro ac:name=\"anchor\"><ac:parameter ac:name=\"\">{}</ac:parameter></ac:structured-macro>\n",
             escape::html(&anchor)
         ));
-        self.push(&heading);
+        if !std::mem::take(&mut self.title) {
+            self.push(&heading);
+        }
     }
 }
 
@@ -980,6 +987,26 @@ mod tests {
         assert!(out.images.is_empty());
         let alone = render(md);
         assert!(!alone.contains("ac:image"), "{alone}");
+    }
+
+    #[test]
+    fn a_page_of_a_site_leaves_its_title_out_of_its_body() {
+        let titles = HashMap::new();
+        let context = Context {
+            from: "docs/a.md",
+            titles: &titles,
+            panels: None,
+            tables: None,
+        };
+        let md = "# T\n\nText.\n\n# U\n";
+        let page = render_in(md, Some(&context)).body;
+        assert!(!page.contains("<h1>T</h1>"), "{page}");
+        assert!(
+            page.contains("<ac:parameter ac:name=\"\">t</ac:parameter>"),
+            "{page}"
+        );
+        assert!(page.contains("<h1>U</h1>"), "{page}");
+        assert!(render(md).contains("<h1>T</h1>"));
     }
 
     #[test]

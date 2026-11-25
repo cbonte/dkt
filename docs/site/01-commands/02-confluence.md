@@ -168,6 +168,7 @@ A section has no banner and no table of contents.
 ### Titles
 
 The title of a page in a space is unique.  
+The first heading of level 1 of a document is the title of its page, and the body leaves it out.  
 The table `[confluence.titles]` gives a page a title of its own in Confluence, and the site keeps its title.  
 A key is the path of the document, or `section:NAME` for a section.
 
