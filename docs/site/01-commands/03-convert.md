@@ -93,7 +93,8 @@ man ./dkt.1
 | an image of a file             | an image of the attachment of that name |
 | a footnote                     | a number, then the text at the end      |
 
-A code block keeps its language when Confluence knows it.  
+A code block keeps its language, under the name Confluence gives it, or as the fence writes it.  
+A `<br>` tag breaks the line, in a table cell too.  
 A comment of the document is left out.  
 `--width` does not go with `--to confluence`.
 

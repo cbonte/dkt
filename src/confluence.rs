@@ -223,9 +223,11 @@ struct Writer<'a> {
 }
 
 /// A language of the code macro, from the name a fence gives.
-fn language(name: &str) -> Option<&'static str> {
+/// A name that Confluence does not list is kept as the fence writes it.
+fn language(name: &str) -> Option<String> {
+    let word = name.split_whitespace().next()?;
     Some(
-        match name.split_whitespace().next()?.to_lowercase().as_str() {
+        match word.to_lowercase().as_str() {
             "bash" | "sh" | "shell" | "console" | "zsh" => "bash",
             "c" => "c",
             "cpp" | "c++" => "cpp",
@@ -249,9 +251,16 @@ fn language(name: &str) -> Option<&'static str> {
             "ts" | "typescript" => "typescript",
             "xml" => "xml",
             "yml" | "yaml" => "yaml",
-            _ => return None,
-        },
+            _ => word,
+        }
+        .to_string(),
     )
+}
+
+/// Whether an HTML tag is a line break: `<br>`, `<br/>` or `<br />`, in any case.
+fn is_br(html: &str) -> bool {
+    let tag: String = html.chars().filter(|c| !c.is_whitespace()).collect();
+    matches!(tag.to_lowercase().as_str(), "<br>" | "<br/>")
 }
 
 /// The macro of an alert, by the colour Confluence gives the macro.
@@ -372,6 +381,7 @@ impl Writer<'_> {
             }
             Event::Html(h) if self.panels.is_some() && self.condition(h) => {}
             Event::Html(h) if self.widget(h) => {}
+            Event::InlineHtml(h) if !self.comment && is_br(h) => self.push("<br />"),
             Event::Html(h) | Event::InlineHtml(h) => {
                 let opens = h.trim_start().starts_with("<!--");
                 if opens || self.comment {
@@ -489,9 +499,12 @@ impl Writer<'_> {
                 "<ac:parameter ac:name=\"title\">{word}</ac:parameter>"
             ));
         }
-        if let Some(name) = language(&lang) {
+        if !is_drawing(word)
+            && let Some(name) = language(&lang)
+        {
             out.push_str(&format!(
-                "<ac:parameter ac:name=\"language\">{name}</ac:parameter>"
+                "<ac:parameter ac:name=\"language\">{}</ac:parameter>",
+                escape::html(&name)
             ));
         }
         out.push_str(&format!(
@@ -800,7 +813,7 @@ mod tests {
     }
 
     #[test]
-    fn a_code_block_is_a_macro_with_a_language_it_knows() {
+    fn a_code_block_is_a_macro_with_its_language() {
         let out = render("```sh\necho ]]>\n```\n\n```mermaid\nA\n```\n");
         assert!(out.contains("<ac:parameter ac:name=\"language\">bash</ac:parameter>"));
         assert!(out.contains("echo ]]]]><![CDATA[>"));
@@ -1007,6 +1020,20 @@ mod tests {
         );
         assert!(page.contains("<h1>U</h1>"), "{page}");
         assert!(render(md).contains("<h1>T</h1>"));
+    }
+
+    #[test]
+    fn a_language_that_confluence_does_not_list_is_kept() {
+        let out = render("```hcl\na = 1\n```\n\n```sh\nls\n```\n");
+        assert!(out.contains("<ac:parameter ac:name=\"language\">hcl</ac:parameter>"));
+        assert!(out.contains("<ac:parameter ac:name=\"language\">bash</ac:parameter>"));
+    }
+
+    #[test]
+    fn a_br_tag_in_a_table_cell_breaks_the_line() {
+        let out = render("| A |\n|---|\n| <b>x</b><br>y<BR/>z |\n");
+        assert!(out.contains("y<br />z"), "{out}");
+        assert!(out.contains("<br />y"), "{out}");
     }
 
     #[test]
