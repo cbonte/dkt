@@ -243,7 +243,17 @@ fn a_page_holds_its_labels_its_diagrams_and_a_top_in_order() {
         .iter()
         .map(|a| a["name"].as_str().unwrap())
         .collect();
-    assert_eq!(names, ["alone-1.svg", "alone-2.svg"]);
+    let drawn = |text: &str| {
+        let hash = dkt::confluence::export::sha256(text.as_bytes());
+        format!("diagram-{}.svg", &hash[..12])
+    };
+    assert_eq!(
+        names,
+        [
+            drawn("mermaid\nflowchart LR\n  A --> B\n"),
+            drawn("dot\ndigraph { a -> b }\n"),
+        ]
+    );
     let svg = std::fs::read_to_string(out.join(alone["attachments"][1]["file"].as_str().unwrap()))
         .unwrap();
     assert!(svg.starts_with("<svg") && svg.contains("svg:root"), "{svg}");

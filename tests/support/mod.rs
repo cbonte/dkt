@@ -589,13 +589,17 @@ fn route(s: &mut State, r: &Request) -> (u16, Value) {
             (200, json!({"id": id}))
         }
         ("DELETE", ["rest", "api", "content", id]) => {
-            match s.pages.iter_mut().find(|p| p.id == *id) {
-                Some(p) => {
-                    p.status = "trashed".into();
-                    (204, Value::Null)
-                }
-                None => (404, json!({})),
+            if let Some(p) = s.pages.iter_mut().find(|p| p.id == *id) {
+                p.status = "trashed".into();
+                return (204, Value::Null);
             }
+            for p in s.pages.iter_mut() {
+                if let Some(at) = p.attachments.iter().position(|a| a.0 == *id) {
+                    p.attachments.remove(at);
+                    return (204, Value::Null);
+                }
+            }
+            (404, json!({}))
         }
         ("POST", ["rest", "api", "content", id, "property"]) => {
             let b = json_body();

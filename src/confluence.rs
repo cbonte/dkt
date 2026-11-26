@@ -51,6 +51,9 @@ pub const PANEL_CLOSE: &str = "</ac:rich-text-body></ac:structured-macro>\n";
 /// The table of contents of a page.
 pub const TOC: &str = "<ac:structured-macro ac:name=\"toc\" />\n";
 
+/// The number of hexadecimal digits of the SHA-256 of a diagram in the name of its attachment.
+const DIAGRAM_HASH: usize = 12;
+
 /// A `note` macro of `body`, in the storage format, under the title `title` when there is one.
 pub fn note(title: Option<&str>, body: &str) -> String {
     let title = title
@@ -225,10 +228,8 @@ struct Writer<'a> {
     blocks: Vec<usize>,
     /// Whether each open widget is a `fold`, which opened an `expand` macro.
     widgets: Vec<bool>,
-    /// The diagrams drawn, with the name of their attachment.
+    /// The diagrams drawn, with the name of their attachment, each name once.
     diagrams: Vec<(String, String)>,
-    /// The number of blocks of a kind of diagram met so far, drawn or not.
-    drawings: usize,
     /// The number of headings, the first one left out when it is of level 1.
     headings: usize,
     /// Whether a heading was met.
@@ -482,22 +483,24 @@ impl Writer<'_> {
     }
 
     /// The image of the attachment of a diagram that dkt draws, on a page of a site.
-    /// The name of the attachment is the stem of the document and the place of the diagram among
-    /// the diagrams of the page, as `dkt convert --to svg` names its files.
+    /// The name of the attachment is `diagram-HASH.svg`.
+    /// `HASH` is the start of the SHA-256 of the language and the text of the block.
+    /// The name depends on neither the document, nor the place of the block, nor the drawing.
+    /// 2 identical blocks of a page share 1 attachment.
     fn drawn(&mut self, word: &str, body: &str) -> Option<String> {
-        let context = self.context?;
+        self.context?;
         let kind = Diagram::named(word)?;
-        self.drawings += 1;
         let svg = kind.file(body)?;
-        let file = context.from.rsplit('/').next().unwrap_or(context.from);
-        let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
-        let name = format!("{stem}-{}.svg", self.drawings);
+        let hash = export::sha256(format!("{word}\n{body}").as_bytes());
+        let name = format!("diagram-{}.svg", &hash[..DIAGRAM_HASH]);
         let image = format!(
             "<p><ac:image ac:alt=\"{}\"><ri:attachment ri:filename=\"{}\" /></ac:image></p>\n",
             escape::html(word),
             escape::html(&name)
         );
-        self.diagrams.push((name, svg));
+        if !self.diagrams.iter().any(|(n, _)| *n == name) {
+            self.diagrams.push((name, svg));
+        }
         Some(image)
     }
 
@@ -1004,17 +1007,49 @@ mod tests {
         let md = "```mermaid\nflowchart LR\n  A --> B\n```\n\n```mermaid\nnot a diagram\n```\n\n```dot\ndigraph { a -> b }\n```\n";
         let out = render_in(md, Some(&context));
         let names: Vec<&str> = out.diagrams.iter().map(|(n, _)| n.as_str()).collect();
-        assert_eq!(names, ["flow-1.svg", "flow-3.svg"]);
+        let first = format!(
+            "diagram-{}.svg",
+            &export::sha256(b"mermaid\nflowchart LR\n  A --> B\n")[..DIAGRAM_HASH]
+        );
+        assert_eq!(names.len(), 2);
+        assert_eq!(names[0], first);
+        assert!(names[1].starts_with("diagram-") && names[1] != first);
         assert!(out.diagrams[0].1.starts_with("<svg"));
         assert!(out.diagrams[0].1.contains("svg:root"));
         assert!(out.body.starts_with(
-            "<p><ac:image ac:alt=\"mermaid\"><ri:attachment ri:filename=\"flow-1.svg\" /></ac:image></p>\n"
+            &format!("<p><ac:image ac:alt=\"mermaid\"><ri:attachment ri:filename=\"{first}\" /></ac:image></p>\n")
         ));
         assert!(out.body.contains("<![CDATA[not a diagram]]>"));
-        assert!(out.body.contains("ri:filename=\"flow-3.svg\""));
+        assert!(out.body.contains(&format!("ri:filename=\"{}\"", names[1])));
         assert!(out.images.is_empty());
         let alone = render(md);
         assert!(!alone.contains("ac:image"), "{alone}");
+    }
+
+    #[test]
+    fn the_name_of_a_drawn_diagram_follows_its_text_alone() {
+        let titles = HashMap::new();
+        let at = |from| Context {
+            from,
+            titles: &titles,
+            panels: None,
+            tables: None,
+        };
+        let flow = "```mermaid\nflowchart LR\n  A --> B\n```\n";
+        let names = |md: &str, from| {
+            render_in(md, Some(&at(from)))
+                .diagrams
+                .into_iter()
+                .map(|(n, _)| n)
+                .collect::<Vec<_>>()
+        };
+        let alone = names(flow, "docs/flow.md");
+        assert_eq!(alone.len(), 1);
+        assert_eq!(names(flow, "docs/01-renamed.md"), alone);
+        let other = "```mermaid\nflowchart LR\n  C --> D\n```\n";
+        let inserted = names(&format!("{other}\n{flow}"), "docs/flow.md");
+        assert_eq!(inserted[1], alone[0], "a diagram put before keeps the name");
+        assert_eq!(names(&format!("{flow}\n{flow}"), "docs/flow.md"), alone);
     }
 
     #[test]

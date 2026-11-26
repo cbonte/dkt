@@ -268,6 +268,7 @@ parent   3657662503 "2026" (folder)
 | `folder` after the first word | the line is about a [folder](#folders)                                          |
 
 A line that sends attachments names them in brackets after `attachments`.  
+An attachment that `push` deletes follows them with a `-`.  
 A line that changes labels ends with them in brackets, `+` for a label added and `-` for a label removed.  
 An `adopt` line names `parent` when the page goes under another parent.  
 An `update` line names `width` when the width changes.  
@@ -275,9 +276,9 @@ An `update` line names `width` when the width changes.
 
 ```
 create    attachments [shot.png] [+guide]  Start (page:docs/start.md)
-update    body, attachments [alerts-1.svg]  Pies (page:docs/pies.md)
+update    body, attachments [diagram-5d41402abc4b.svg -diagram-7d793037a076.svg]  Pies (page:docs/pies.md)
 update    attachments [shot.png]  Start (page:docs/start.md)
-update    interrupted push, attachments [alerts-1.svg]  Pies (page:docs/pies.md)
+update    interrupted push, attachments [diagram-5d41402abc4b.svg]  Pies (page:docs/pies.md)
 adopt     attachments [map.png]  Map (page:docs/map.md)
 adopt     parent  Pies (page:docs/pies.md)
 update    labels [+pastry -baking]  Pies (page:docs/pies.md)
@@ -371,10 +372,12 @@ An attachment that a person or an older dkt added is then sent again.
 | `PUT /rest/api/content/ID/child/attachment`              | Cloud       | add or replace the attachment by name  |
 | `POST /rest/api/content/ID/child/attachment`             | Data Center | add an attachment                      |
 | `POST /rest/api/content/ID/child/attachment/ATTACH/data` | Data Center | replace the data of `ATTACH`           |
+| `DELETE /rest/api/content/ATTACH`                        | both        | move `ATTACH` to the trash             |
 
 `ATTACH` is the identifier that the listing gives.  
 A write sends the header `X-Atlassian-Token: no-check` and the fields `file`, `comment` and `minorEdit` set to `true`.  
-`push` sends the attachments of a page before its property.
+`push` sends the attachments of a page before its property.  
+It deletes the old ones once the body no longer shows them.
 
 ### Ownership
 
@@ -388,7 +391,9 @@ Each page that `push` writes carries a property `dkt`.
 The property holds the site, the source of the page, its hash and the version that the push wrote.  
 It also holds the labels that dkt added.  
 `push` never changes a page without it, unless it is adopted.  
-The hash of each attachment is in the comment of the attachment.
+The hash of each attachment is in the comment of the attachment.  
+`push` deletes an attachment with this comment when the page no longer uses it.  
+An attachment without it stays.
 
 `push` removes a label only when dkt added it and the site no longer asks for it.  
 A label that a person added first stays, even when the site asks for it then stops.
@@ -473,10 +478,14 @@ A folder has `folder` set to `true`, its `title`, its `parent` and its `weight`,
 
 A `mermaid`, `dot`, `graphviz` or `gv` block that dkt draws becomes an SVG attachment of the page.  
 The SVG is the file that [`dkt convert --to svg`](03-convert.md#svg) writes.  
-The attachment is named `NAME-N.svg`, `NAME` being the name of the document without its extension and `N` the place of the block among the diagram blocks of the page.  
-A block that dkt does not draw stays a `code` macro of its source, and keeps its place in the count.  
+The attachment is named `diagram-HASH.svg`.  
+`HASH` is the start of the SHA-256 of the language and the text of the block, in 12 hexadecimal digits.  
+The name depends neither on the name of the document nor on the place of the block.  
+A diagram added among others sends only its own attachment.  
+2 identical blocks of a page share 1 attachment.  
+A block that dkt does not draw stays a `code` macro of its source.  
 Every command stops when an image of the page has the name of a diagram.  
-A changed diagram changes the hash of the page, and `push` sends its attachment again.
+A changed diagram gets a new name, and `push` sends it as a new attachment.
 
 Every command takes `--render NAME`, as [Conditions](../03-site/09-conditions.md#confluence) tells.  
 Without it, a conditional block or page is not published.  

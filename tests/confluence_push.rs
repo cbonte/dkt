@@ -4,6 +4,12 @@ mod support;
 
 use support::{Fake, TOKEN, TempDir, dkt, dkt_cloud, err, ok, on_cloud_under, site, writes};
 
+/// The name of the attachment of a Mermaid diagram of this text.
+fn drawn(text: &str) -> String {
+    let hash = dkt::confluence::export::sha256(format!("mermaid\n{text}").as_bytes());
+    format!("diagram-{}.svg", &hash[..12])
+}
+
 #[test]
 fn a_push_creates_the_pages_under_their_sections_and_marks_them() {
     let fake = Fake::start(TOKEN);
@@ -126,22 +132,26 @@ fn an_adopted_page_gets_the_attachments_that_dkt_did_not_write() {
         "docs/alone.md",
         b"# Alone\n\n```mermaid\nflowchart LR\n  A --> B\n```\n",
     );
+    let name = drawn("flowchart LR\n  A --> B\n");
     fake.add("Alone", None, "someone");
-    fake.set_attachment("Alone", "alone-1.svg", b"<svg>by hand</svg>", "");
+    fake.set_attachment("Alone", &name, b"<svg>by hand</svg>", "");
+    fake.set_attachment("Alone", "notes.png", b"png", "");
     let id = fake.page("Alone").unwrap().attachments[0].0.clone();
     let plan = ok(&dkt(&dir, &["plan", "--adopt"], TOKEN));
     assert!(
-        plan.contains("adopt     attachments [alone-1.svg]  Alone (page:docs/alone.md)"),
+        plan.contains(&format!(
+            "adopt     attachments [{name}]  Alone (page:docs/alone.md)"
+        )),
         "{plan}"
     );
     ok(&dkt(&dir, &["push", "--adopt"], TOKEN));
     let alone = fake.page("Alone").unwrap();
-    assert_eq!(alone.attachments.len(), 1);
+    assert_eq!(alone.attachments.len(), 2, "an attachment by hand stays");
     assert_eq!(alone.attachments[0].0, id);
     assert!(alone.attachments[0].2.starts_with(b"<svg"));
     assert_ne!(alone.attachments[0].2, b"<svg>by hand</svg>");
     assert!(
-        fake.comment("Alone", "alone-1.svg")
+        fake.comment("Alone", &name)
             .unwrap()
             .starts_with("dkt sha256:")
     );
@@ -393,7 +403,7 @@ fn a_push_writes_the_labels_and_keeps_those_a_person_added() {
 }
 
 #[test]
-fn a_diagram_is_an_svg_attachment_updated_when_it_changes() {
+fn a_changed_diagram_is_a_new_attachment_and_the_old_one_goes() {
     let fake = Fake::start(TOKEN);
     let dir = TempDir::new("diagram");
     site(&dir, &fake);
@@ -403,35 +413,40 @@ fn a_diagram_is_an_svg_attachment_updated_when_it_changes() {
     );
     ok(&dkt(&dir, &["push"], TOKEN));
     let alone = fake.page("Alone").unwrap();
+    let first = drawn("flowchart LR\n  A --> B\n");
     assert!(
         alone
             .body
-            .contains("<ri:attachment ri:filename=\"alone-1.svg\" />"),
+            .contains(&format!("<ri:attachment ri:filename=\"{first}\" />")),
         "{}",
         alone.body
     );
     assert!(alone.body.contains("<![CDATA[not drawn]]>"));
     let (_, name, data) = &alone.attachments[0];
-    assert_eq!(name, "alone-1.svg");
+    assert_eq!(*name, first);
     let svg = String::from_utf8_lossy(data).into_owned();
     assert!(svg.starts_with("<svg") && svg.contains("svg:root"), "{svg}");
     dir.file(
         "docs/alone.md",
         b"# Alone\n\n```mermaid\nflowchart LR\n  A --> C\n```\n\n```mermaid\nnot drawn\n```\n",
     );
+    let second = drawn("flowchart LR\n  A --> C\n");
     let plan = ok(&dkt(&dir, &["plan"], TOKEN));
     assert!(
-        plan.contains("update    body, attachments [alone-1.svg]  Alone (page:docs/alone.md)"),
+        plan.contains(&format!(
+            "update    body, attachments [{second} -{first}]  Alone (page:docs/alone.md)"
+        )),
         "{plan}"
     );
     ok(&dkt(&dir, &["push"], TOKEN));
     let alone = fake.page("Alone").unwrap();
-    assert_eq!(alone.attachments.len(), 1);
+    assert_eq!(alone.attachments.len(), 1, "the old diagram goes");
+    assert_eq!(alone.attachments[0].1, second);
     assert_ne!(&alone.attachments[0].2, data);
 }
 
 #[test]
-fn a_changed_diagram_replaces_its_attachment_on_confluence_cloud() {
+fn a_changed_diagram_is_a_new_attachment_and_the_old_one_goes_on_cloud() {
     let fake = Fake::start(TOKEN);
     let dir = TempDir::new("cloud-diagram");
     site(&dir, &fake);
@@ -451,15 +466,19 @@ fn a_changed_diagram_replaces_its_attachment_on_confluence_cloud() {
     ok(&dkt_cloud(&dir, &["push"]));
     let alone = fake.page("Alone").unwrap();
     assert_eq!(alone.attachments.len(), 1);
-    assert_eq!(alone.attachments[0].0, before.0);
+    assert_eq!(alone.attachments[0].1, drawn("flowchart LR\n  A --> C\n"));
     assert_ne!(alone.attachments[0].2, before.2);
+    let log = writes(&fake);
     assert!(
-        writes(&fake).contains(&format!(
+        log.contains(&format!(
             "PUT /rest/api/content/{}/child/attachment",
             alone.id
         )),
-        "{:?}",
-        writes(&fake)
+        "{log:?}"
+    );
+    assert!(
+        log.contains(&format!("DELETE /rest/api/content/{}", before.0)),
+        "{log:?}"
     );
     fake.clear_log();
     ok(&dkt_cloud(&dir, &["push"]));
@@ -878,6 +897,10 @@ fn renamed_files_keep_their_pages_and_folders() {
     let fake = Fake::start(TOKEN);
     let dir = TempDir::new("folders-renamed");
     folder_site(&dir, &fake);
+    dir.file(
+        "site/poc/2026/credentials-api.md",
+        b"# Credentials API\n\n```mermaid\nflowchart LR\n  A --> B\n```\n",
+    );
     let home = fake.add("Home", None, "someone");
     on_cloud_under(&dir, &home);
     ok(&dkt_cloud(&dir, &["push"]));

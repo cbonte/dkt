@@ -895,6 +895,18 @@ impl Confluence {
         Ok(())
     }
 
+    /// Moves the attachment `id`, named `name`, to the trash.
+    pub fn trash_attachment(&self, id: &str, name: &str) -> Result<()> {
+        let reply = self.client.send(
+            "DELETE",
+            &format!("/rest/api/content/{}", query(id)),
+            &[],
+            &Body::None,
+        )?;
+        self.ok(reply, &format!("deleting the attachment {name}"))?;
+        Ok(())
+    }
+
     /// Archives a page. Confluence Cloud only.
     pub fn archive(&self, id: &str) -> Result<()> {
         self.send(

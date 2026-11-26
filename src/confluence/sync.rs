@@ -60,6 +60,8 @@ pub struct Step {
     pub conflict: Option<String>,
     /// The attachments to send, by name.
     pub attachments: Vec<String>,
+    /// The attachments that dkt sent and that the page no longer has, by name.
+    pub drop_attachments: Vec<String>,
     /// The labels to add.
     pub add_labels: Vec<String>,
     /// The labels that dkt added before and that the site no longer asks for.
@@ -75,6 +77,10 @@ pub struct Step {
 impl Step {
     fn labels_change(&self) -> bool {
         !self.add_labels.is_empty() || !self.remove_labels.is_empty()
+    }
+
+    fn attachments_change(&self) -> bool {
+        !self.attachments.is_empty() || !self.drop_attachments.is_empty()
     }
 }
 
@@ -96,10 +102,27 @@ fn missing_attachments(page: &Page, remote: Option<&Remote>) -> Vec<String> {
         .collect()
 }
 
-/// Fills the attachments of the remotes that a page of the site with attachments may write.
+/// The attachments of `remote` that dkt sent and that `page` no longer has, by name.
+/// An attachment that dkt sent holds a hash in its comment.
+/// An attachment without it stays, whatever its name.
+fn stale_attachments(page: &Page, remote: Option<&Remote>) -> Vec<String> {
+    let Some(remote) = remote else {
+        return Vec::new();
+    };
+    remote
+        .attachments
+        .iter()
+        .filter(|x| x.hash().is_some())
+        .filter(|x| !page.attachments.iter().any(|a| a.name == x.title))
+        .map(|x| x.title.clone())
+        .collect()
+}
+
+/// Fills the attachments of the remotes that a page of the site may write.
 /// `read` lists the attachments of a page by its identifier.
 ///
 /// A remote is read when it has the title of the page, or when `--adopt-id` names it.
+/// It is read only when the page has attachments, or when the page changed since the site marked it.
 /// The other remotes keep no attachment.
 pub fn read_attachments(
     tree: &Tree,
@@ -111,7 +134,6 @@ pub fn read_attachments(
     let pages: Vec<&Page> = tree
         .pages
         .iter()
-        .filter(|p| !p.attachments.is_empty())
         .filter(|p| only.as_ref().is_none_or(|o| o.contains(&p.id)))
         .collect();
     let mut wanted: HashSet<String> = HashSet::new();
@@ -120,7 +142,12 @@ pub fn read_attachments(
             let named = opts.adopt_ids.iter().any(|(id, local)| {
                 *id == remote.id && (*local == page.id || format!("page:{local}") == page.id)
             });
-            if named || remote.title == page.title {
+            let changed = remote
+                .owner
+                .as_ref()
+                .is_some_and(|o| o.site == tree.site && o.hash != page.content);
+            let needed = !page.attachments.is_empty() || changed;
+            if needed && (named || remote.title == page.title) {
                 wanted.insert(remote.id.clone());
             }
         }
@@ -235,6 +262,7 @@ fn folder_step(
         remote: None,
         conflict: None,
         attachments: Vec::new(),
+        drop_attachments: Vec::new(),
         add_labels: Vec::new(),
         remove_labels: Vec::new(),
         width: None,
@@ -345,6 +373,7 @@ pub fn plan_with(
                     remote: None,
                     conflict: None,
                     attachments: missing_attachments(page, None),
+                    drop_attachments: Vec::new(),
                     add_labels: page.labels.clone(),
                     remove_labels: Vec::new(),
                     width: width_change(page, None, opts.kind),
@@ -354,6 +383,7 @@ pub fn plan_with(
                 if let Some(remote) = adopted {
                     step.change = Change::Adopt(remote.id.clone());
                     step.attachments = missing_attachments(page, Some(remote));
+                    step.drop_attachments = stale_attachments(page, Some(remote));
                     step.add_labels = missing_labels(page, Some(remote));
                     step.width = width_change(page, Some(remote), opts.kind);
                     step.remote = Some(remote.clone());
@@ -365,6 +395,7 @@ pub fn plan_with(
                     if recovered || opts.adopt {
                         step.change = Change::Adopt(remote.id.clone());
                         step.attachments = missing_attachments(page, Some(remote));
+                        step.drop_attachments = stale_attachments(page, Some(remote));
                         step.add_labels = missing_labels(page, Some(remote));
                         step.width = width_change(page, Some(remote), opts.kind);
                         step.remote = Some(remote.clone());
@@ -504,6 +535,7 @@ fn owned_step(
         remote: Some(remote.clone()),
         conflict: None,
         attachments: missing_attachments(page, Some(remote)),
+        drop_attachments: stale_attachments(page, Some(remote)),
         add_labels: missing_labels(page, Some(remote)),
         remove_labels: owner
             .labels
@@ -601,6 +633,17 @@ fn send_attachments(
             &attachment.bytes()?,
             &attachment.hash,
         )?;
+    }
+    Ok(())
+}
+
+/// Moves to the trash the attachments of `remote` that `step` drops.
+/// The page no longer shows them when they go.
+fn drop_attachments(api: &Confluence, step: &Step, remote: &Remote) -> Result<()> {
+    for name in &step.drop_attachments {
+        if let Some(x) = remote.attachments.iter().find(|x| x.title == *name) {
+            api.trash_attachment(&x.id, name)?;
+        }
     }
     Ok(())
 }
@@ -773,6 +816,7 @@ fn write(
             api.mark(&remote.id, &owner, remote.owner.is_some())?;
             send_labels(api, &remote.id, step)?;
             api.update(&remote.id, version, &page.title, &page.body, at)?;
+            drop_attachments(api, step, remote)?;
             send_width(api, &remote.id, step, &remote.appearance)?;
             outcome.updated += 1;
             Ok(remote.id.clone())
@@ -782,14 +826,15 @@ fn write(
                 .remote
                 .as_ref()
                 .expect("an unchanged page has a remote");
-            if !step.attachments.is_empty() || step.labels_change() {
+            if step.attachments_change() || step.labels_change() {
                 send_attachments(api, page, step, Some(remote), &remote.id)?;
                 send_labels(api, &remote.id, step)?;
                 let owner = owner_of(tree, page, step, remote.version, Some(remote));
                 api.mark(&remote.id, &owner, true)?;
+                drop_attachments(api, step, remote)?;
             }
             send_width(api, &remote.id, step, &remote.appearance)?;
-            if !step.attachments.is_empty() || step.labels_change() || step.width.is_some() {
+            if step.attachments_change() || step.labels_change() || step.width.is_some() {
                 outcome.updated += 1;
             } else {
                 outcome.unchanged += 1;
@@ -868,8 +913,15 @@ pub fn describe(tree: &Tree, step: &Step) -> String {
         };
         return format!("{verb:<10}folder  {} ({})", page.title, page.id);
     }
-    let files = (!step.attachments.is_empty())
-        .then(|| format!("attachments [{}]", step.attachments.join(" ")));
+    let files = step.attachments_change().then(|| {
+        let names: Vec<String> = step
+            .attachments
+            .iter()
+            .cloned()
+            .chain(step.drop_attachments.iter().map(|n| format!("-{n}")))
+            .collect();
+        format!("attachments [{}]", names.join(" "))
+    });
     let mut what = match (&step.conflict, &step.change) {
         (Some(reason), _) => format!("conflict  {reason}"),
         (None, Change::Create) => match &files {
