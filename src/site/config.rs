@@ -227,6 +227,7 @@ pub struct Asset {
 }
 
 #[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct LintConfig {
     /// Rules to leave out of the check that runs before the build.
     #[serde(default)]

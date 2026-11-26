@@ -12,7 +12,7 @@
 //! A render admits some names at build: what it does not admit is removed from every output.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use anyhow::{Context, Result, bail};
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
@@ -904,13 +904,6 @@ struct Tables {
     render: BTreeMap<String, crate::site::config::RenderDecl>,
 }
 
-/// The properties file of the folder `dir`, or of the nearest folder above it.
-pub fn find_properties(dir: &Path) -> Option<PathBuf> {
-    dir.ancestors()
-        .map(|d| d.join(crate::site::DEFAULT_CONFIG))
-        .find(|p| p.is_file())
-}
-
 /// The Markdown `md` of the document `src` with the conditional blocks that the render `name` of
 /// the properties file `config` admits.
 /// The other conditional blocks are removed.
@@ -945,17 +938,11 @@ pub fn for_render(markdown: String, file: Option<&Path>, name: Option<&str>) -> 
     let Some(name) = name else {
         return Ok(markdown);
     };
-    let start = match file.and_then(Path::parent) {
-        Some(dir) if !dir.as_os_str().is_empty() => dir.to_path_buf(),
-        _ => PathBuf::from("."),
-    };
-    let start = std::fs::canonicalize(&start)
-        .with_context(|| format!("cannot read the folder {}", start.display()))?;
-    let Some(config) = find_properties(&start) else {
+    let Some(config) = crate::project::properties_of(file)? else {
         bail!(
             "--render {name}: no {} in {} or in a folder above it",
             crate::site::DEFAULT_CONFIG,
-            start.display()
+            crate::project::search_start(file)?.display()
         );
     };
     let src = file.map_or_else(|| "the input".to_string(), |p| p.display().to_string());

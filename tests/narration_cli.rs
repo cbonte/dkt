@@ -347,6 +347,21 @@ fn a_failed_clip_is_named_and_the_others_are_recorded() {
 }
 
 #[test]
+fn lint_from_a_folder_below_reads_the_properties_above_it() {
+    let dir = TempDir::new("lint-below");
+    site(&dir, "");
+    let out = dkt(&dir.path("docs"), &["lint", "deck.md"]);
+    let text = stdout(&out);
+    assert!(!out.status.success());
+    assert!(
+        text.contains(
+            "deck.md:1:1: narration-missing: docs/narration/deck-2-1.mp3 is not recorded"
+        ),
+        "{text}"
+    );
+}
+
+#[test]
 fn lint_reports_the_missing_clips_and_the_signs_of_a_text() {
     let dir = TempDir::new("lint");
     site(&dir, "");

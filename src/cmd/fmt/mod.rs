@@ -24,13 +24,15 @@ pub struct Args {
     /// Markdown files to format; reads stdin when omitted, or for "-".
     files: Vec<PathBuf>,
 
-    /// Target line width; 0 puts each paragraph on one line.
-    #[arg(short, long, default_value_t = defaults::WIDTH, value_name = "N")]
-    width: usize,
+    /// Target line width; 0 puts each paragraph on one line. Without it, the width that [fmt] of
+    /// dkt.toml sets, else its default.
+    #[arg(short, long, value_name = "N")]
+    width: Option<usize>,
 
-    /// Marker for unordered lists.
-    #[arg(long, default_value_t = defaults::BULLET)]
-    bullet: char,
+    /// Marker for unordered lists. Without it, the bullet that [fmt] of
+    /// dkt.toml sets, else its default.
+    #[arg(long)]
+    bullet: Option<char>,
 
     /// Rewrite the files in place instead of writing to stdout.
     #[arg(short = 'i', long)]
@@ -109,6 +111,20 @@ fn process(cli: &Args, path: &Path, opts: &FmtOptions, out: &mut dyn Write) -> R
     Ok(changed)
 }
 
+/// The options of `path`: the command line, then `[fmt]` of the properties file of the file, then
+/// the defaults.
+fn options_for(cli: &Args, path: &Path) -> Result<FmtOptions> {
+    let project = crate::project::of(Some(path))?;
+    let width = cli.width.or(project.fmt.width).unwrap_or(defaults::WIDTH);
+    Ok(FmtOptions {
+        bullet: cli
+            .bullet
+            .or(project.fmt.bullet)
+            .unwrap_or(defaults::BULLET),
+        ..FmtOptions::with_width(width)
+    })
+}
+
 /// Returns the number of files that failed and whether any file changed.
 fn format_files(cli: &Args) -> Result<(usize, bool)> {
     let files: Vec<&Path> = if cli.files.is_empty() {
@@ -119,15 +135,12 @@ fn format_files(cli: &Args) -> Result<(usize, bool)> {
     if cli.write && files.iter().any(|p| p.as_os_str() == "-") {
         bail!("--write needs a file, not stdin");
     }
-    let opts = FmtOptions {
-        bullet: cli.bullet,
-        ..FmtOptions::with_width(cli.width)
-    };
     let mut out = io::BufWriter::new(io::stdout().lock());
     let mut failures = 0;
     let mut changed = false;
     for path in &files {
-        match process(cli, path, &opts, &mut out) {
+        let result = options_for(cli, path).and_then(|opts| process(cli, path, &opts, &mut out));
+        match result {
             Ok(c) => changed |= c,
             Err(e) => {
                 eprintln!("dkt fmt: {e:#}");

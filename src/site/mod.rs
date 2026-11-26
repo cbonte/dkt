@@ -11,7 +11,7 @@ mod data;
 mod dir;
 pub(crate) mod embed;
 pub mod exclude;
-mod fresh;
+pub(crate) mod fresh;
 pub(crate) mod fromfile;
 pub(crate) mod gate;
 pub(crate) mod include;
@@ -770,7 +770,7 @@ fn entries(cfg: &Config, root: &Path, base: &str) -> Result<Vec<Entry>> {
 }
 
 /// The check of a site that no document of `dkt lint` has: a link to a file that the site does not serve.
-const UNSERVED: &str = "link-unserved";
+pub(crate) const UNSERVED: &str = "link-unserved";
 
 fn rule(name: &str) -> Result<Rule> {
     Rule::from_str(name, true).map_err(|_| anyhow!("unknown lint rule '{name}'"))

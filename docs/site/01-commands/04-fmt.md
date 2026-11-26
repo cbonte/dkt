@@ -19,6 +19,17 @@ dkt fmt --width 0 notes.md        # one line per paragraph
 | `--check`       | off     | print the files that would change, exit 1 |
 | `--diff`        | off     | print the changed lines                   |
 
+The table `[fmt]` of a `dkt.toml` sets `width` and `bullet` for a file.  
+The file is the one of the folder of the document, or of the nearest folder above it.  
+An option given on the command line wins over the table.  
+A key that `[fmt]` does not know stops the command.
+
+```toml
+[fmt]
+width = 100
+bullet = "*"
+```
+
 ## What it changes
 
 Paragraphs are rewrapped, so hand-wrapped source lines are joined and refilled. Headings become ATX

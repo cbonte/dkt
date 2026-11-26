@@ -14,21 +14,24 @@ pub struct Args {
     /// Markdown files to process; reads stdin when omitted, or for "-".
     files: Vec<PathBuf>,
 
-    /// Shallowest heading level listed.
-    #[arg(long, default_value_t = defaults::MIN_DEPTH, value_name = "N")]
-    min_depth: u8,
+    /// Shallowest heading level listed. Without it, the level that [toc] of
+    /// dkt.toml sets, else its default.
+    #[arg(long, value_name = "N")]
+    min_depth: Option<u8>,
 
-    /// Deepest heading level listed.
-    #[arg(long, default_value_t = defaults::MAX_DEPTH, value_name = "N")]
-    max_depth: u8,
+    /// Deepest heading level listed. Without it, the level that [toc] of
+    /// dkt.toml sets, else its default.
+    #[arg(long, value_name = "N")]
+    max_depth: Option<u8>,
 
-    /// List marker.
-    #[arg(long, default_value_t = defaults::BULLET)]
-    bullet: char,
+    /// List marker. Without it, the marker that [toc] of dkt.toml sets, else its default.
+    #[arg(long)]
+    bullet: Option<char>,
 
-    /// Name used in the HTML comment markers surrounding the table.
-    #[arg(long, default_value = defaults::MARKER, value_name = "NAME")]
-    marker: String,
+    /// Name used in the HTML comment markers surrounding the table. Without it, the name that
+    /// [toc] of dkt.toml sets, else its default.
+    #[arg(long, value_name = "NAME")]
+    marker: Option<String>,
 
     /// Update the files in place instead of writing to stdout.
     #[arg(short, long)]
@@ -40,13 +43,26 @@ pub struct Args {
 }
 
 impl Args {
-    fn toc_options(&self) -> TocOptions {
-        TocOptions {
-            min_depth: self.min_depth,
-            max_depth: self.max_depth,
-            bullet: self.bullet,
-            marker: self.marker.clone(),
-        }
+    /// The options of `path`: the command line, then `[toc]` of the properties file of the file,
+    /// then the defaults.
+    fn toc_options(&self, path: &Path) -> Result<TocOptions> {
+        let toc = crate::project::of(Some(path))?.toc;
+        Ok(TocOptions {
+            min_depth: self
+                .min_depth
+                .or(toc.min_depth)
+                .unwrap_or(defaults::MIN_DEPTH),
+            max_depth: self
+                .max_depth
+                .or(toc.max_depth)
+                .unwrap_or(defaults::MAX_DEPTH),
+            bullet: self.bullet.or(toc.bullet).unwrap_or(defaults::BULLET),
+            marker: self
+                .marker
+                .clone()
+                .or(toc.marker)
+                .unwrap_or_else(|| defaults::MARKER.to_string()),
+        })
     }
 }
 
@@ -76,7 +92,7 @@ fn table_of_contents(src: &str, opts: &TocOptions) -> String {
 /// Returns true when the file was changed or would be.
 fn process(cli: &Args, path: &Path, out: &mut dyn Write) -> Result<bool> {
     let src = read_input(path)?;
-    let opts = cli.toc_options();
+    let opts = cli.toc_options(path)?;
     let table = table_of_contents(&src, &opts);
     let Some(updated) = toc::insert(&src, &table, &opts) else {
         if cli.write || cli.check {

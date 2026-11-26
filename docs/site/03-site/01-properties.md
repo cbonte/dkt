@@ -243,7 +243,9 @@ It is a TOML file.
 | `[[asset]]`     | a directory that the site serves whole: `src`, the `url` it is served at, and `exclude`, the patterns it leaves out                                     |
 | `[[mirror]]`    | an address that the documents write for a file of another tree: `url`, and the `src` directory of the tree                                              |
 | `[colors]`      | `light` and `dark`, tables of colours that replace those of the theme                                                                                   |
-| `[lint]`        | `disable` and `enable`, lists of rules for the check that runs first                                                                                    |
+| `[lint]`        | `disable`, `enable` and `stale_after`, for the check that runs first and for [lint](../01-commands/06-lint.md)                                          |
+| `[fmt]`         | `width` and `bullet`, the defaults of [fmt](../01-commands/04-fmt.md)                                                                                   |
+| `[toc]`         | `min_depth`, `max_depth`, `bullet` and `marker`, the defaults of [toc](../01-commands/09-toc.md)                                                        |
 | `[narration]`   | how the voice of slides and scenes is recorded, as [narration](../01-commands/10-narration.md) tells                                                    |
 | `[reader]`      | the attributes of a reader, each with the values it allows, as [Conditions](09-conditions.md) tells                                                     |
 | `[conditions]`  | each condition by its name: `if`, the expression                                                                                                        |

@@ -60,6 +60,7 @@
 - haproxy: colour the brackets of a syntax and the comments of an example.
 - haproxy: draw the labels of arguments and examples.
 - openapi: put the examples of a body or of the responses in tabs.
+- project: give fmt, toc and lint the defaults of the dkt.toml above a file.
 
 ## Changed
 

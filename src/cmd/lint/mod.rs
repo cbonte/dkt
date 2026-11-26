@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -48,17 +48,6 @@ pub struct Args {
     /// List the rules with their default state and exit.
     #[arg(long)]
     list_rules: bool,
-}
-
-impl Args {
-    fn enabled(&self) -> HashSet<Rule> {
-        let mut set: HashSet<Rule> = DEFAULT_RULES.into_iter().collect();
-        set.extend(self.enable.iter().copied());
-        for rule in &self.disable {
-            set.remove(rule);
-        }
-        set
-    }
 }
 
 /// Markdown files under `path`, or the path itself when it is a file.
@@ -129,38 +118,105 @@ fn untranslated(files: &[PathBuf]) -> Vec<(PathBuf, String)> {
     out
 }
 
-/// The conditions that `dkt.toml` of the working folder declares, none without the file.
-/// Declarations that do not hold are a finding on the file.
-fn declared_conditions(
+/// What the properties file of a document sets for its check.
+struct Setting {
+    /// The rules on: the defaults, then `[lint]` of the file, then the command line.
+    enabled: HashSet<Rule>,
+    /// The days after which a dated page is stale, none when `[lint]` does not set them.
+    stale_after: Option<u32>,
+    /// The conditions that the properties file declares, none without the file.
+    declared: Option<crate::conditions::Declared>,
+}
+
+/// The rule of a name of `[lint]`, none for the check of a site that `dkt lint` does not run.
+fn rule_of(name: &str, config: &Path) -> Result<Option<Rule>> {
+    if name == crate::site::UNSERVED {
+        return Ok(None);
+    }
+    Rule::from_str(name, true)
+        .map(Some)
+        .map_err(|_| anyhow::anyhow!("{}: unknown lint rule '{name}' in [lint]", config.display()))
+}
+
+/// Writes a finding of `rule` on line 1 of `name`.
+fn write_finding(
     out: &mut impl Write,
     cli: &Args,
-    findings: &mut usize,
-) -> Result<Option<crate::conditions::Declared>> {
-    let config = std::path::Path::new(crate::site::DEFAULT_CONFIG);
-    if !config.is_file() || !cli.enabled().contains(&Rule::SiteAnnotation) {
-        return Ok(None);
-    }
-    let Ok((cfg, _)) = crate::site::read_config(config, &[]) else {
-        return Ok(None);
+    name: &str,
+    rule: Rule,
+    message: String,
+) -> Result<()> {
+    let finding = finding::Finding {
+        line: 1,
+        column: 1,
+        rule,
+        message,
     };
-    match crate::conditions::Declared::from_config(&cfg) {
-        Ok(declared) => Ok(Some(declared)),
-        Err(why) => {
-            *findings += 1;
-            let finding = finding::Finding {
-                line: 1,
-                column: 1,
-                rule: Rule::SiteAnnotation,
-                message: format!("condition: {why}"),
-            };
-            let name = config.display().to_string();
-            match cli.format {
-                Format::Text => writeln!(out, "{}", finding.render(&name))?,
-                Format::Json => writeln!(out, "{}", finding.render_json(&name))?,
+    match cli.format {
+        Format::Text => writeln!(out, "{}", finding.render(name))?,
+        Format::Json => writeln!(out, "{}", finding.render_json(name))?,
+    }
+    Ok(())
+}
+
+/// The setting of the properties file `config`, none for a document without one.
+/// Declarations of conditions that do not hold are a finding on the file.
+fn setting_of(
+    out: &mut impl Write,
+    cli: &Args,
+    config: Option<&Path>,
+    findings: &mut usize,
+) -> Result<Setting> {
+    let project = match config {
+        Some(config) => crate::project::read(config)?,
+        None => crate::project::Project::default(),
+    };
+    let mut enabled: HashSet<Rule> = DEFAULT_RULES.into_iter().collect();
+    let mut disabled: HashSet<Rule> = HashSet::new();
+    if let Some(config) = config {
+        for name in &project.lint.enable {
+            enabled.extend(rule_of(name, config)?);
+        }
+        for name in &project.lint.disable {
+            if let Some(rule) = rule_of(name, config)? {
+                enabled.remove(&rule);
+                disabled.insert(rule);
             }
-            Ok(None)
         }
     }
+    enabled.extend(cli.enable.iter().copied());
+    for rule in &cli.disable {
+        enabled.remove(rule);
+        disabled.insert(*rule);
+    }
+    let stale_after = project
+        .lint
+        .stale_after
+        .filter(|_| !disabled.contains(&Rule::PageStale));
+    let mut declared = None;
+    if let Some(config) = config.filter(|_| enabled.contains(&Rule::SiteAnnotation))
+        && let Ok((cfg, _)) = crate::site::read_config(config, &[])
+    {
+        match crate::conditions::Declared::from_config(&cfg) {
+            Ok(found) => declared = Some(found),
+            Err(why) => {
+                *findings += 1;
+                let name = config.display().to_string();
+                write_finding(
+                    out,
+                    cli,
+                    &name,
+                    Rule::SiteAnnotation,
+                    format!("condition: {why}"),
+                )?;
+            }
+        }
+    }
+    Ok(Setting {
+        enabled,
+        stale_after,
+        declared,
+    })
 }
 
 /// Returns the number of findings and the number of files that could not be read.
@@ -182,47 +238,49 @@ fn check_files(cli: &Args) -> Result<(usize, usize)> {
             collect(path, &mut files)?;
         }
     }
-    let enabled = cli.enabled();
     let mut findings = 0;
     let mut failures = 0;
-    if enabled.contains(&Rule::I18nMissing) {
-        for (path, line) in untranslated(&files) {
+    // The setting of each properties file, read once, and the properties file of each document.
+    let mut settings: HashMap<Option<PathBuf>, Setting> = HashMap::new();
+    let mut config_of: HashMap<PathBuf, Option<PathBuf>> = HashMap::new();
+    for path in &files {
+        let config = crate::project::properties_of(Some(path))?;
+        if !settings.contains_key(&config) {
+            let setting = setting_of(&mut out, cli, config.as_deref(), &mut findings)?;
+            settings.insert(config.clone(), setting);
+        }
+        config_of.insert(path.clone(), config);
+    }
+    let setting = |path: &Path| -> &Setting {
+        let config = config_of.get(path).cloned().flatten();
+        &settings[&config]
+    };
+    for (path, line) in untranslated(&files) {
+        if setting(&path).enabled.contains(&Rule::I18nMissing) {
             findings += 1;
-            let finding = finding::Finding {
-                line: 1,
-                column: 1,
-                rule: Rule::I18nMissing,
-                message: line,
-            };
-            let name = path.display().to_string();
-            match cli.format {
-                Format::Text => writeln!(out, "{}", finding.render(&name))?,
-                Format::Json => writeln!(out, "{}", finding.render_json(&name))?,
-            }
+            write_finding(
+                &mut out,
+                cli,
+                &path.display().to_string(),
+                Rule::I18nMissing,
+                line,
+            )?;
         }
     }
-    if finding::NARRATION_RULES.iter().any(|r| enabled.contains(r)) {
+    let narration = settings.values().any(|s| {
+        finding::NARRATION_RULES
+            .iter()
+            .any(|r| s.enabled.contains(r))
+    });
+    if narration {
         for (path, rule, message) in crate::narration::clips::lint(&files) {
-            if !enabled.contains(&rule) {
-                continue;
-            }
-            findings += 1;
-            let finding = finding::Finding {
-                line: 1,
-                column: 1,
-                rule,
-                message,
-            };
-            let name = path.display().to_string();
-            match cli.format {
-                Format::Text => writeln!(out, "{}", finding.render(&name))?,
-                Format::Json => writeln!(out, "{}", finding.render_json(&name))?,
+            if setting(&path).enabled.contains(&rule) {
+                findings += 1;
+                write_finding(&mut out, cli, &path.display().to_string(), rule, message)?;
             }
         }
     }
-    // The conditions that the properties file of the working folder declares, which every name of
-    // every document is checked against, whatever the render.
-    let declared = declared_conditions(&mut out, cli, &mut findings)?;
+    let today = crate::date::today();
     for path in &files {
         let text = match read_input(path) {
             Ok(text) => text,
@@ -233,10 +291,13 @@ fn check_files(cli: &Args) -> Result<(usize, usize)> {
             }
         };
         let name = path.display().to_string();
-        let mut found = rules::check(path, &text, &enabled, cli.line_length);
-        if let Some(declared) = declared
+        let setting = setting(path);
+        let mut found = rules::check(path, &text, &setting.enabled, cli.line_length);
+        // Every name of every document is checked against the declared conditions, whatever the render.
+        if let Some(declared) = setting
+            .declared
             .as_ref()
-            .filter(|_| enabled.contains(&Rule::SiteAnnotation))
+            .filter(|_| setting.enabled.contains(&Rule::SiteAnnotation))
         {
             let src = rules::Source::new(path, &text);
             let mut names = Vec::new();
@@ -245,6 +306,18 @@ fn check_files(cli: &Args) -> Result<(usize, usize)> {
                 names
                     .into_iter()
                     .filter(|f| f.message.contains("is not declared")),
+            );
+        }
+        if let Some(days) = setting.stale_after {
+            found.extend(
+                crate::site::fresh::stale(&text, i64::from(days), today)
+                    .into_iter()
+                    .map(|(line, why)| finding::Finding {
+                        line,
+                        column: 1,
+                        rule: Rule::PageStale,
+                        message: why,
+                    }),
             );
         }
         for finding in found {

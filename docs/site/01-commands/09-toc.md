@@ -26,5 +26,16 @@ Without those markers, `dkt toc` prints the table alone so you can paste it.
 | `--write`       | off     | update the files in place                                |
 | `--check`       | off     | print the stale files and exit 1                         |
 
+The table `[toc]` of a `dkt.toml` sets `min_depth`, `max_depth`, `bullet` and `marker` for a file.  
+The file is the one of the folder of the document, or of the nearest folder above it.  
+An option given on the command line wins over the table.  
+A key that `[toc]` does not know stops the command.
+
+```toml
+[toc]
+max_depth = 3
+marker = "contents"
+```
+
 Anchors are the ones GitHub computes, duplicates numbered the same way, so the links work on GitHub
 and with `dkt cat --section`.

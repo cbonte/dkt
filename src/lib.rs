@@ -31,6 +31,7 @@ pub mod page;
 pub mod pager;
 pub mod parallel;
 pub mod parse;
+pub mod project;
 pub mod prune;
 pub mod rst;
 pub mod scenes;

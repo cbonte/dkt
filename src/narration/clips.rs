@@ -275,55 +275,75 @@ impl Site {
     }
 }
 
+/// The path of `path` from `root`, as a site names its document, or `path` itself outside `root`.
+fn source_of(path: &Path, root: &Path) -> String {
+    let inside = std::fs::canonicalize(path)
+        .ok()
+        .zip(std::fs::canonicalize(root).ok())
+        .and_then(|(full, base)| full.strip_prefix(&base).map(Path::to_path_buf).ok());
+    inside
+        .unwrap_or_else(|| path.to_path_buf())
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
 /// What the narration rules report of documents checked by `dkt lint`.
-/// The properties file `dkt.toml` of the working folder, when there is one, gives the format, the
-/// voices, the languages and the lock.
-/// Without it only `narration-signs` is checked.
+/// The properties file of a document gives the format, the voices, the languages and the lock.
+/// It is the `dkt.toml` of the folder of the document, or of the nearest folder above it.
+/// Without it only `narration-signs` is checked for that document.
 pub fn lint(files: &[PathBuf]) -> Vec<(PathBuf, Rule, String)> {
-    let config = Path::new(crate::site::DEFAULT_CONFIG);
-    let site = if config.is_file() {
-        crate::site::read_config(config, &[]).ok()
-    } else {
-        None
-    };
-    let (settings, default, lock) = match &site {
-        Some((cfg, root)) => (
-            cfg.narration.clone(),
-            cfg.site
-                .languages
-                .first()
-                .cloned()
-                .unwrap_or_else(|| crate::site::lang::DEFAULT.to_string()),
-            Lock::read(root).unwrap_or_default(),
-        ),
-        None => (
-            Settings::default(),
-            crate::site::lang::DEFAULT.to_string(),
-            Lock::default(),
-        ),
-    };
-    let root = site.as_ref().map_or_else(PathBuf::new, |(_, r)| r.clone());
-    let mut out = Vec::new();
+    // The documents of each properties file, in the order of the files.
+    let mut groups: Vec<(Option<PathBuf>, Vec<&PathBuf>)> = Vec::new();
     for path in files.iter().filter(|p| p.as_os_str() != "-") {
-        let Ok(markdown) = std::fs::read_to_string(path) else {
-            continue;
+        let config = crate::project::properties_of(Some(path)).ok().flatten();
+        match groups.iter_mut().find(|(c, _)| *c == config) {
+            Some((_, list)) => list.push(path),
+            None => groups.push((config, vec![path])),
+        }
+    }
+    let mut out = Vec::new();
+    for (config, paths) in groups {
+        let site = config
+            .as_deref()
+            .and_then(|c| crate::site::read_config(c, &[]).ok());
+        let (settings, default, lock) = match &site {
+            Some((cfg, root)) => (
+                cfg.narration.clone(),
+                cfg.site
+                    .languages
+                    .first()
+                    .cloned()
+                    .unwrap_or_else(|| crate::site::lang::DEFAULT.to_string()),
+                Lock::read(root).unwrap_or_default(),
+            ),
+            None => (
+                Settings::default(),
+                crate::site::lang::DEFAULT.to_string(),
+                Lock::default(),
+            ),
         };
-        let src = path.to_string_lossy().replace('\\', "/");
-        let code = crate::site::lang::twin_code(path);
-        let origin = match &code {
-            Some(code) => src.replacen(&format!(".{code}."), ".", 1),
-            None => src.clone(),
-        };
-        let doc = Document {
-            src,
-            origin,
-            twin: code.is_some(),
-            language: code.unwrap_or_else(|| default.clone()),
-            markdown,
-        };
-        let clips = of_document(&root, &settings, &lock, &doc);
-        for (rule, message) in findings(&clips, site.is_some()) {
-            out.push((path.clone(), rule, message));
+        let root = site.as_ref().map_or_else(PathBuf::new, |(_, r)| r.clone());
+        for path in paths {
+            let Ok(markdown) = std::fs::read_to_string(path) else {
+                continue;
+            };
+            let src = source_of(path, &root);
+            let code = crate::site::lang::twin_code(path);
+            let origin = match &code {
+                Some(code) => src.replacen(&format!(".{code}."), ".", 1),
+                None => src.clone(),
+            };
+            let doc = Document {
+                src,
+                origin,
+                twin: code.is_some(),
+                language: code.unwrap_or_else(|| default.clone()),
+                markdown,
+            };
+            let clips = of_document(&root, &settings, &lock, &doc);
+            for (rule, message) in findings(&clips, site.is_some()) {
+                out.push((path.clone(), rule, message));
+            }
         }
     }
     out
