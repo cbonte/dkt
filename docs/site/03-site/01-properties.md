@@ -87,13 +87,14 @@ The key `dir` of `[site]` names the folder of the site.
 | ---------------------------------- | ------------------------------------------------------------------ |
 | `index.md`                         | the home page, with the title and the description of the site      |
 | another `.md` document             | a page outside any section, in the menu at its place in the folder |
-| a subfolder that holds a document  | a section, named and titled by its own `index.md`                  |
-| a number and a hyphen, as in `01-` | the order of the name, and left out of the address                 |
+| a subfolder that holds a document  | a section of the name of the subfolder, titled by its `index.md`   |
+| a number and a hyphen, as in `01-` | the order of the name, kept in the address                         |
 | any other file                     | a [cited file](#cited-files) when a page cites it                  |
 
 A subfolder holds a document when a `.md` file lies in it or in a folder below it.  
 A subfolder without one is no section, and it stays out of the menu.  
-A `[[section]]` of its name in the properties keeps it a section.
+A `[[section]]` whose `dir` is the subfolder keeps it a section.  
+A `[[section]]` without `dir` stands for the subfolder of its `name`.
 
 The annotation `template` of an `index.md` names the template of its page and of every page below it.
 A deeper `index.md`, or a page, that names another template wins for what it holds.
@@ -117,21 +118,23 @@ The key `dir` of a `[[section]]` names a folder of documents.
 | a `.md` document of that subfolder            | a page below the page of the subfolder                            |
 | a subfolder with documents and no index       | an error that names the subfolder, and the build stops            |
 | a subfolder with no `.md` file in it or below | nothing, its files are [cited files](#cited-files)                |
-| a number and a hyphen, as in `01-`            | the order of the name, and left out of the address                |
+| a number and a hyphen, as in `01-`            | the order of the name, kept in the address                        |
 
 A subfolder is read with the same rules at any depth.  
 The pages of a folder come in the order of their numbers, then of their names.  
 A subfolder and a document of the same folder share that order.  
 A name that starts with a dot is left out.
 
-The address of a page is its path in the folder, below the address of the section, without the numbers.
+The address of a page is its path in the folder, below the address of the section, as it is written.  
+dkt keeps the numbers and the capitals of the names.  
+A page without a title in its properties or a level 1 heading takes the name of its file without the extension.
 
-| In the folder of the section `guide` | Address                       |
-| ------------------------------------ | ----------------------------- |
-| `01-start.md`                        | `/guide/start/`               |
-| `02-apis/index.md`                   | `/guide/apis/`                |
-| `02-apis/03-availability.md`         | `/guide/apis/availability/`   |
-| `03-status/availability/index.md`    | `/guide/status/availability/` |
+| In the folder of the section `guide` | Address                             |
+| ------------------------------------ | ----------------------------------- |
+| `01-start.md`                        | `/guide/01-start/`                  |
+| `02-apis/index.md`                   | `/guide/02-apis/`                   |
+| `02-apis/03-availability.md`         | `/guide/02-apis/03-availability/`   |
+| `03-status/availability/index.md`    | `/guide/03-status/availability/`    |
 
 2 documents of the same name in 2 folders get 2 addresses.
 

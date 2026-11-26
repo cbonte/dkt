@@ -20,6 +20,7 @@ use super::lang;
 const INDEX: [&str; 2] = ["index.md", "readme.md"];
 
 /// A name without the number and the hyphen that order it.
+/// It serves the order only: addresses and titles keep the whole name.
 fn clean(name: &str) -> &str {
     let digits = name.chars().take_while(char::is_ascii_digit).count();
     match name[digits..].strip_prefix('-') {
@@ -136,18 +137,9 @@ fn lede(path: &Path) -> Option<String> {
     Some(words.join(" "))
 }
 
-/// A folder name written as a title: without its number, with spaces and a capital.
-fn humanize(name: &str) -> String {
-    let words = clean(name).replace(['-', '_'], " ");
-    let mut chars = words.chars();
-    chars
-        .next()
-        .map(|c| c.to_uppercase().chain(chars).collect())
-        .unwrap_or_default()
-}
-
+/// The name of a document without its extension, as it is written.
 fn stem(file: &str) -> String {
-    clean(file.strip_suffix(".md").unwrap_or(file)).to_lowercase()
+    file.strip_suffix(".md").unwrap_or(file).to_string()
 }
 
 /// The table of a page of a section, at the path `at` below the address of the section.
@@ -189,7 +181,7 @@ fn pages_of(
             continue;
         }
         let src = format!("{src}/{name}");
-        let at = format!("{at}{}/", clean(&name).to_lowercase());
+        let at = format!("{at}{name}/");
         match index_of(&path)? {
             Some(index) => pages.push(page(format!("{src}/{index}"), section, &at)),
             None if holds_md(&path)? => bail!(
@@ -285,36 +277,57 @@ fn site(doc: &mut toml::Table, dir: &str, root: &Path, codes: &[String]) -> Resu
     for (folder, path) in list(&here)? {
         if documents.contains(&folder) {
             let src = format!("{dir}/{folder}");
-            let title = heading(&path).unwrap_or_else(|| humanize(&stem(&folder)));
+            let title = heading(&path).unwrap_or_else(|| stem(&folder));
             top.push(Top::Page(src, format!("/{}/", stem(&folder)), title));
             continue;
         }
         if !path.is_dir() {
             continue;
         }
-        let name = clean(&folder).to_lowercase();
+        let rel = format!("{dir}/{folder}");
+        // A section of the properties stands for the folder by its dir, or else by its name.
         let own = doc
             .get_mut("section")
             .and_then(toml::Value::as_array_mut)
             .and_then(|l| {
-                l.iter_mut()
-                    .filter_map(toml::Value::as_table_mut)
-                    .find(|t| t.get("name").and_then(toml::Value::as_str) == Some(name.as_str()))
+                let text = |t: &toml::Table, key: &str| {
+                    t.get(key)
+                        .and_then(toml::Value::as_str)
+                        .map(|v| v.trim_end_matches('/').to_string())
+                };
+                let at = l.iter().position(|t| {
+                    t.as_table()
+                        .is_some_and(|t| text(t, "dir").as_deref() == Some(rel.as_str()))
+                });
+                let at = at.or_else(|| {
+                    l.iter().position(|t| {
+                        t.as_table().is_some_and(|t| {
+                            text(t, "dir").is_none()
+                                && text(t, "name").as_deref() == Some(folder.as_str())
+                        })
+                    })
+                })?;
+                l[at].as_table_mut()
             });
         // A folder without a document is a section only when the properties declare it.
         if own.is_none() && !holds_documents(&path)? {
             continue;
         }
+        let name = own
+            .as_ref()
+            .and_then(|t| t.get("name"))
+            .and_then(toml::Value::as_str)
+            .unwrap_or(&folder)
+            .to_string();
         top.push(Top::Section(name.clone()));
-        let path = format!("{dir}/{folder}");
         match own {
             Some(own) => {
-                own.entry("dir").or_insert(path.into());
+                own.entry("dir").or_insert(rel.into());
             }
             None => {
                 let mut table = toml::Table::new();
                 table.insert("name".into(), name.into());
-                table.insert("dir".into(), path.into());
+                table.insert("dir".into(), rel.into());
                 added.push(table.into());
             }
         }
@@ -493,7 +506,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_number_and_a_hyphen_order_a_name_and_leave_the_address() {
+    fn a_number_and_a_hyphen_order_a_name() {
         assert_eq!(clean("01-start"), "start");
         assert_eq!(clean("10-a-b"), "a-b");
         assert_eq!(clean("2024"), "2024");
@@ -505,9 +518,9 @@ mod tests {
     }
 
     #[test]
-    fn a_folder_name_is_written_as_a_title() {
-        assert_eq!(humanize("02-get-started"), "Get started");
-        assert_eq!(humanize("under_the_crust"), "Under the crust");
+    fn a_name_is_kept_as_written() {
+        assert_eq!(stem("02-Get-Started.md"), "02-Get-Started");
+        assert_eq!(stem("under_the_crust"), "under_the_crust");
     }
 
     #[test]
@@ -536,9 +549,9 @@ mod tests {
         assert_eq!(
             pages,
             [
-                ("site/01-start.md", "/start/"),
-                ("site/03-faq.md", "/faq/"),
-                ("site/02-guide/a.md", "/guide/a/")
+                ("site/01-start.md", "/01-start/"),
+                ("site/03-faq.md", "/03-faq/"),
+                ("site/02-guide/a.md", "/02-guide/a/")
             ]
         );
         assert!(out["page"][0].get("section").is_none());
@@ -629,18 +642,18 @@ mod tests {
         assert_eq!(
             pages,
             [
-                ("site/01-start.md", "/docs/start/"),
-                ("site/02-apis/index.md", "/docs/apis/"),
-                ("site/02-apis/01-deep/README.md", "/docs/apis/deep/"),
-                ("site/02-apis/01-deep/x.md", "/docs/apis/deep/x/"),
+                ("site/01-start.md", "/docs/01-start/"),
+                ("site/02-apis/index.md", "/docs/02-apis/"),
+                ("site/02-apis/01-deep/README.md", "/docs/02-apis/01-deep/"),
+                ("site/02-apis/01-deep/x.md", "/docs/02-apis/01-deep/x/"),
                 (
                     "site/02-apis/03-disponibilite.md",
-                    "/docs/apis/disponibilite/"
+                    "/docs/02-apis/03-disponibilite/"
                 ),
-                ("site/03-other/index.md", "/docs/other/"),
+                ("site/03-other/index.md", "/docs/03-other/"),
                 (
                     "site/03-other/disponibilite/index.md",
-                    "/docs/other/disponibilite/"
+                    "/docs/03-other/disponibilite/"
                 ),
             ]
         );

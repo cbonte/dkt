@@ -679,9 +679,7 @@ fn stem(src: &str) -> String {
     // An address is named by its path, without its query and its fragment.
     let src = src.split(['?', '#']).next().unwrap_or(src);
     let name = src.rsplit('/').next().unwrap_or(src);
-    name.rsplit_once('.')
-        .map_or(name, |(s, _)| s)
-        .to_lowercase()
+    name.rsplit_once('.').map_or(name, |(s, _)| s).to_string()
 }
 
 /// The documents the site serves, with the address each one gets.
@@ -3157,8 +3155,8 @@ mod tests {
     }
 
     #[test]
-    fn the_stem_is_the_lower_case_name_without_extension() {
-        assert_eq!(stem("docs/guides/Using.md"), "using");
-        assert_eq!(stem("README.md"), "readme");
+    fn the_stem_is_the_name_without_extension_as_written() {
+        assert_eq!(stem("docs/guides/Using.md"), "Using");
+        assert_eq!(stem("docs/02-guides/01-start.md"), "01-start");
     }
 }

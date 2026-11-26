@@ -1503,14 +1503,14 @@ fn a_folder_is_a_section_with_a_tree_of_pages() {
     let out = build(&dir, &[]);
     assert!(out.status.success(), "{}", stderr(&out));
     for page in [
-        "start",
-        "start/overview",
-        "start/install",
-        "start/deep",
-        "start/deep/x",
-        "guides",
-        "guides/overview",
-        "guides/a",
+        "01-start",
+        "01-start/01-overview",
+        "01-start/02-install",
+        "01-start/03-deep",
+        "01-start/03-deep/x",
+        "02-guides",
+        "02-guides/01-overview",
+        "02-guides/a",
     ] {
         assert!(
             dir.exists(&format!("public/docs/{page}/index.html")),
@@ -1520,13 +1520,13 @@ fn a_folder_is_a_section_with_a_tree_of_pages() {
     assert!(!dir.exists("public/docs/api/index.html"));
     let index = dir.read("public/docs/index.html");
     assert!(index.contains("The start."), "{index}");
-    assert!(index.contains("href=\"/t/docs/start/\""), "{index}");
-    assert!(index.contains("href=\"/t/docs/guides/\""), "{index}");
+    assert!(index.contains("href=\"/t/docs/01-start/\""), "{index}");
+    assert!(index.contains("href=\"/t/docs/02-guides/\""), "{index}");
     assert!(
-        !index.contains("href=\"/t/docs/start/install/\""),
+        !index.contains("href=\"/t/docs/01-start/02-install/\""),
         "the section lists its top pages: {index}"
     );
-    let start = dir.read("public/docs/start/index.html");
+    let start = dir.read("public/docs/01-start/index.html");
     assert!(start.contains("First steps."), "{start}");
     assert!(
         !start.contains("class=\"card\""),
@@ -1544,38 +1544,40 @@ fn the_side_menu_opens_the_branch_of_the_page() {
     tree_site(&dir, "");
     let out = build(&dir, &[]);
     assert!(out.status.success(), "{}", stderr(&out));
-    let page = dir.read("public/docs/start/overview/index.html");
+    let page = dir.read("public/docs/01-start/01-overview/index.html");
     let menu = side(&page);
-    let overview = menu.find("/t/docs/start/overview/").expect("overview");
-    let install = menu.find("/t/docs/start/install/").expect("install");
-    let deep = menu.find("/t/docs/start/deep/").expect("deep");
-    let guides = menu.find("/t/docs/guides/").expect("guides");
+    let overview = menu
+        .find("/t/docs/01-start/01-overview/")
+        .expect("overview");
+    let install = menu.find("/t/docs/01-start/02-install/").expect("install");
+    let deep = menu.find("/t/docs/01-start/03-deep/").expect("deep");
+    let guides = menu.find("/t/docs/02-guides/").expect("guides");
     assert!(
         overview < install && install < deep && deep < guides,
         "{menu}"
     );
     assert!(
-        !menu.contains("/t/docs/start/deep/x/"),
+        !menu.contains("/t/docs/01-start/03-deep/x/"),
         "a page off the branch is closed: {menu}"
     );
     assert!(
-        !menu.contains("/t/docs/guides/a/"),
+        !menu.contains("/t/docs/02-guides/a/"),
         "another top page is closed: {menu}"
     );
-    let page = dir.read("public/docs/start/deep/index.html");
+    let page = dir.read("public/docs/01-start/03-deep/index.html");
     let menu = side(&page);
     assert!(
-        menu.contains("href=\"/t/docs/start/deep/x/\""),
+        menu.contains("href=\"/t/docs/01-start/03-deep/x/\""),
         "the children of the page are open: {menu}"
     );
-    assert!(menu.contains("/t/docs/start/install/"), "{menu}");
-    let page = dir.read("public/docs/start/deep/x/index.html");
+    assert!(menu.contains("/t/docs/01-start/02-install/"), "{menu}");
+    let page = dir.read("public/docs/01-start/03-deep/x/index.html");
     let menu = side(&page);
     assert!(
-        menu.contains("href=\"/t/docs/start/deep/x/\" title=\"X\" aria-current=\"page\""),
+        menu.contains("href=\"/t/docs/01-start/03-deep/x/\" title=\"X\" aria-current=\"page\""),
         "{menu}"
     );
-    assert!(!menu.contains("/t/docs/guides/a/"), "{menu}");
+    assert!(!menu.contains("/t/docs/02-guides/a/"), "{menu}");
 }
 
 #[test]
@@ -1585,14 +1587,14 @@ fn the_pager_follows_the_tree_depth_first() {
     let out = build(&dir, &[]);
     assert!(out.status.success(), "{}", stderr(&out));
     let order = [
-        "start",
-        "start/overview",
-        "start/install",
-        "start/deep",
-        "start/deep/x",
-        "guides",
-        "guides/overview",
-        "guides/a",
+        "01-start",
+        "01-start/01-overview",
+        "01-start/02-install",
+        "01-start/03-deep",
+        "01-start/03-deep/x",
+        "02-guides",
+        "02-guides/01-overview",
+        "02-guides/a",
     ];
     for (at, page) in order.iter().enumerate() {
         let html = dir.read(&format!("public/docs/{page}/index.html"));
@@ -1611,18 +1613,18 @@ fn a_document_outside_the_folder_sits_under_the_page_of_its_address() {
     let dir = TempDir::new("page-tree");
     tree_site(
         &dir,
-        "\n[[page]]\nsrc = \"OUTSIDE.md\"\nsection = \"docs\"\n\n[[page]]\nsrc = \"SECURITY.md\"\nsection = \"docs\"\nurl = \"/docs/start/security/\"\n",
+        "\n[[page]]\nsrc = \"OUTSIDE.md\"\nsection = \"docs\"\n\n[[page]]\nsrc = \"SECURITY.md\"\nsection = \"docs\"\nurl = \"/docs/01-start/security/\"\n",
     );
     dir.file("OUTSIDE.md", "# Outside\n\nlede\n");
     dir.file("SECURITY.md", "# Security\n\nlede\n");
     let out = build(&dir, &[]);
     assert!(out.status.success(), "{}", stderr(&out));
-    let page = dir.read("public/docs/start/index.html");
+    let page = dir.read("public/docs/01-start/index.html");
     let menu = side(&page);
-    let deep = menu.find("/t/docs/start/deep/").expect("deep");
-    let security = menu.find("/t/docs/start/security/").expect("security");
-    let guides = menu.find("/t/docs/guides/").expect("guides");
-    let outside = menu.find("/t/docs/outside/").expect("outside");
+    let deep = menu.find("/t/docs/01-start/03-deep/").expect("deep");
+    let security = menu.find("/t/docs/01-start/security/").expect("security");
+    let guides = menu.find("/t/docs/02-guides/").expect("guides");
+    let outside = menu.find("/t/docs/OUTSIDE/").expect("outside");
     assert!(
         deep < security && security < guides && guides < outside,
         "{menu}"
@@ -1686,12 +1688,16 @@ fn a_folder_is_a_site_with_its_home_and_a_section_for_each_subfolder() {
     let home = dir.read("public/index.html");
     assert!(home.contains("Sample"), "{home}");
     assert!(home.contains("The lede."), "{home}");
-    let index = dir.read("public/guides/index.html");
+    let index = dir.read("public/02-guides/index.html");
     assert!(index.contains("How to."), "{index}");
-    assert!(dir.exists("public/guides/a/index.html"));
-    let page = dir.read("public/start/b/index.html");
-    let start = page.find("href=\"/t/start/\"").expect("start in the bar");
-    let guides = page.find("href=\"/t/guides/\"").expect("guides in the bar");
+    assert!(dir.exists("public/02-guides/a/index.html"));
+    let page = dir.read("public/01-start/b/index.html");
+    let start = page
+        .find("href=\"/t/01-start/\"")
+        .expect("start in the bar");
+    let guides = page
+        .find("href=\"/t/02-guides/\"")
+        .expect("guides in the bar");
     assert!(start < guides, "the folders are in order: {page}");
 }
 
@@ -1708,8 +1714,8 @@ fn a_folder_without_a_document_is_no_section_of_a_folder_site() {
     dir.file("site/03-media/raw/x.png", "x");
     let out = build(&dir, &[]);
     assert!(out.status.success(), "{}", stderr(&out));
-    let page = dir.read("public/start/b/index.html");
-    assert!(page.contains("href=\"/t/start/\""), "{page}");
+    let page = dir.read("public/01-start/b/index.html");
+    assert!(page.contains("href=\"/t/01-start/\""), "{page}");
     for name in ["img", "media"] {
         assert!(
             !page.contains(&format!("href=\"/t/{name}/\"")),
@@ -1744,10 +1750,16 @@ fn a_template_named_in_an_index_document_is_the_default_of_what_is_below_it() {
     dir.file("site/02-b/r.md", "# R\n\nlede\n");
     let out = build(&dir, &[]);
     assert!(out.status.success(), "{}", stderr(&out));
-    assert!(dir.read("public/a/index.html").contains("TEMPLATE-A"));
-    assert!(dir.read("public/a/p/index.html").contains("TEMPLATE-A P"));
-    assert!(dir.read("public/a/q/index.html").contains("TEMPLATE-B Q"));
-    assert!(dir.read("public/b/r/index.html").contains("DEFAULT R"));
+    assert!(dir.read("public/01-a/index.html").contains("TEMPLATE-A"));
+    assert!(
+        dir.read("public/01-a/p/index.html")
+            .contains("TEMPLATE-A P")
+    );
+    assert!(
+        dir.read("public/01-a/q/index.html")
+            .contains("TEMPLATE-B Q")
+    );
+    assert!(dir.read("public/02-b/r/index.html").contains("DEFAULT R"));
     assert!(dir.read("public/index.html").contains("HOME"));
 }
 
@@ -1780,9 +1792,9 @@ fn the_data_of_an_index_document_is_inherited_over_the_data_of_the_site() {
     let out = build(&dir, &[]);
     assert!(out.status.success(), "{}", stderr(&out));
     assert!(dir.read("public/index.html").contains("R|s"));
-    assert!(dir.read("public/a/p/index.html").contains("S|1|s|deep"));
-    assert!(dir.read("public/a/q/index.html").contains("S|2|s|deep"));
-    assert!(dir.read("public/b/r/index.html").contains("R||s|base"));
+    assert!(dir.read("public/01-a/p/index.html").contains("S|1|s|deep"));
+    assert!(dir.read("public/01-a/q/index.html").contains("S|2|s|deep"));
+    assert!(dir.read("public/02-b/r/index.html").contains("R||s|base"));
 }
 
 #[test]
@@ -1847,7 +1859,7 @@ fn a_folder_has_no_page_and_opens_its_branch_in_the_menu() {
     assert!(dir.exists("public/poc/2026/credentials-api/index.html"));
     let index = dir.read("public/poc/index.html");
     assert!(index.contains("<h1>Poc &amp; Design</h1>"), "{index}");
-    assert!(index.contains("href=\"/t/poc/intro/\""), "{index}");
+    assert!(index.contains("href=\"/t/poc/01-intro/\""), "{index}");
     assert!(
         index.contains(
             "<div class=\"card folder\"><b>2026</b><a href=\"/t/poc/2026/credentials-api/\">"
@@ -1862,10 +1874,10 @@ fn a_folder_has_no_page_and_opens_its_branch_in_the_menu() {
     );
     assert_eq!(
         pager(&page),
-        (Some("/t/poc/intro/".to_string()), None),
+        (Some("/t/poc/01-intro/".to_string()), None),
         "the pager skips the folder"
     );
-    let intro = dir.read("public/poc/intro/index.html");
+    let intro = dir.read("public/poc/01-intro/index.html");
     let menu = side(&intro);
     assert!(
         menu.contains("<span class=\"folder\" title=\"2026\">2026</span>"),
@@ -1888,7 +1900,12 @@ fn every_built_in_theme_shows_a_folder_without_a_link() {
         folder_site(&dir, theme);
         let out = build(&dir, &[]);
         assert!(out.status.success(), "{theme}: {}", stderr(&out));
-        for page in ["poc", "poc/intro", "poc/2026/credentials-api", "guides/a"] {
+        for page in [
+            "poc",
+            "poc/01-intro",
+            "poc/2026/credentials-api",
+            "guides/a",
+        ] {
             let html = dir.read(&format!("public/{page}/index.html"));
             assert!(
                 !html.contains("href=\"/t/poc/2026/\""),

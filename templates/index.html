@@ -12,7 +12,7 @@
 </div>
 <div class="art">{% include "partials/brand.html" %}</div>
 </section>
-{% for name in ["commands", "formats", "site", "widgets", "publish"] %}{% set sec = site.sections[name] %}
+{% for name in ["01-commands", "02-formats", "03-site", "04-widgets", "05-publish"] %}{% set sec = site.sections[name] %}
 <h2>{{ sec.title }}</h2>
 <div class="cards">
 {% for p in sec.pages %}<a class="card" href="{{ p.url }}"><b>{{ p.title }}</b>{% if p.description %}<span>{{ p.description }}</span>{% endif %}</a>

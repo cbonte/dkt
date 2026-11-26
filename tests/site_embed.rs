@@ -229,15 +229,21 @@ fn the_menu_of_the_manifest_follows_the_tree_of_a_section() {
             .map(|c| c["url"].as_str().expect("a url").to_string())
             .collect()
     };
-    assert_eq!(urls(nav), ["/start/a/", "/start/apis/"]);
+    assert_eq!(urls(nav), ["/start/01-a/", "/start/02-apis/"]);
     let apis = &nav["children"][1];
-    assert_eq!(urls(apis), ["/start/apis/deep/", "/start/apis/b/"]);
-    assert_eq!(urls(&apis["children"][0]), ["/start/apis/deep/x/"]);
+    assert_eq!(
+        urls(apis),
+        ["/start/02-apis/01-deep/", "/start/02-apis/02-b/"]
+    );
+    assert_eq!(urls(&apis["children"][0]), ["/start/02-apis/01-deep/x/"]);
     assert!(nav["children"][0].get("children").is_none());
     let section = dir.read("out/start/fragment.html");
-    assert!(section.contains("href=\"/help/start/apis/\""), "{section}");
     assert!(
-        !section.contains("href=\"/help/start/apis/b/\""),
+        section.contains("href=\"/help/start/02-apis/\""),
+        "{section}"
+    );
+    assert!(
+        !section.contains("href=\"/help/start/02-apis/02-b/\""),
         "the section lists its top pages: {section}"
     );
 }

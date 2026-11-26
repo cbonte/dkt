@@ -505,8 +505,8 @@ fn the_sections_keep_the_order_of_their_folders() {
             .as_i64()
             .unwrap()
     };
-    assert!(weight("section:zeta") < weight("section:alpha"));
-    assert!(weight("section:alpha") < weight("page:docs/index.md"));
+    assert!(weight("section:01-zeta") < weight("section:02-alpha"));
+    assert!(weight("section:02-alpha") < weight("page:docs/index.md"));
 }
 
 #[test]
