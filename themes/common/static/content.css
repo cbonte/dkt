@@ -24,7 +24,7 @@
 :where(.dkt) details.dkt-fold > :last-child:not(summary) { margin-bottom: 12px; }
 
 /* An alert is a quote that starts with a kind, such as a note or a warning. */
-:where(.dkt) blockquote[class*="markdown-alert-"] { --dkt-alert: var(--dkt-c-accent); margin: 1em 0; padding: 8px 16px; font-style: normal; color: var(--dkt-c-fg); border: 0; border-left: 4px solid var(--dkt-alert); border-radius: 0 6px 6px 0; background: color-mix(in srgb, var(--dkt-alert) 9%, transparent); }
+:where(.dkt) blockquote[class*="markdown-alert-"] { --dkt-alert: var(--dkt-c-accent); margin: 1em 0; padding: 8px 16px; font-style: normal; color: var(--dkt-c-fg); border: 0; border-left: 4px solid var(--dkt-alert); border-radius: 0; background: color-mix(in srgb, var(--dkt-alert) 9%, transparent); }
 :where(.dkt) blockquote[class*="markdown-alert-"] > :first-child { margin-top: 0; }
 :where(.dkt) blockquote[class*="markdown-alert-"] > :last-child { margin-bottom: 0; }
 :where(.dkt) blockquote[class*="markdown-alert-"]::before { display: block; margin-bottom: 4px; font-weight: 700; color: var(--dkt-alert); }
@@ -131,7 +131,7 @@ html :where(.dkt) pre.ansi code { color: inherit; background: none; }
 :where(.dkt) p:has(.dkt-label-example), :where(.dkt) p:has(.dkt-label-example) + :is(ul, pre) { --dkt-label: #15803d; }
 :where(.dkt) p:has(.dkt-label-arguments, .dkt-label-example) { border-left: 3px solid var(--dkt-label); padding-left: 12px; }
 :where(.dkt) p:has(.dkt-label-arguments, .dkt-label-example) + ul { border-left: 3px solid var(--dkt-label); padding-left: calc(12px + 1.2em); }
-:where(.dkt) p:has(.dkt-label-arguments, .dkt-label-example) + pre { border-left: 3px solid var(--dkt-label); border-radius: 0 6px 6px 0; }
+:where(.dkt) p:has(.dkt-label-arguments, .dkt-label-example) + pre { border-left: 3px solid var(--dkt-label); border-radius: 0; }
 :where(.dkt) p:has(.dkt-label-arguments, .dkt-label-example) { margin-bottom: 0; }
 :where(.dkt) p:has(.dkt-label-arguments, .dkt-label-example) + :is(ul, pre) { margin-top: 0; }
 :where(.dkt) .dkt-label-seealso { font-size: inherit; font-weight: inherit; letter-spacing: normal; text-transform: none; }
