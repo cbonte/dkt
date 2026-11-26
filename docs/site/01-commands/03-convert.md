@@ -16,6 +16,7 @@ dkt convert --format rst < api.txt
 | `--width N`      | none               | wrap the prose at N columns, 0 for one line per paragraph                                     |
 | `--to TARGET`    | `markdown`         | `markdown`, `man`, `confluence` or `svg`                                                      |
 | `--section N`    | `1`                | manual section of the page, with `--to man`                                                   |
+| `--render NAME`  | none               | keep the conditional blocks that `[render.NAME]` admits, and remove the others                |
 
 The format comes from the extension, `.md` giving Markdown, `.rst` giving reStructuredText and `.adoc` giving AsciiDoc, and it is Markdown for the standard input.  
 The document is a file, an address or the standard input.  
@@ -25,6 +26,11 @@ A file with any other extension, a `.txt` file included, needs `--format`, and `
 The text is written as the conversion gives it: each paragraph on one line, as the source of the format puts it.  
 `--width` runs the result through [`dkt fmt`](04-fmt.md), which wraps the prose and normalises the blocks.  
 A Markdown document comes out unchanged, or formatted with `--width`.
+
+Without `--render`, every [conditional block](../03-site/09-conditions.md) is kept, whatever the target.  
+`--render NAME` reads `[render.NAME]` in the `dkt.toml` of the folder of the document, or of the nearest folder above it.  
+The standard input starts the search from the current folder.  
+`dkt convert` stops when it finds no `dkt.toml`, or when that file has no `[render.NAME]`.
 
 Every other command that reads a format, `dkt cat`, `dkt html` and `dkt site`, reads the same Markdown.  
 The conversion of each format is described with it: [rst](../02-formats/02-rst.md), [asciidoc](../02-formats/03-asciidoc.md), [openapi](../02-formats/04-openapi.md) and [haproxy](../02-formats/05-haproxy.md).

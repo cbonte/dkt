@@ -41,8 +41,8 @@ struct ExportArgs {
     #[arg(short, long, default_value = "confluence", value_name = "DIR")]
     output: PathBuf,
 
-    /// Keep the conditions that the table [render.NAME] of the properties admits, each block in a
-    /// panel. Without it, only what has no condition is written.
+    /// Keep the conditions that the table [render.NAME] of the properties admits, written as the
+    /// content they hold. Without it, only what has no condition is written.
     #[arg(long, value_name = "NAME")]
     render: Option<String>,
 }
@@ -58,8 +58,8 @@ struct Connect {
     #[arg(long, value_name = "FILE")]
     token_file: Option<PathBuf>,
 
-    /// Keep the conditions that the table [render.NAME] of the properties admits, each block in a
-    /// panel. Without it, only what has no condition is published.
+    /// Keep the conditions that the table [render.NAME] of the properties admits, written as the
+    /// content they hold. Without it, only what has no condition is published.
     #[arg(long, value_name = "NAME")]
     render: Option<String>,
 }

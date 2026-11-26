@@ -246,7 +246,7 @@ It is a TOML file.
 | `[lint]`        | `disable` and `enable`, lists of rules for the check that runs first                                                                                    |
 | `[narration]`   | how the voice of slides and scenes is recorded, as [narration](../01-commands/10-narration.md) tells                                                    |
 | `[reader]`      | the attributes of a reader, each with the values it allows, as [Conditions](09-conditions.md) tells                                                     |
-| `[conditions]`  | each condition by its name: `if`, the expression, and `title`, the title of its Confluence panel                                                        |
+| `[conditions]`  | each condition by its name: `if`, the expression                                                                                                        |
 | `[render.NAME]` | `conditions`, the conditions that `--render NAME` admits                                                                                                |
 | `[data]`        | anything, read by the templates as `data`                                                                                                               |
 

@@ -17,7 +17,7 @@ account = "*"
 feature = "*"
 
 [conditions]
-admin = { if = "role = staff or role = superuser", title = "Staff only" }
+admin = { if = "role = staff or role = superuser" }
 beta = { if = "feature = beta" }
 
 [render.ui]
@@ -33,7 +33,7 @@ conditions = ["beta"]
 | Table           | Key               | Value                                                              |
 | --------------- | ----------------- | ------------------------------------------------------------------ |
 | `[reader]`      | an attribute name | the list of the values it allows, or `"*"` for any value           |
-| `[conditions]`  | a condition name  | `if`, the expression, and `title`, the title of a Confluence panel |
+| `[conditions]`  | a condition name  | `if`, the expression                                               |
 | `[render.NAME]` | `conditions`      | the list of the condition names it admits, or `["*"]` for all      |
 
 A name of an attribute or of a condition is written `[a-z][a-z0-9_-]*`.  
@@ -138,7 +138,16 @@ It is the exact complement of `data-dkt-if` with the same list.
 
 ## Renders
 
-`--render NAME` on `dkt site`, `dkt serve` and every `dkt confluence` command names the render of the build.
+`--render NAME` names the render of an output.
+
+| Command                         | Without `--render`               | With `--render NAME`                                    |
+| ------------------------------- | -------------------------------- | ------------------------------------------------------- |
+| `dkt site` and `dkt serve`      | removes every conditional block  | keeps what `[render.NAME]` admits, removes the rest     |
+| every `dkt confluence` command  | removes every conditional block  | keeps what `[render.NAME]` admits, removes the rest     |
+| `dkt convert`, for every target | keeps every conditional block    | keeps what `[render.NAME]` admits, removes the rest     |
+| `dkt html` and `dkt cat`        | keep every conditional block     | no such option                                          |
+
+`dkt convert` reads `[render.NAME]` in the `dkt.toml` of the folder of the document, or of the nearest folder above it.
 
 | Render                        | Admits                                       |
 | ----------------------------- | -------------------------------------------- |
@@ -436,9 +445,8 @@ The host then removes the keys `conditions`, `files` and `reader` of the manifes
 
 ## Confluence
 
-| In the site                                           | In Confluence                                                    |
-| ----------------------------------------------------- | ---------------------------------------------------------------- |
-| a conditional block that is admitted                  | a panel titled by the `title` of its condition, else by its name |
-| a block with several names                            | nested panels, outer first                                       |
-| a page or a section with conditions that are admitted | a panel for each name at its top                                 |
-| a conditional block or page without `--render`        | not published                                                    |
+| In the site                                           | In Confluence                           |
+| ----------------------------------------------------- | --------------------------------------- |
+| a conditional block that is admitted                  | its content, written as is              |
+| a page or a section with conditions that are admitted | its content, written as is              |
+| a conditional block or page without `--render`        | not published                           |

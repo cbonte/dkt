@@ -339,11 +339,10 @@ fn slug(text: &str) -> String {
 }
 
 /// The pages of the site that the properties file describes, with the conditions that the render
-/// `render` admits as panels.
+/// `render` admits written as the content they hold.
 ///
 /// The top of a page holds, in this order and each when it applies:
 /// - the banner that leads to the source of the page,
-/// - a panel for each name of the conditions of the page, outer first,
 /// - the table of contents.
 pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
     let root = config
@@ -393,15 +392,6 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
         }
         let weight = first + place as i64;
         let mut body = String::new();
-        for name in &section.cond {
-            body.push_str(&super::panel_open(
-                layout
-                    .panels
-                    .get(name)
-                    .map_or(name.as_str(), String::as_str),
-            ));
-        }
-        body.push_str(&super::PANEL_CLOSE.repeat(section.cond.len()));
         if !section.description.is_empty() {
             body.push_str(&format!(
                 "<p>{}</p>\n",
@@ -454,7 +444,7 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
         let context = Context {
             from: &source.src,
             titles: &titles,
-            panels: render.map(|_| &layout.panels),
+            conditions: render.is_some(),
             tables: (settings.kind == Kind::Cloud).then_some(width.unwrap_or(Width::Fixed)),
         };
         let mut rendered = render_in(&source.markdown, Some(&context));
@@ -483,17 +473,6 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
             if let Some(body) = body {
                 top.push_str(&super::note(title.as_deref(), &body));
             }
-        }
-        if !source.cond.is_empty() {
-            for name in &source.cond {
-                top.push_str(&super::panel_open(
-                    layout
-                        .panels
-                        .get(name)
-                        .map_or(name.as_str(), String::as_str),
-                ));
-            }
-            top.push_str(&super::PANEL_CLOSE.repeat(source.cond.len()));
         }
         if settings.toc && rendered.headings >= 2 {
             top.push_str(super::TOC);

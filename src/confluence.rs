@@ -1,8 +1,8 @@
 //! Writes a Markdown document in the storage format of Confluence.
 //!
-//! A conditional block that the render admits becomes a panel titled by its condition, a panel
-//! for each name, outer first.
-//! Without the titles of the conditions, no conditional block is written.
+//! A conditional block that the render admits is written as the content it holds.
+//! On a page of a site without a render, no conditional block is written.
+//! Outside a site, every conditional block is written.
 //!
 //! On a page of a site, a diagram that dkt draws becomes an SVG attachment shown as an image.
 //! A diagram that dkt does not draw, or any diagram outside a site, stays a `code` macro of its source.
@@ -30,23 +30,15 @@ pub struct Context<'a> {
     pub from: &'a str,
     /// The title of each page of the site, by the path of its document.
     pub titles: &'a HashMap<String, String>,
-    /// The title of the panel of each condition, by its name.
-    pub panels: Option<&'a HashMap<String, String>>,
+    /// Whether the conditional blocks are written, as the content they hold.
+    pub conditions: bool,
     /// The width of the page, which sets the widths of the columns of its tables.
     /// None writes the tables without widths.
     pub tables: Option<settings::Width>,
 }
 
-/// The start of a panel with its title, whose body follows.
-pub fn panel_open(title: &str) -> String {
-    format!(
-        "<ac:structured-macro ac:name=\"panel\"><ac:parameter ac:name=\"title\">{}</ac:parameter><ac:rich-text-body>\n",
-        escape::html(title)
-    )
-}
-
-/// The end of a panel.
-pub const PANEL_CLOSE: &str = "</ac:rich-text-body></ac:structured-macro>\n";
+/// The end of a macro with a rich text body.
+pub const MACRO_CLOSE: &str = "</ac:rich-text-body></ac:structured-macro>\n";
 
 /// The table of contents of a page.
 pub const TOC: &str = "<ac:structured-macro ac:name=\"toc\" />\n";
@@ -104,19 +96,16 @@ pub fn render(md: &str) -> String {
 /// The storage format of the Markdown `md`, a page of a site when `context` is given.
 /// A link to another document of the site becomes a link to its page.
 pub fn render_in(md: &str, context: Option<&Context>) -> Rendered {
-    let panels = context.and_then(|c| c.panels);
     let public;
-    let md = match panels {
-        Some(_) => md,
-        None => {
-            public = crate::conditions::public(md);
-            public.as_str()
-        }
+    let md = if context.is_none_or(|c| c.conditions) {
+        md
+    } else {
+        public = crate::conditions::public(md);
+        public.as_str()
     };
     let events: Vec<Event> = Parser::new_ext(md, parser_options()).collect();
     let mut w = Writer {
         context,
-        panels,
         ..Writer::default()
     };
     for i in 0..events.len() {
@@ -222,10 +211,6 @@ struct Writer<'a> {
     comment: bool,
     /// The label of a footnote whose first paragraph is next.
     note: Option<String>,
-    /// The title of the panel of each condition, by its name.
-    panels: Option<&'a HashMap<String, String>>,
-    /// The number of panels that each open conditional block opened.
-    blocks: Vec<usize>,
     /// Whether each open widget is a `fold`, which opened an `expand` macro.
     widgets: Vec<bool>,
     /// The diagrams drawn, with the name of their attachment, each name once.
@@ -395,7 +380,6 @@ impl Writer<'_> {
                         .push_str(&format!("<code>{}</code>", escape::html(c)));
                 }
             }
-            Event::Html(h) if self.panels.is_some() && self.condition(h) => {}
             Event::Html(h) if self.widget(h) => {}
             Event::InlineHtml(h) if !self.comment && is_br(h) => self.push("<br />"),
             Event::Html(h) | Event::InlineHtml(h) => {
@@ -416,40 +400,6 @@ impl Writer<'_> {
                 self.push(&format!("<sup>{}</sup>", escape::html(label)));
             }
             _ => {}
-        }
-    }
-
-    /// Opens the panels of an `if`, or closes those of its `end if`, when `html` is one.
-    fn condition(&mut self, html: &str) -> bool {
-        use crate::annotation::Kind;
-        let Some(Ok(note)) = crate::annotation::from_html(html) else {
-            return false;
-        };
-        match note.kind {
-            Kind::If => {
-                let names: Vec<&str> = note
-                    .get("if")
-                    .unwrap_or_default()
-                    .split_whitespace()
-                    .collect();
-                for name in &names {
-                    let title = self
-                        .panels
-                        .and_then(|p| p.get(*name))
-                        .cloned()
-                        .unwrap_or_else(|| name.to_string());
-                    self.push(&panel_open(&title));
-                }
-                self.blocks.push(names.len());
-                true
-            }
-            Kind::EndIf => {
-                for _ in 0..self.blocks.pop().unwrap_or(0) {
-                    self.push(PANEL_CLOSE);
-                }
-                true
-            }
-            _ => false,
         }
     }
 
@@ -474,7 +424,7 @@ impl Writer<'_> {
             }
             Kind::End => {
                 if self.widgets.pop() == Some(true) {
-                    self.push(PANEL_CLOSE);
+                    self.push(MACRO_CLOSE);
                 }
                 true
             }
@@ -870,7 +820,7 @@ mod tests {
         let context = Context {
             from: "a.md",
             titles: &titles,
-            panels: None,
+            conditions: false,
             tables: Some(settings::Width::Full),
         };
         let md = "| a | b |\n|---|---|\n| 1 | 2 |\n";
@@ -951,7 +901,7 @@ mod tests {
         let context = Context {
             from: "docs/a.md",
             titles: &titles,
-            panels: None,
+            conditions: false,
             tables: None,
         };
         let out = render_in("[x](b.md) [y](c.md)\n", Some(&context)).body;
@@ -966,7 +916,7 @@ mod tests {
         let context = Context {
             from: "docs/a.md",
             titles: &titles,
-            panels: None,
+            conditions: false,
             tables: None,
         };
         let out = render_in("[y](c.md) [z](https://e.org) [y](c.md)\n", Some(&context));
@@ -975,24 +925,25 @@ mod tests {
     }
 
     #[test]
-    fn an_admitted_block_becomes_nested_panels_and_none_is_written_without_titles() {
+    fn an_admitted_block_is_written_as_its_content_and_a_site_without_a_render_writes_none() {
         let titles = HashMap::new();
-        let panels = HashMap::from([("admin".to_string(), "Admins only".to_string())]);
-        let context = Context {
+        let site = |conditions| Context {
             from: "docs/a.md",
             titles: &titles,
-            panels: Some(&panels),
+            conditions,
             tables: None,
         };
         let md =
             "Open\n\n<!-- site: if admin beta -->\n\nSecret\n\n<!-- site: end if -->\n\nAfter\n";
-        let out = render_in(md, Some(&context)).body;
+        let all = "<p>Open</p>\n<p>Secret</p>\n<p>After</p>\n";
+        let out = render_in(md, Some(&site(true))).body;
+        assert_eq!(out, all);
+        assert!(!out.contains("ac:name=\"panel\""));
         assert_eq!(
-            out,
-            "<p>Open</p>\n<ac:structured-macro ac:name=\"panel\"><ac:parameter ac:name=\"title\">Admins only</ac:parameter><ac:rich-text-body>\n<ac:structured-macro ac:name=\"panel\"><ac:parameter ac:name=\"title\">beta</ac:parameter><ac:rich-text-body>\n<p>Secret</p>\n</ac:rich-text-body></ac:structured-macro>\n</ac:rich-text-body></ac:structured-macro>\n<p>After</p>\n"
+            render_in(md, Some(&site(false))).body,
+            "<p>Open</p>\n<p>After</p>\n"
         );
-        let plain = render(md);
-        assert_eq!(plain, "<p>Open</p>\n<p>After</p>\n");
+        assert_eq!(render(md), all, "outside a site, every block is written");
     }
 
     #[test]
@@ -1001,7 +952,7 @@ mod tests {
         let context = Context {
             from: "docs/flow.md",
             titles: &titles,
-            panels: None,
+            conditions: false,
             tables: None,
         };
         let md = "```mermaid\nflowchart LR\n  A --> B\n```\n\n```mermaid\nnot a diagram\n```\n\n```dot\ndigraph { a -> b }\n```\n";
@@ -1032,7 +983,7 @@ mod tests {
         let at = |from| Context {
             from,
             titles: &titles,
-            panels: None,
+            conditions: false,
             tables: None,
         };
         let flow = "```mermaid\nflowchart LR\n  A --> B\n```\n";
@@ -1058,7 +1009,7 @@ mod tests {
         let context = Context {
             from: "docs/a.md",
             titles: &titles,
-            panels: None,
+            conditions: false,
             tables: None,
         };
         let md = "# T\n\nText.\n\n# U\n";

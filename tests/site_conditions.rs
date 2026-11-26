@@ -81,7 +81,7 @@ role = ["customer", "staff"]
 feature = "*"
 
 [conditions]
-admin = { if = "role = staff", title = "Staff only" }
+admin = { if = "role = staff" }
 beta = { if = "feature = beta" }
 
 [render.ui]
@@ -127,7 +127,6 @@ fn without_a_render_only_what_has_no_condition_is_built() {
             "Beta secret",
             "Admin page",
             "Admin lede",
-            "Staff only",
             "dkt-if",
             "dkt-unless",
         ] {
@@ -169,10 +168,6 @@ fn a_render_keeps_what_it_admits_with_its_conditions() {
         "{manifest}"
     );
     assert!(!manifest.contains("\"admin\""), "{manifest}");
-    assert!(
-        !manifest.contains("Staff only"),
-        "a title stays out: {manifest}"
-    );
     for name in ["llms.txt", "llms-full.txt", "guide/open/index.md"] {
         assert!(
             !s.exists(&format!("out/{name}")),

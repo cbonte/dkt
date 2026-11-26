@@ -38,6 +38,12 @@ pub struct Args {
     /// Manual section of the page written with `--to man`.
     #[arg(long, value_name = "SECTION", default_value = "1")]
     section: String,
+
+    /// Keep the conditional blocks that the table [render.NAME] admits, and remove the others.
+    /// The table is read in the dkt.toml of the folder of the document, or of the nearest folder
+    /// above it. Without it, every conditional block is kept.
+    #[arg(long, value_name = "NAME")]
+    render: Option<String>,
 }
 
 fn read_input(path: Option<&Path>) -> Result<String> {
@@ -53,6 +59,30 @@ fn read_input(path: Option<&Path>) -> Result<String> {
         }
     }
     Ok(text)
+}
+
+/// The Markdown with the conditional blocks that `--render` admits, all of them without it.
+/// The properties file is searched from the folder of the document, or from the current folder
+/// for the standard input.
+fn with_render(args: &Args, markdown: String) -> Result<String> {
+    let Some(name) = &args.render else {
+        return Ok(markdown);
+    };
+    let source = args.file.as_deref().filter(|p| p.as_os_str() != "-");
+    let start = match source.and_then(|p| p.parent()) {
+        Some(dir) if !dir.as_os_str().is_empty() => dir.to_path_buf(),
+        _ => PathBuf::from("."),
+    };
+    let start = std::fs::canonicalize(&start)
+        .with_context(|| format!("cannot read the folder {}", start.display()))?;
+    let Some(config) = crate::conditions::find_properties(&start) else {
+        bail!(
+            "--render {name}: no dkt.toml in {} or in a folder above it",
+            start.display()
+        );
+    };
+    let src = source.map_or_else(|| "the input".to_string(), |p| p.display().to_string());
+    crate::conditions::apply_render(&markdown, &src, &config, name)
 }
 
 /// The Markdown of a document, wrapped when a width is given.
@@ -72,7 +102,7 @@ pub fn convert(args: &Args, text: &str) -> Result<String> {
         .as_deref()
         .filter(|p| p.as_os_str() != "-")
         .and_then(|p| p.parent());
-    let markdown = format.markdown_in(text, dir);
+    let markdown = with_render(args, format.markdown_in(text, dir))?;
     match args.to.as_str() {
         "markdown" => {}
         "man" if args.width.is_some() => bail!("--width goes with --to markdown"),
@@ -150,7 +180,10 @@ fn run_svg(args: &Args, text: &str) -> Result<ExitCode> {
         (Some(named), None) => Format::of(Some(named), "the input")?,
     };
     let source = args.file.as_deref().filter(|p| p.as_os_str() != "-");
-    let markdown = format.markdown_in(text, source.and_then(|p| p.parent()));
+    let markdown = with_render(
+        args,
+        format.markdown_in(text, source.and_then(|p| p.parent())),
+    )?;
     let diagrams = diagrams_of(&markdown);
     if diagrams.is_empty() {
         bail!("the document holds no mermaid or dot block");

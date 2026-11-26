@@ -12,8 +12,9 @@
 //! A render admits some names at build: what it does not admit is removed from every output.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 use serde_json::{Value, json};
 
@@ -403,8 +404,6 @@ pub enum Allowed {
 #[derive(Clone, Debug)]
 pub struct Condition {
     pub expr: Expr,
-    /// The title of its Confluence panel.
-    pub title: Option<String>,
 }
 
 /// The tables of the properties, checked.
@@ -419,7 +418,16 @@ pub struct Declared {
 impl Declared {
     /// Checks the tables `[reader]`, `[conditions]` and `[render.NAME]`.
     pub fn from_config(cfg: &crate::site::config::Config) -> Result<Declared> {
-        let reader = match &cfg.reader {
+        Declared::from_tables(cfg.reader.as_ref(), &cfg.conditions, &cfg.render)
+    }
+
+    /// Checks the tables `[reader]`, `[conditions]` and `[render.NAME]`, given each.
+    pub fn from_tables(
+        reader: Option<&toml::Table>,
+        declared: &BTreeMap<String, crate::site::config::ConditionDecl>,
+        render: &BTreeMap<String, crate::site::config::RenderDecl>,
+    ) -> Result<Declared> {
+        let reader = match reader {
             None => None,
             Some(table) => {
                 let mut out = BTreeMap::new();
@@ -452,7 +460,7 @@ impl Declared {
             }
         };
         let mut conditions = BTreeMap::new();
-        for (name, decl) in &cfg.conditions {
+        for (name, decl) in declared {
             if !is_name(name) || KEYWORDS.contains(&name.as_str()) {
                 bail!(
                     "[conditions]: '{name}' is not the name of a condition, written [a-z][a-z0-9_-]*"
@@ -492,16 +500,10 @@ impl Declared {
             if let Some(problem) = problem {
                 bail!("{problem}");
             }
-            conditions.insert(
-                name.clone(),
-                Condition {
-                    expr,
-                    title: decl.title.clone(),
-                },
-            );
+            conditions.insert(name.clone(), Condition { expr });
         }
         let mut renders = BTreeMap::new();
-        for (name, decl) in &cfg.render {
+        for (name, decl) in render {
             if let Some(list) = &decl.conditions {
                 for n in list.iter().filter(|n| *n != "*") {
                     if !conditions.contains_key(n) {
@@ -543,14 +545,6 @@ impl Declared {
             .iter()
             .find(|n| !self.conditions.contains_key(*n))
             .map(String::as_str)
-    }
-
-    /// The title of the Confluence panel of a condition: its `title`, else its name.
-    pub fn title(&self, name: &str) -> String {
-        self.conditions
-            .get(name)
-            .and_then(|c| c.title.clone())
-            .unwrap_or_else(|| name.to_string())
     }
 
     /// The table `reader` of the manifest.
@@ -898,6 +892,51 @@ pub fn keep(md: &str, scan: &Scan, admit: &Admit) -> (String, String) {
     }
     kept.push_str(&md[at..]);
     (kept, removed)
+}
+
+/// The name of the properties file that `--render` reads outside a site.
+const PROPERTIES: &str = "dkt.toml";
+
+/// The tables of a properties file that the conditions read. The other tables are left aside.
+#[derive(serde::Deserialize)]
+struct Tables {
+    reader: Option<toml::Table>,
+    #[serde(default)]
+    conditions: BTreeMap<String, crate::site::config::ConditionDecl>,
+    #[serde(default)]
+    render: BTreeMap<String, crate::site::config::RenderDecl>,
+}
+
+/// The properties file of the folder `dir`, or of the nearest folder above it.
+pub fn find_properties(dir: &Path) -> Option<PathBuf> {
+    dir.ancestors()
+        .map(|d| d.join(PROPERTIES))
+        .find(|p| p.is_file())
+}
+
+/// The Markdown `md` of the document `src` with the conditional blocks that the render `name` of
+/// the properties file `config` admits.
+/// The other conditional blocks are removed.
+/// A name that `[conditions]` does not declare stops, as on a site.
+pub fn apply_render(md: &str, src: &str, config: &Path, name: &str) -> Result<String> {
+    let text = std::fs::read_to_string(config)
+        .with_context(|| format!("cannot read {}", config.display()))?;
+    let text = crate::site::include::expand(text, config)?;
+    let tables: Tables = toml::from_str(&text)
+        .with_context(|| format!("cannot read the properties in {}", config.display()))?;
+    let declared =
+        Declared::from_tables(tables.reader.as_ref(), &tables.conditions, &tables.render)?;
+    let admit = declared.admit(Some(name))?;
+    let found =
+        scan(md).map_err(|p| anyhow::anyhow!("{src}:{}: {}", line_of(md, p.offset), p.message))?;
+    let names = found.names();
+    if let Some(unknown) = declared.unknown(&names) {
+        bail!(
+            "{src}: the condition '{unknown}' is not declared in [conditions] of {}",
+            config.display()
+        );
+    }
+    Ok(keep(md, &found, &admit).0)
 }
 
 /// The Markdown without any conditional block: what every reader sees.

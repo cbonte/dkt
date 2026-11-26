@@ -52,13 +52,12 @@ pub struct Config {
     pub render: std::collections::BTreeMap<String, RenderDecl>,
 }
 
-/// A condition of `[conditions]`: its expression, and the title of its Confluence panel.
+/// A condition of `[conditions]`: its expression.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ConditionDecl {
     #[serde(rename = "if")]
     pub expr: String,
-    pub title: Option<String>,
 }
 
 /// A render of `[render.NAME]`: the names of the conditions it admits, `"*"` for all.

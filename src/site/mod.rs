@@ -14,7 +14,7 @@ pub mod exclude;
 mod fresh;
 pub(crate) mod fromfile;
 pub(crate) mod gate;
-mod include;
+pub(crate) mod include;
 pub(crate) mod lang;
 pub(crate) mod links;
 mod llms;
@@ -1238,8 +1238,6 @@ pub struct Layout {
     pub title: String,
     pub sections: Vec<SectionInfo>,
     pub sources: Vec<Source>,
-    /// The title of the panel of each condition, by its name.
-    pub panels: HashMap<String, String>,
     /// The code of the default language of the site.
     pub language: String,
 }
@@ -1447,12 +1445,6 @@ pub fn layout(config: &Path, render: Option<&str>) -> Result<Layout> {
             })
             .collect(),
         sources,
-        panels: gate
-            .declared
-            .conditions
-            .keys()
-            .map(|name| (name.clone(), gate.declared.title(name)))
-            .collect(),
         language: cfg
             .site
             .languages

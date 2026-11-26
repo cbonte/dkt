@@ -142,8 +142,7 @@ A change of the widths changes the hash of the page.
 | Order | Block                      | When                                                     |
 | ----- | -------------------------- | -------------------------------------------------------- |
 | 1     | a `note` macro, the banner | `source` or `banner` is set                              |
-| 2     | a panel for each condition | the page has conditions and `--render` admits them       |
-| 3     | a `toc` macro              | `toc = true` and the page has 2 headings below its title |
+| 2     | a `toc` macro              | `toc = true` and the page has 2 headings below its title |
 
 The banner says that the page comes from a file and that the file is the one to change.  
 Its sentence is in the language of the site, the first one of `languages`.  
@@ -425,7 +424,7 @@ Its attachments are compared with the files of the site, and each one that diffe
 | `--adopt-id ID=PAGE` | take the page `ID` for the page `PAGE` of the site         |
 | `--orphans MODE`     | `report`, `archive` or `delete`                            |
 | `--only PAGE`        | write this page and the pages above it                     |
-| `--render NAME`      | keep the conditions that `[render.NAME]` admits, in panels |
+| `--render NAME`      | keep the conditions that `[render.NAME]` admits, as is     |
 
 `--orphans` acts on the pages that carry the property only.  
 `delete` moves a page to the trash.  
@@ -463,8 +462,8 @@ It makes no request.
 | an alert `CAUTION`                             | a `warning` macro, red               |
 | a `fold` widget                                | an `expand` macro with its title     |
 | another widget                                 | the blocks it holds                  |
-| a conditional block, admitted                  | a panel titled by its condition      |
-| a page with conditions, admitted               | a panel for each name at its top     |
+| a conditional block, admitted                  | its content, written as is           |
+| a page with conditions, admitted               | its content, written as is           |
 | a condition without `--render`                 | nothing                              |
 
 The title of a page is unique in a space.  
