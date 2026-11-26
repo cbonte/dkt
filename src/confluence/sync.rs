@@ -42,7 +42,6 @@ pub enum Change {
     /// Take a page of the space as the page of the site.
     Adopt(String),
     Update {
-        title: bool,
         body: bool,
         parent: bool,
     },
@@ -100,7 +99,7 @@ fn missing_attachments(page: &Page, remote: Option<&Remote>) -> Vec<String> {
 /// Fills the attachments of the remotes that a page of the site with attachments may write.
 /// `read` lists the attachments of a page by its identifier.
 ///
-/// A remote is read when it is the page of the site, the page that `--adopt-id` names, or a page with its title.
+/// A remote is read when it has the title of the page, or when `--adopt-id` names it.
 /// The other remotes keep no attachment.
 pub fn read_attachments(
     tree: &Tree,
@@ -118,14 +117,10 @@ pub fn read_attachments(
     let mut wanted: HashSet<String> = HashSet::new();
     for page in &pages {
         for remote in remotes.iter() {
-            let owned = remote
-                .owner
-                .as_ref()
-                .is_some_and(|o| o.site == tree.site && o.id == page.id);
             let named = opts.adopt_ids.iter().any(|(id, local)| {
                 *id == remote.id && (*local == page.id || format!("page:{local}") == page.id)
             });
-            if owned || named || remote.title == page.title {
+            if named || remote.title == page.title {
                 wanted.insert(remote.id.clone());
             }
         }
@@ -224,9 +219,8 @@ pub fn plan(
 /// The step of a folder of the site on Confluence Cloud.
 /// `under` is the content the folder goes under, with whether it is a folder of the site, none
 /// when the plan creates it.
-/// A folder of its title under it is the folder of the site: unchanged when its property names
-/// it, adopted when it has no property of the site.
-/// A folder that another folder of the site marked conflicts.
+/// A folder of its title under it is the folder of the site.
+/// It is unchanged when it has the property of the site, and adopted when it has none.
 /// Without such a folder, the plan creates it.
 fn folder_step(
     index: usize,
@@ -253,12 +247,9 @@ fn folder_step(
     let Some(remote) = find(parent, folder, &page.title)? else {
         return Ok(step);
     };
-    match remote.owner.as_ref().filter(|o| o.site == tree.site) {
-        Some(owner) if owner.id == page.id => step.change = Change::Unchanged,
-        Some(_) => {
-            step.conflict = Some("another folder of the site has this title here".into());
-        }
-        None => step.change = Change::Adopt(remote.id.clone()),
+    match remote.owner.as_ref().is_some_and(|o| o.site == tree.site) {
+        true => step.change = Change::Unchanged,
+        false => step.change = Change::Adopt(remote.id.clone()),
     }
     step.remote = Some(remote);
     Ok(step)
@@ -278,17 +269,17 @@ pub fn plan_with(
     find: &mut FindFolder<'_>,
 ) -> Result<Plan> {
     let only = selected(tree, &opts.only)?;
+    // The pages of the space that the site marked, by their titles.
+    // A page of the site is the page of the space that has its title.
     let owned: HashMap<&str, &Remote> = remotes
         .iter()
-        .filter_map(|r| {
-            let owner = r.owner.as_ref().filter(|o| o.site == tree.site)?;
-            Some((owner.id.as_str(), r))
-        })
+        .filter(|r| r.owner.as_ref().is_some_and(|o| o.site == tree.site))
+        .map(|r| (r.title.as_str(), r))
         .collect();
     let by_title: HashMap<&str, &Remote> = remotes.iter().map(|r| (r.title.as_str(), r)).collect();
     let by_id: HashMap<&str, &Remote> = remotes.iter().map(|r| (r.id.as_str(), r)).collect();
     // The content of the space that each page of the site stands for, with whether it is a folder,
-    // by the identity of the page.
+    // by the name of the page.
     // A page that the plan creates stands for none yet.
     let mut placed: HashMap<String, (String, bool)> = HashMap::new();
     let mut steps = Vec::new();
@@ -317,8 +308,11 @@ pub fn plan_with(
             continue;
         }
         let expected_parent: Option<String> = match &page.parent {
-            Some(parent) => owned
-                .get(parent.as_str())
+            Some(parent) => tree
+                .pages
+                .iter()
+                .find(|p| p.id == *parent)
+                .and_then(|p| owned.get(p.title.as_str()))
                 .map(|r| r.id.clone())
                 .or_else(|| {
                     placed
@@ -334,7 +328,7 @@ pub fn plan_with(
             .iter()
             .find(|(_, local)| *local == page.id || format!("page:{local}") == page.id)
             .and_then(|(id, _)| by_id.get(id.as_str()).copied());
-        let step = match owned.get(page.id.as_str()) {
+        let step = match owned.get(page.title.as_str()) {
             Some(remote) => owned_step(
                 index,
                 page,
@@ -364,23 +358,20 @@ pub fn plan_with(
                     step.width = width_change(page, Some(remote), opts.kind);
                     step.remote = Some(remote.clone());
                 } else if let Some(remote) = same_title {
-                    let mine = remote.owner.as_ref().is_some_and(|o| o.site == tree.site);
                     let recovered = remote.owner.is_none()
                         && remote.version == 1
                         && remote.created_by.as_deref() == Some(me)
                         && remote.parent == expected_parent;
-                    if recovered || (opts.adopt && !mine) {
+                    if recovered || opts.adopt {
                         step.change = Change::Adopt(remote.id.clone());
                         step.attachments = missing_attachments(page, Some(remote));
                         step.add_labels = missing_labels(page, Some(remote));
                         step.width = width_change(page, Some(remote), opts.kind);
                         step.remote = Some(remote.clone());
                     } else {
-                        step.conflict = Some(if mine {
-                            "another page of the site has this title in the space".into()
-                        } else {
-                            "a page of the space has this title and dkt did not write it".into()
-                        });
+                        step.conflict = Some(
+                            "a page of the space has this title and dkt did not write it".into(),
+                        );
                     }
                 }
                 step
@@ -392,16 +383,18 @@ pub fn plan_with(
         steps.push(step);
     }
     settle_parents(tree, &mut steps, root);
+    let taken: HashSet<&str> = steps
+        .iter()
+        .filter_map(|s| s.remote.as_ref())
+        .map(|r| r.id.as_str())
+        .collect();
     let orphans = if only.is_some() {
         Vec::new()
     } else {
         remotes
             .iter()
-            .filter(|r| {
-                r.owner.as_ref().is_some_and(|o| {
-                    o.site == tree.site && !tree.pages.iter().any(|p| p.id == o.id)
-                })
-            })
+            .filter(|r| r.owner.as_ref().is_some_and(|o| o.site == tree.site))
+            .filter(|r| !taken.contains(r.id.as_str()))
             .cloned()
             .collect()
     };
@@ -479,19 +472,14 @@ fn settle_parents(tree: &Tree, steps: &mut [Step], root: Option<&str>) {
         let moves = expected != Some(remote.parent.as_deref());
         match &mut step.change {
             Change::Adopt(_) => step.moves = moves,
-            Change::Update {
-                title,
-                body,
-                parent,
-            } => {
+            Change::Update { body, parent } => {
                 *parent = moves;
-                if !*title && !*body && !moves {
+                if !*body && !moves {
                     step.change = Change::Unchanged;
                 }
             }
             Change::Unchanged if moves => {
                 step.change = Change::Update {
-                    title: false,
                     body: false,
                     parent: true,
                 };
@@ -535,15 +523,10 @@ fn owned_step(
         step.change = Change::Redo;
         return step;
     }
-    let title = remote.title != page.title;
     let body = owner.hash != page.content || remote.version > owner.version;
     let parent = !parent_known || remote.parent.as_deref() != expected_parent;
-    if title || body || parent {
-        step.change = Change::Update {
-            title,
-            body,
-            parent,
-        };
+    if body || parent {
+        step.change = Change::Update { body, parent };
     }
     step
 }
@@ -909,18 +892,8 @@ pub fn describe(tree: &Tree, step: &Step) -> String {
             Some(files) => format!("update    interrupted push, {files}"),
             None => "update    interrupted push".to_string(),
         },
-        (
-            None,
-            Change::Update {
-                title,
-                body,
-                parent,
-            },
-        ) => {
+        (None, Change::Update { body, parent }) => {
             let mut parts: Vec<String> = Vec::new();
-            if *title {
-                parts.push("title".into());
-            }
             if *body {
                 parts.push("body".into());
             }
@@ -1115,6 +1088,33 @@ mod tests {
     }
 
     #[test]
+    fn a_page_is_found_by_its_title_whatever_its_file() {
+        let t = tree(vec![page("page:01-guide/02-a.md", "A", "h")]);
+        let remotes = [remote("1", "A", 3, Some(("page:guide/a.md", 3)))];
+        let plan = plan(&t, &remotes, "me", None, &Options::default()).unwrap();
+        assert_eq!(plan.steps[0].change, Change::Unchanged);
+        assert!(plan.steps[0].conflict.is_none());
+        assert!(plan.orphans.is_empty());
+    }
+
+    #[test]
+    fn a_new_title_makes_a_new_page_and_leaves_the_old_one_orphan() {
+        let t = tree(vec![page("page:a", "B", "h")]);
+        let remotes = [remote("1", "A", 3, Some(("page:a", 3)))];
+        let plan = plan(&t, &remotes, "me", None, &Options::default()).unwrap();
+        assert_eq!(plan.steps[0].change, Change::Create);
+        let titles: Vec<&str> = plan.orphans.iter().map(|r| r.title.as_str()).collect();
+        assert_eq!(titles, ["A"]);
+        let opts = Options {
+            adopt_ids: vec![("1".into(), "a".into())],
+            ..Options::default()
+        };
+        let plan = super::plan(&t, &remotes, "me", None, &opts).unwrap();
+        assert_eq!(plan.steps[0].change, Change::Adopt("1".into()));
+        assert!(plan.orphans.is_empty(), "--adopt-id keeps the page");
+    }
+
+    #[test]
     fn a_label_change_alone_writes_the_labels_and_not_the_body() {
         let mut p = page("page:a", "A", "h");
         p.labels = vec!["new".into(), "kept".into()];
@@ -1248,12 +1248,14 @@ mod tests {
             "update    attachments [b.png]  A (page:a)"
         );
         let mut moved = r.clone();
-        moved.title = "Old".into();
+        if let Some(owner) = moved.owner.as_mut() {
+            owner.hash = "old".into();
+        }
         moved.labels.clear();
         let step = change(&t, &[moved]);
         assert_eq!(
             describe(&t, &step),
-            "update    title, attachments [b.png], labels [+new]  A (page:a)"
+            "update    body, attachments [b.png], labels [+new]  A (page:a)"
         );
         let mut hand = attached(remote("2", "A", 1, None), "a.svg", "dkt sha256:x");
         hand.created_by = Some("someone".into());
@@ -1382,7 +1384,7 @@ mod tests {
     }
 
     #[test]
-    fn a_folder_is_created_adopted_kept_or_in_conflict() {
+    fn a_folder_is_created_adopted_or_kept() {
         let mut child = page("page:x", "X", "h");
         child.parent = Some("section:poc".into());
         let t = tree(vec![folder("section:poc", "Poc", None), child]);
@@ -1419,7 +1421,11 @@ mod tests {
         );
         let found = [remote_folder("9", "Poc", "R", Some("section:other"))];
         let (plan, _) = folder_plan(&t, &[], &found);
-        assert!(plan.steps[0].conflict.is_some());
+        assert_eq!(
+            plan.steps[0].change,
+            Change::Unchanged,
+            "a folder is found by its title, whatever source marked it"
+        );
         let mut other = remote_folder("9", "Poc", "R", None);
         other.owner = Some(Owner {
             site: "Other".into(),

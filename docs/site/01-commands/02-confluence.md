@@ -259,7 +259,7 @@ parent   3657662503 "2026" (folder)
 | Line                          | Meaning                                                                         |
 | ----------------------------- | ------------------------------------------------------------------------------- |
 | `create`                      | the page does not exist                                                         |
-| `update`                      | the title, the body, the parent, an attachment, the width or the labels changed |
+| `update`                      | the body, the parent, an attachment, the width or the labels changed            |
 | `update    interrupted push`  | the last push of the page did not end                                           |
 | `adopt`                       | an existing page becomes the page of the site                                   |
 | `conflict`                    | the page cannot be written                                                      |
@@ -325,7 +325,6 @@ orphan    folder  2025 (98765)
 A folder needs no `--adopt`.  
 A folder carries the property `dkt`, as a page does.  
 The property tells the folder of the site from a folder that a person made.  
-A folder whose property names another folder of the site is a conflict.  
 The pages below a folder are created and updated with the REST API v2.  
 A folder at the root of the space stops `plan` and `push`.  
 The REST API v2 lists no folder at the root of a space, so the settings need a `parent`.  
@@ -379,8 +378,14 @@ A write sends the header `X-Atlassian-Token: no-check` and the fields `file`, `c
 
 ### Ownership
 
+`plan` and `push` find each page of the site by its title in the space.  
+The name and the folder of its file only set its order and its place in the tree.  
+A file renamed or renumbered keeps its page.  
+A page whose title changes is a new page, and the page of its old title is an orphan.  
+`--adopt-id` keeps the page of the old title under the new one.
+
 Each page that `push` writes carries a property `dkt`.  
-The property holds the site, the page, its hash and the version that the push wrote.  
+The property holds the site, the source of the page, its hash and the version that the push wrote.  
 It also holds the labels that dkt added.  
 `push` never changes a page without it, unless it is adopted.  
 The hash of each attachment is in the comment of the attachment.

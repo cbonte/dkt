@@ -34,7 +34,8 @@ pub struct Attachment {
 /// A page to create in Confluence.
 #[derive(Debug, Clone, Serialize)]
 pub struct Page {
-    /// The identity of the page across exports: `page:SRC` or `section:NAME`.
+    /// The name of the page in the export and in the plan: `page:SRC` or `section:NAME`.
+    /// A push finds the page of the space by the title.
     pub id: String,
     pub title: String,
     /// The page it sits under, none for the pages under the root.

@@ -40,7 +40,8 @@ pub fn comment(hash: &str) -> String {
 pub struct Owner {
     /// The site the page belongs to.
     pub site: String,
-    /// The identity of the page across exports.
+    /// The page of the site that the push wrote, by its source.
+    /// dkt finds the page of the site by its title.
     pub id: String,
     /// The hash of the body and the attachments of the page as it was pushed.
     pub hash: String,

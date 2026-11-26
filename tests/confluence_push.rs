@@ -874,6 +874,40 @@ fn a_push_on_cloud_creates_the_folders_and_writes_their_pages_under_them() {
 }
 
 #[test]
+fn renamed_files_keep_their_pages_and_folders() {
+    let fake = Fake::start(TOKEN);
+    let dir = TempDir::new("folders-renamed");
+    folder_site(&dir, &fake);
+    let home = fake.add("Home", None, "someone");
+    on_cloud_under(&dir, &home);
+    ok(&dkt_cloud(&dir, &["push"]));
+    let root = dir.config().parent().unwrap().join("site");
+    for (from, to) in [
+        ("guide", "01-guide"),
+        ("poc", "02-poc"),
+        ("02-poc/2026", "02-poc/02-2026"),
+        (
+            "02-poc/02-2026/credentials-api.md",
+            "02-poc/02-2026/01-credentials-api.md",
+        ),
+    ] {
+        std::fs::rename(root.join(from), root.join(to)).unwrap();
+    }
+    let plan = ok(&dkt_cloud(&dir, &["plan"]));
+    for word in ["create", "adopt", "conflict", "orphan", "update"] {
+        assert!(!plan.contains(word), "{word}: {plan}");
+    }
+    assert!(
+        plan.contains("unchanged folder  2026 (page:site/02-poc/02-2026/index.md)"),
+        "{plan}"
+    );
+    fake.clear_log();
+    ok(&dkt_cloud(&dir, &["push"]));
+    assert_eq!(writes(&fake), Vec::<String>::new());
+    assert_eq!(fake.folders("2026").len(), 1);
+}
+
+#[test]
 fn a_push_on_cloud_adopts_a_folder_of_the_same_title_and_leaves_the_rest_in_place() {
     let fake = Fake::start(TOKEN);
     let dir = TempDir::new("folders-adopt");
