@@ -894,9 +894,6 @@ pub fn keep(md: &str, scan: &Scan, admit: &Admit) -> (String, String) {
     (kept, removed)
 }
 
-/// The name of the properties file that `--render` reads outside a site.
-const PROPERTIES: &str = "dkt.toml";
-
 /// The tables of a properties file that the conditions read. The other tables are left aside.
 #[derive(serde::Deserialize)]
 struct Tables {
@@ -910,7 +907,7 @@ struct Tables {
 /// The properties file of the folder `dir`, or of the nearest folder above it.
 pub fn find_properties(dir: &Path) -> Option<PathBuf> {
     dir.ancestors()
-        .map(|d| d.join(PROPERTIES))
+        .map(|d| d.join(crate::site::DEFAULT_CONFIG))
         .find(|p| p.is_file())
 }
 
@@ -937,6 +934,32 @@ pub fn apply_render(md: &str, src: &str, config: &Path, name: &str) -> Result<St
         );
     }
     Ok(keep(md, &found, &admit).0)
+}
+
+/// The Markdown of a document with the conditional blocks that the render `name` admits, all of
+/// them without a render.
+/// `file` is the document, none for the standard input.
+/// The properties file is searched from the folder of the document, or from the current folder
+/// for the standard input.
+pub fn for_render(markdown: String, file: Option<&Path>, name: Option<&str>) -> Result<String> {
+    let Some(name) = name else {
+        return Ok(markdown);
+    };
+    let start = match file.and_then(Path::parent) {
+        Some(dir) if !dir.as_os_str().is_empty() => dir.to_path_buf(),
+        _ => PathBuf::from("."),
+    };
+    let start = std::fs::canonicalize(&start)
+        .with_context(|| format!("cannot read the folder {}", start.display()))?;
+    let Some(config) = find_properties(&start) else {
+        bail!(
+            "--render {name}: no {} in {} or in a folder above it",
+            crate::site::DEFAULT_CONFIG,
+            start.display()
+        );
+    };
+    let src = file.map_or_else(|| "the input".to_string(), |p| p.display().to_string());
+    apply_render(&markdown, &src, &config, name)
 }
 
 /// The Markdown without any conditional block: what every reader sees.

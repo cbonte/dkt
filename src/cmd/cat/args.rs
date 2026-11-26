@@ -118,6 +118,12 @@ pub struct Args {
     /// Send the output to a pager; the command comes from DKT_PAGER or PAGER.
     #[arg(short, long)]
     pub pager: bool,
+
+    /// Keep the conditional blocks that the table [render.NAME] admits, and remove the others.
+    /// The table is read in the dkt.toml of the folder of the document, or of the nearest folder
+    /// above it. Without it, every conditional block is kept.
+    #[arg(long, value_name = "NAME")]
+    pub render: Option<String>,
 }
 
 /// Combines CLI flags with terminal capabilities into concrete options.

@@ -31,6 +31,12 @@ pub struct Args {
     /// Write to this file instead of stdout.
     #[arg(short, long, value_name = "FILE")]
     output: Option<PathBuf>,
+
+    /// Keep the conditional blocks that the table [render.NAME] admits, and remove the others.
+    /// The table is read in the dkt.toml of the folder of the document, or of the nearest folder
+    /// above it. Without it, every conditional block is kept.
+    #[arg(long, value_name = "NAME")]
+    render: Option<String>,
 }
 
 fn parse_pair(arg: &str) -> Result<(String, String), String> {
@@ -71,7 +77,12 @@ pub fn render(args: &Args, text: &str) -> Result<String> {
         .as_deref()
         .filter(|p| p.as_os_str() != "-")
         .and_then(|p| p.parent());
-    let markdown = format.markdown_in(text, dir);
+    let source = args.file.as_deref().filter(|p| p.as_os_str() != "-");
+    let markdown = crate::conditions::for_render(
+        format.markdown_in(text, dir),
+        source,
+        args.render.as_deref(),
+    )?;
     let page = page::render(&markdown, None);
     let Some(template) = &args.template else {
         if !args.set.is_empty() {

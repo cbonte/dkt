@@ -62,27 +62,9 @@ fn read_input(path: Option<&Path>) -> Result<String> {
 }
 
 /// The Markdown with the conditional blocks that `--render` admits, all of them without it.
-/// The properties file is searched from the folder of the document, or from the current folder
-/// for the standard input.
 fn with_render(args: &Args, markdown: String) -> Result<String> {
-    let Some(name) = &args.render else {
-        return Ok(markdown);
-    };
     let source = args.file.as_deref().filter(|p| p.as_os_str() != "-");
-    let start = match source.and_then(|p| p.parent()) {
-        Some(dir) if !dir.as_os_str().is_empty() => dir.to_path_buf(),
-        _ => PathBuf::from("."),
-    };
-    let start = std::fs::canonicalize(&start)
-        .with_context(|| format!("cannot read the folder {}", start.display()))?;
-    let Some(config) = crate::conditions::find_properties(&start) else {
-        bail!(
-            "--render {name}: no dkt.toml in {} or in a folder above it",
-            start.display()
-        );
-    };
-    let src = source.map_or_else(|| "the input".to_string(), |p| p.display().to_string());
-    crate::conditions::apply_render(&markdown, &src, &config, name)
+    crate::conditions::for_render(markdown, source, args.render.as_deref())
 }
 
 /// The Markdown of a document, wrapped when a width is given.

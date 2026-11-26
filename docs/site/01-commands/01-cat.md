@@ -39,6 +39,7 @@ An unreadable file is reported on stderr, the others are still rendered, and the
 | Outline                           | off                                                                                                                 | `--toc`, `--toc-depth N`                                                                |
 | Section                           | whole document                                                                                                      | `--section HEADING` by text or by anchor                                                |
 | Pager                             | off. `-p` sends the output to `DKT_PAGER`, `PAGER`, else `less -R -F`                                               | `-p`, `--pager`                                                                         |
+| Conditional blocks                | all kept                                                                                                            | `--render NAME` keeps what `[render.NAME]` admits                                       |
 
 Continuation lines inside lists and block quotes stay aligned under the item text in both soft-break modes.
 

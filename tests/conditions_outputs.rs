@@ -2,7 +2,7 @@
 //!
 //! With `--render NAME`, an output keeps the blocks that `[render.NAME]` admits and removes the others.
 //! Without it, a site and Confluence remove every conditional block.
-//! The commands on a document, `convert`, `html` and `cat`, keep every block.
+//! Without it, the commands on a document, `convert`, `html` and `cat`, keep every block.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -100,6 +100,10 @@ fn every_output_with_a_render_keeps_what_it_admits_and_removes_the_rest() {
     for to in ["markdown", "confluence", "man"] {
         let out = dir.ok(&["convert", "docs/a.md", "--to", to, "--render", "some"]);
         assert_eq!(blocks(&out), (true, true, false), "convert --to {to}");
+    }
+    for command in ["html", "cat"] {
+        let out = dir.ok(&[command, "docs/a.md", "--render", "some"]);
+        assert_eq!(blocks(&out), (true, true, false), "{command}");
     }
 }
 

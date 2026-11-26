@@ -145,9 +145,9 @@ It is the exact complement of `data-dkt-if` with the same list.
 | `dkt site` and `dkt serve`      | removes every conditional block  | keeps what `[render.NAME]` admits, removes the rest     |
 | every `dkt confluence` command  | removes every conditional block  | keeps what `[render.NAME]` admits, removes the rest     |
 | `dkt convert`, for every target | keeps every conditional block    | keeps what `[render.NAME]` admits, removes the rest     |
-| `dkt html` and `dkt cat`        | keep every conditional block     | no such option                                          |
+| `dkt html` and `dkt cat`        | keep every conditional block     | keep what `[render.NAME]` admits, remove the rest       |
 
-`dkt convert` reads `[render.NAME]` in the `dkt.toml` of the folder of the document, or of the nearest folder above it.
+`dkt convert`, `dkt html` and `dkt cat` read `[render.NAME]` in the `dkt.toml` of the folder of the document, or of the nearest folder above it.
 
 | Render                        | Admits                                       |
 | ----------------------------- | -------------------------------------------- |

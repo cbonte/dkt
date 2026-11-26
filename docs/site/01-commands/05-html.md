@@ -64,6 +64,7 @@ The content is HTML already, so it is not escaped, and everything else is.
 | `--template FILE`     | set the page in this template instead of writing the body |
 | `--set KEY=VALUE`     | a variable for the template, repeatable                   |
 | `-o`, `--output FILE` | write to this file instead of stdout                      |
+| `--render NAME`       | keep the conditional blocks that `[render.NAME]` admits   |
 
 Without a file, or for `-`, `dkt html` reads stdin.  
 An address that starts with `http://` or `https://` is read as a file is.

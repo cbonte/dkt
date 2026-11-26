@@ -59,7 +59,12 @@ fn render_one(
         out.write_all(text.as_bytes())?;
         return Ok(());
     };
-    let text = format.markdown_in(&text, path.parent());
+    let source = (path.as_os_str() != "-").then_some(path);
+    let text = crate::conditions::for_render(
+        format.markdown_in(&text, path.parent()),
+        source,
+        cli.render.as_deref(),
+    )?;
     let doc = crate::document(&text, opts);
     if cli.toc {
         return crate::render_outline(&doc, cli.toc_depth, opts, out);
