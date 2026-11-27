@@ -383,6 +383,12 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
             *title = section.title.clone();
         }
     }
+    // The text of each heading of each page, which a link to a section of another page points at.
+    let headings: HashMap<String, HashMap<String, String>> = layout
+        .sources
+        .iter()
+        .map(|s| (s.src.clone(), super::heading_texts(&s.markdown)))
+        .collect();
     let mut pages: Vec<Page> = Vec::new();
     // The sections come before the top pages, in the order of the site.
     let first = -(layout.sections.len() as i64);
@@ -449,6 +455,7 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
             from: &source.src,
             titles: &titles,
             conditions: render.is_some(),
+            headings: Some(&headings),
             tables: (settings.kind == Kind::Cloud).then_some(width.unwrap_or(Width::Fixed)),
         };
         let mut rendered = render_in(&source.markdown, Some(&context));

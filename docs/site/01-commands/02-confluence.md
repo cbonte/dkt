@@ -452,7 +452,8 @@ It makes no request.
 | a top page of a section                        | a child of the page of the section   |
 | a page below another page                      | a child of that page                 |
 | a page outside any section                     | a page under the root                |
-| a link to another document                     | a link to its page, with its anchor  |
+| a link to another document                     | a link to its page                   |
+| a link to a section, `#a` or `b.md#a`          | a link to the text of its heading    |
 | a link to a file the site lacks                | its text, and a warning              |
 | an image of a file                             | an attachment of the page            |
 | a diagram that dkt draws                       | an SVG attachment, shown as an image |

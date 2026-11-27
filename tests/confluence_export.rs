@@ -124,7 +124,7 @@ fn a_link_between_documents_names_the_page_and_an_image_is_an_attachment() {
     let start = &manifest["pages"][1];
     let body = std::fs::read_to_string(out.join(start["body_file"].as_str().unwrap())).unwrap();
     assert!(body.contains(
-        "<ac:link ac:anchor=\"more\"><ri:page ri:content-title=\"Next\" /><ac:link-body>next</ac:link-body></ac:link>"
+        "<ac:link ac:anchor=\"More\"><ri:page ri:content-title=\"Next\" /><ac:link-body>next</ac:link-body></ac:link>"
     ));
     assert!(body.contains("<ri:attachment ri:filename=\"shot.png\" />"));
     let attachment = &start["attachments"][0];

@@ -32,9 +32,38 @@ pub struct Context<'a> {
     pub titles: &'a HashMap<String, String>,
     /// Whether the conditional blocks are written, as the content they hold.
     pub conditions: bool,
+    /// The text of each heading of each page of the site, by the path of its document and the
+    /// anchor that GitHub gives the heading.
+    pub headings: Option<&'a HashMap<String, HashMap<String, String>>>,
     /// The width of the page, which sets the widths of the columns of its tables.
     /// None writes the tables without widths.
     pub tables: Option<settings::Width>,
+}
+
+/// The text of each heading of the Markdown `md`, by the anchor that GitHub gives it.
+/// A link to `#anchor` points at the heading of that text, which Confluence anchors by its text.
+pub fn heading_texts(md: &str) -> HashMap<String, String> {
+    let mut seen = HashMap::new();
+    let mut out = HashMap::new();
+    let mut open: Option<String> = None;
+    for event in Parser::new_ext(md, parser_options()) {
+        match event {
+            Event::Start(Tag::Heading { .. }) => open = Some(String::new()),
+            Event::Text(t) | Event::Code(t) => {
+                if let Some(text) = &mut open {
+                    text.push_str(&t);
+                }
+            }
+            Event::End(TagEnd::Heading(_)) => {
+                if let Some(text) = open.take() {
+                    let anchor = github_anchor(&text, &mut seen);
+                    out.entry(anchor).or_insert_with(|| text.trim().to_string());
+                }
+            }
+            _ => {}
+        }
+    }
+    out
 }
 
 /// The end of a macro with a rich text body.
@@ -108,6 +137,7 @@ pub fn render_in(md: &str, context: Option<&Context>) -> Rendered {
     let mut w = Writer {
         context,
         alerts,
+        anchors: heading_texts(md),
         ..Writer::default()
     };
     for i in 0..events.len() {
@@ -198,7 +228,8 @@ struct Writer<'a> {
     unresolved: Vec<String>,
     out: String,
     stack: Vec<Open>,
-    seen: HashMap<String, usize>,
+    /// The text of each heading of the document, by the anchor that GitHub gives it.
+    anchors: HashMap<String, String>,
     /// The output before the open heading, and the plain text of the heading.
     heading: Option<(String, String)>,
     /// The alternative text of the open image.
@@ -622,9 +653,10 @@ impl Writer<'_> {
                     }
                     Open::Nothing
                 } else if let Some(anchor) = dest_url.strip_prefix('#') {
+                    let target = self.anchors.get(anchor).map_or(anchor, String::as_str);
                     self.push(&format!(
                         "<ac:link ac:anchor=\"{}\"><ac:link-body>",
-                        escape::html(anchor)
+                        escape::html(target)
                     ));
                     Open::Link(true)
                 } else {
@@ -681,7 +713,8 @@ impl Writer<'_> {
             && !url.starts_with("mailto:")
     }
 
-    /// The title of the page that a link names, and the anchor it asks for.
+    /// The title of the page that a link names, and the text of the heading it asks for.
+    /// An anchor that names no heading of the page is kept as written.
     fn page_of(&self, url: &str) -> Option<(String, Option<String>)> {
         let context = self.context?;
         if url.starts_with('#') || is_remote(url) || url.starts_with("mailto:") {
@@ -689,8 +722,19 @@ impl Writer<'_> {
         }
         let path = resolve(context.from, url)?;
         let title = context.titles.get(&path)?;
-        let anchor = url.split_once('#').map(|(_, a)| a.to_string());
-        Some((title.clone(), anchor.filter(|a| !a.is_empty())))
+        let anchor = url
+            .split_once('#')
+            .map(|(_, a)| a)
+            .filter(|a| !a.is_empty())
+            .map(|a| {
+                context
+                    .headings
+                    .and_then(|h| h.get(&path))
+                    .and_then(|h| h.get(a))
+                    .cloned()
+                    .unwrap_or_else(|| a.to_string())
+            });
+        Some((title.clone(), anchor))
     }
 
     fn end_image(&mut self) {
@@ -721,18 +765,13 @@ impl Writer<'_> {
         self.push(&format!("<ac:image{alt}>{target}</ac:image>"));
     }
 
-    /// Puts the anchor macro of the heading before it.
-    /// The title of a page of a site keeps its anchor and leaves its heading out.
+    /// Writes the heading, which Confluence gives its own anchor by its text.
+    /// The title of a page of a site leaves its heading out.
     fn end_heading(&mut self) {
-        let Some((before, plain)) = self.heading.take() else {
+        let Some((before, _)) = self.heading.take() else {
             return;
         };
         let heading = std::mem::replace(&mut self.out, before);
-        let anchor = github_anchor(&plain, &mut self.seen);
-        self.push(&format!(
-            "<ac:structured-macro ac:name=\"anchor\"><ac:parameter ac:name=\"\">{}</ac:parameter></ac:structured-macro>\n",
-            escape::html(&anchor)
-        ));
         if !std::mem::take(&mut self.title) {
             self.push(&heading);
         }
@@ -744,12 +783,49 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_heading_follows_its_anchor_and_a_duplicate_is_numbered() {
-        let out = render("# A b\n\n# A b\n");
-        assert!(out.contains(
-            "<ac:parameter ac:name=\"\">a-b</ac:parameter></ac:structured-macro>\n<h1>A b</h1>\n"
-        ));
-        assert!(out.contains("<ac:parameter ac:name=\"\">a-b-1</ac:parameter>"));
+    fn a_heading_takes_no_anchor_macro() {
+        let out = render("# A b\n\n## C `d`\n");
+        assert_eq!(out, "<h1>A b</h1>\n<h2>C <code>d</code></h2>\n");
+        assert!(!out.contains("ac:name=\"anchor\""));
+    }
+
+    #[test]
+    fn a_link_to_a_section_of_the_page_names_the_text_of_its_heading() {
+        let out = render("## Install it\n\nSee [this](#install-it).\n");
+        assert!(
+            out.contains(
+                "<ac:link ac:anchor=\"Install it\"><ac:link-body>this</ac:link-body></ac:link>"
+            ),
+            "{out}"
+        );
+        let texts = heading_texts("# A b\n\n# A b\n\n## `x` y\n");
+        assert_eq!(texts["a-b"], "A b");
+        assert_eq!(texts["a-b-1"], "A b");
+        assert_eq!(texts["x-y"], "x y");
+    }
+
+    #[test]
+    fn a_link_to_a_section_of_another_page_names_the_text_of_its_heading() {
+        let titles = HashMap::from([("docs/b.md".to_string(), "Page B".to_string())]);
+        let headings = HashMap::from([(
+            "docs/b.md".to_string(),
+            HashMap::from([("set-it-up".to_string(), "Set it up".to_string())]),
+        )]);
+        let context = Context {
+            from: "docs/a.md",
+            titles: &titles,
+            conditions: false,
+            headings: Some(&headings),
+            tables: None,
+        };
+        let out = render_in("[x](b.md#set-it-up) [y](b.md#gone)\n", Some(&context)).body;
+        assert!(
+            out.contains(
+                "<ac:link ac:anchor=\"Set it up\"><ri:page ri:content-title=\"Page B\" />"
+            ),
+            "{out}"
+        );
+        assert!(out.contains("<ac:link ac:anchor=\"gone\">"), "{out}");
     }
 
     #[test]
@@ -836,6 +912,7 @@ mod tests {
             from: "a.md",
             titles: &titles,
             conditions: false,
+            headings: None,
             tables: Some(settings::Width::Full),
         };
         let md = "| a | b |\n|---|---|\n| 1 | 2 |\n";
@@ -917,6 +994,7 @@ mod tests {
             from: "docs/a.md",
             titles: &titles,
             conditions: false,
+            headings: None,
             tables: None,
         };
         let out = render_in("[x](b.md) [y](c.md)\n", Some(&context)).body;
@@ -932,6 +1010,7 @@ mod tests {
             from: "docs/a.md",
             titles: &titles,
             conditions: false,
+            headings: None,
             tables: None,
         };
         let out = render_in("[y](c.md) [z](https://e.org) [y](c.md)\n", Some(&context));
@@ -946,6 +1025,7 @@ mod tests {
             from: "docs/a.md",
             titles: &titles,
             conditions,
+            headings: None,
             tables: None,
         };
         let md =
@@ -968,6 +1048,7 @@ mod tests {
             from: "docs/flow.md",
             titles: &titles,
             conditions: false,
+            headings: None,
             tables: None,
         };
         let md = "```mermaid\nflowchart LR\n  A --> B\n```\n\n```mermaid\nnot a diagram\n```\n\n```dot\ndigraph { a -> b }\n```\n";
@@ -999,6 +1080,7 @@ mod tests {
             from,
             titles: &titles,
             conditions: false,
+            headings: None,
             tables: None,
         };
         let flow = "```mermaid\nflowchart LR\n  A --> B\n```\n";
@@ -1025,15 +1107,13 @@ mod tests {
             from: "docs/a.md",
             titles: &titles,
             conditions: false,
+            headings: None,
             tables: None,
         };
         let md = "# T\n\nText.\n\n# U\n";
         let page = render_in(md, Some(&context)).body;
         assert!(!page.contains("<h1>T</h1>"), "{page}");
-        assert!(
-            page.contains("<ac:parameter ac:name=\"\">t</ac:parameter>"),
-            "{page}"
-        );
+        assert!(!page.contains("ac:name=\"anchor\""), "{page}");
         assert!(page.contains("<h1>U</h1>"), "{page}");
         assert!(render(md).contains("<h1>T</h1>"));
     }

@@ -85,8 +85,8 @@ man ./dkt.1
 
 | In the document                | In the page                             |
 | ------------------------------ | --------------------------------------- |
-| a heading                      | a heading, after an `anchor` macro      |
-| a link to `#heading`           | a link to that anchor                   |
+| a heading                      | a heading, which Confluence anchors     |
+| a link to `#heading`           | a link to the text of that heading      |
 | a link to an address           | a link                                  |
 | an alert `NOTE` or `IMPORTANT` | an `info` macro, blue                   |
 | an alert `TIP`                 | a `tip` macro, green                    |
