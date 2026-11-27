@@ -86,6 +86,10 @@ pub struct Tree {
     /// What the export could not carry over.
     #[serde(skip)]
     pub warnings: Vec<String>,
+    /// The path of the index document of each section, with the identity of its section.
+    /// The index document makes no page of its own, so its path names its section.
+    #[serde(skip)]
+    pub indexes: Vec<(String, String)>,
 }
 
 pub fn sha256(bytes: &[u8]) -> String {
@@ -570,10 +574,17 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
         page.content = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
         page.hash = with_labels(&page.content, &page.labels);
     }
+    let indexes = layout
+        .sections
+        .iter()
+        .filter_map(|s| Some((s.index.clone()?, format!("section:{}", s.name))))
+        .filter(|(_, id)| pages.iter().any(|p| p.id == *id))
+        .collect();
     Ok(Tree {
         site: layout.title,
         pages,
         warnings,
+        indexes,
     })
 }
 

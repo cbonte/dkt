@@ -210,6 +210,12 @@ fn selected(tree: &Tree, only: &[String]) -> Result<Option<Vec<String>>> {
             .iter()
             .map(|p| p.id.as_str())
             .find(|id| id == name || id.strip_prefix("page:") == Some(name))
+            .or_else(|| {
+                tree.indexes
+                    .iter()
+                    .find(|(src, _)| src == name)
+                    .map(|(_, section)| section.as_str())
+            })
             .ok_or_else(|| anyhow!("the site has no page '{name}'"))?;
         let mut at = Some(id.to_string());
         while let Some(current) = at {
@@ -1025,6 +1031,7 @@ mod tests {
             site: "T".into(),
             pages,
             warnings: Vec::new(),
+            indexes: Vec::new(),
         }
     }
 
@@ -1557,5 +1564,24 @@ mod tests {
             ..Options::default()
         };
         assert!(plan(&t, &[], "me", None, &opts).is_err());
+    }
+
+    #[test]
+    fn the_index_of_a_section_names_its_section() {
+        let mut child = page("page:docs/a.md", "A", "h");
+        child.parent = Some("section:docs".into());
+        let mut t = tree(vec![page("section:docs", "Docs", "h"), child]);
+        t.indexes = vec![("docs/index.md".into(), "section:docs".into())];
+        let opts = Options {
+            only: vec!["docs/index.md".into()],
+            ..Options::default()
+        };
+        let plan = plan(&t, &[], "me", None, &opts).unwrap();
+        let ids: Vec<&str> = plan
+            .steps
+            .iter()
+            .map(|s| t.pages[s.page].id.as_str())
+            .collect();
+        assert_eq!(ids, ["section:docs"]);
     }
 }

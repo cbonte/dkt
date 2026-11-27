@@ -429,7 +429,8 @@ Its attachments are compared with the files of the site, and each one that diffe
 `--orphans` acts on the pages that carry the property only.  
 `delete` moves a page to the trash.  
 `archive` needs Confluence Cloud.  
-`--only` takes a path or `section:NAME`, and can be given several times.
+`--only` takes a path or `section:NAME`, and can be given several times.  
+The path of the `index.md` of a section names that section.
 
 ## Export
 
