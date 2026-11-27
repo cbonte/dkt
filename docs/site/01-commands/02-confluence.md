@@ -466,6 +466,9 @@ It makes no request.
 | a page with conditions, admitted               | its content, written as is           |
 | a condition without `--render`                 | nothing                              |
 
+A first line of an alert wholly in bold is the `title` of its macro, and leaves its body.  
+An alert without such a line has a macro without title.
+
 The title of a page is unique in a space.  
 `export` stops when 2 pages have the same title, and `[confluence.titles]` sets the one to change.
 

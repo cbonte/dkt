@@ -1,5 +1,6 @@
 //! Markdown parsing and terminal rendering, with the commands built on them.
 
+pub mod alert;
 pub mod annotation;
 pub mod ansi;
 pub mod ansi_html;

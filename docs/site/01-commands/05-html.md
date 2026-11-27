@@ -18,7 +18,10 @@ A metadata block at the top of the file is left out.
 Every heading carries the anchor GitHub gives it, duplicates numbered the same way, so a link written for GitHub holds on the page.  
 Every heading below the title is a link to itself.  
 A table is in a `div` with the class `table-wrap`, so that a wide table scrolls.  
-An alert becomes a `blockquote` with the class `markdown-alert-note`, `markdown-alert-tip`, `markdown-alert-important`, `markdown-alert-warning` or `markdown-alert-caution`.
+An alert becomes a `blockquote` with the class `markdown-alert-note`, `markdown-alert-tip`, `markdown-alert-important`, `markdown-alert-warning` or `markdown-alert-caution`.  
+A first line of the alert wholly in bold is its title, a paragraph with the class `markdown-alert-title` that keeps its bold.  
+An alert without such a line has no title.  
+The style shows the icon of the kind of the alert in a column on its left.
 
 ## Formats
 

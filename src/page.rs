@@ -1026,7 +1026,10 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
         page.problems = cut.problems;
         page.voices = cut.voices;
     }
-    html::push_html(&mut page.content, body.into_iter());
+    html::push_html(
+        &mut page.content,
+        crate::alert::html_titles(body).into_iter(),
+    );
     page
 }
 

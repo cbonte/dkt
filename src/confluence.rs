@@ -104,8 +104,10 @@ pub fn render_in(md: &str, context: Option<&Context>) -> Rendered {
         public.as_str()
     };
     let events: Vec<Event> = Parser::new_ext(md, parser_options()).collect();
+    let (events, alerts) = crate::alert::split(events);
     let mut w = Writer {
         context,
+        alerts,
         ..Writer::default()
     };
     for i in 0..events.len() {
@@ -213,6 +215,8 @@ struct Writer<'a> {
     note: Option<String>,
     /// Whether each open widget is a `fold`, which opened an `expand` macro.
     widgets: Vec<bool>,
+    /// The title of each alert, by the index of its start among the events.
+    alerts: HashMap<usize, String>,
     /// The diagrams drawn, with the name of their attachment, each name once.
     diagrams: Vec<(String, String)>,
     /// The number of headings, the first one left out when it is of level 1.
@@ -512,8 +516,14 @@ impl Writer<'_> {
             }
             Tag::BlockQuote(kind) => match kind {
                 Some(kind) => {
+                    let title = self.alerts.get(&at).map_or_else(String::new, |t| {
+                        format!(
+                            "<ac:parameter ac:name=\"title\">{}</ac:parameter>",
+                            escape::html(t)
+                        )
+                    });
                     self.push(&format!(
-                        "<ac:structured-macro ac:name=\"{}\"><ac:rich-text-body>",
+                        "<ac:structured-macro ac:name=\"{}\">{title}<ac:rich-text-body>",
                         macro_of(*kind)
                     ));
                     Open::Quote(true)
@@ -778,6 +788,11 @@ mod tests {
         assert_eq!(macro_of("TIP"), "tip");
         assert_eq!(macro_of("WARNING"), "note");
         assert_eq!(macro_of("CAUTION"), "warning");
+        let titled = render("> [!WARNING]\n> **Staff only**\n>\n> Text.\n");
+        assert_eq!(
+            titled,
+            "<ac:structured-macro ac:name=\"note\"><ac:parameter ac:name=\"title\">Staff only</ac:parameter><ac:rich-text-body><p>Text.</p>\n</ac:rich-text-body></ac:structured-macro>\n"
+        );
     }
 
     #[test]

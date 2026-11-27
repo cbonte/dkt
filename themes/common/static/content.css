@@ -27,17 +27,19 @@
 :where(.dkt) blockquote[class*="markdown-alert-"] { --dkt-alert: var(--dkt-c-accent); margin: 1em 0; padding: 8px 16px; font-style: normal; color: var(--dkt-c-fg); border: 0; border-left: 4px solid var(--dkt-alert); border-radius: 0; background: color-mix(in srgb, var(--dkt-alert) 9%, transparent); }
 :where(.dkt) blockquote[class*="markdown-alert-"] > :first-child { margin-top: 0; }
 :where(.dkt) blockquote[class*="markdown-alert-"] > :last-child { margin-bottom: 0; }
-:where(.dkt) blockquote[class*="markdown-alert-"]::before { display: block; margin-bottom: 4px; font-weight: 700; color: var(--dkt-alert); }
+/* The icon of an alert sits in a column on its left, close to the icon of its Confluence macro. */
+:where(.dkt) blockquote[class*="markdown-alert-"] { position: relative; padding-left: 44px; }
+:where(.dkt) blockquote[class*="markdown-alert-"]::before { content: ""; position: absolute; left: 14px; top: 10px; width: 18px; height: 18px; background-color: var(--dkt-alert); -webkit-mask: var(--dkt-alert-icon) center / contain no-repeat; mask: var(--dkt-alert-icon) center / contain no-repeat; }
+:where(.dkt) blockquote[class*="markdown-alert-"] > .markdown-alert-title { margin-bottom: 4px; }
 :where(.dkt) blockquote.markdown-alert-note { --dkt-alert: #2563eb; }
 :where(.dkt) blockquote.markdown-alert-tip { --dkt-alert: #15803d; }
 :where(.dkt) blockquote.markdown-alert-important { --dkt-alert: #7c3aed; }
 :where(.dkt) blockquote.markdown-alert-warning { --dkt-alert: #b45309; }
 :where(.dkt) blockquote.markdown-alert-caution { --dkt-alert: #b91c1c; }
-:where(.dkt) blockquote.markdown-alert-note::before { content: "Note"; }
-:where(.dkt) blockquote.markdown-alert-tip::before { content: "Tip"; }
-:where(.dkt) blockquote.markdown-alert-important::before { content: "Important"; }
-:where(.dkt) blockquote.markdown-alert-warning::before { content: "Warning"; }
-:where(.dkt) blockquote.markdown-alert-caution::before { content: "Caution"; }
+:where(.dkt) blockquote:is(.markdown-alert-note, .markdown-alert-important) { --dkt-alert-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z'/%3E%3C/svg%3E"); }
+:where(.dkt) blockquote.markdown-alert-tip { --dkt-alert-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1.4 14.2-4.3-4.3 1.4-1.4 2.9 2.9 6.1-6.1 1.4 1.4-7.5 7.5z'/%3E%3C/svg%3E"); }
+:where(.dkt) blockquote.markdown-alert-warning { --dkt-alert-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2 1 21h22L12 2zm1 15h-2v-2h2v2zm0-4h-2V9h2v4z'/%3E%3C/svg%3E"); }
+:where(.dkt) blockquote.markdown-alert-caution { --dkt-alert-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.2 12.8-1.4 1.4L12 13.4l-2.8 2.8-1.4-1.4 2.8-2.8-2.8-2.8 1.4-1.4 2.8 2.8 2.8-2.8 1.4 1.4-2.8 2.8 2.8 2.8z'/%3E%3C/svg%3E"); }
 @media (prefers-color-scheme: dark) {
   .dkt:not([data-theme="light"], [data-theme="light"] *) blockquote.markdown-alert-note { --dkt-alert: #60a5fa; }
   .dkt:not([data-theme="light"], [data-theme="light"] *) blockquote.markdown-alert-tip { --dkt-alert: #4ade80; }

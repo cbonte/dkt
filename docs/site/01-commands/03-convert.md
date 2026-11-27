@@ -92,6 +92,7 @@ man ./dkt.1
 | an alert `TIP`                 | a `tip` macro, green                    |
 | an alert `WARNING`             | a `note` macro, yellow                  |
 | an alert `CAUTION`             | a `warning` macro, red                  |
+| its first line in bold         | the `title` of the macro                |
 | a code block                   | a `code` macro                          |
 | a task list                    | a task list                             |
 | a list of some tasks           | a list, with `[x]` and `[ ]` as text    |

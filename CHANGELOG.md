@@ -61,6 +61,7 @@
 - haproxy: draw the labels of arguments and examples.
 - openapi: put the examples of a body or of the responses in tabs.
 - project: give fmt, toc and lint the defaults of the dkt.toml above a file.
+- alerts: title an alert with its bold first line and, on a site, the icon of its kind.
 
 ## Changed
 
