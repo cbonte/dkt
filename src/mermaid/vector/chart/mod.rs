@@ -31,8 +31,6 @@ pub const FIT: f64 = 770.0;
 const MARGIN: f64 = 6.0;
 /// Narrowest box of a node.
 const MIN_W: f64 = 44.0;
-/// Room kept beside a node for an edge to itself.
-const LOOP: f64 = 30.0;
 /// Space between 2 columns of a table in a node.
 const COLUMN_GAP: f64 = 12.0;
 /// Room for a turn past the side vertex of a fork, the radius of the turn of an edge.
@@ -578,23 +576,65 @@ fn draw(flow: &Flow, kind: Kind, style: &Style, direction: Direction) -> Option<
             loops[edge.from].push(e);
         }
     }
-    let loop_room: Vec<f64> = loops
+    // A loop is a square edge: out of its side, 1 corner, a run along the flow, 1 corner and
+    // back into its side.
+    // Its runs out and back hold `MIN_RUN` and the longer head of its loops past the corner, its
+    // run along holds `MIN_RUN` between the corners.
+    // The k-th loop of a node stands 1 port gap further out than the one before it, at both ends
+    // and across.
+    let loop_heads: Vec<f64> = loops
         .iter()
         .map(|list| {
+            list.iter()
+                .map(|&e| {
+                    let edge = &flow.edges[e];
+                    head_length(edge.from_end).max(head_length(edge.to_end))
+                })
+                .fold(0.0, f64::max)
+        })
+        .collect();
+    let corner = layered::CORNER;
+    let loop_port = |k: usize| corner + layered::MIN_RUN / 2.0 + layered::MIN_GAP * k as f64;
+    let loop_depth = |v: usize, k: usize| {
+        corner + layered::MIN_RUN + loop_heads[v] + layered::MIN_GAP * k as f64
+    };
+    // The labels of the loops stand past the outer loop, half an edge gap from its run.
+    let loop_gap = style.spacing.edge / 2.0;
+    let loop_room: Vec<f64> = loops
+        .iter()
+        .enumerate()
+        .map(|(v, list)| {
             let Some(last) = list.len().checked_sub(1) else {
                 return 0.0;
             };
-            let sizes = list
+            let sizes: Vec<(f64, f64)> = list
                 .iter()
-                .map(|&e| label_lines[e].as_ref().map_or((0.0, 0.0), label_size));
-            let labels = if horizontal {
-                sizes.map(|l| l.1).sum::<f64>()
+                .filter_map(|&e| label_lines[e].as_ref().map(label_size))
+                .collect();
+            let labels = if sizes.is_empty() {
+                0.0
+            } else if horizontal {
+                loop_gap + sizes.iter().map(|l| l.1).sum::<f64>()
             } else {
-                sizes.map(|l| l.0 + 4.0).fold(0.0, f64::max)
+                loop_gap + sizes.iter().map(|l| l.0).fold(0.0, f64::max)
             };
-            LOOP + layered::MIN_GAP * last as f64 + labels
+            loop_depth(v, last) + labels
         })
         .collect();
+    // A node with loops is long enough along the flow for the ports of its outer loop, 1 port
+    // gap from its corners.
+    for (v, list) in loops.iter().enumerate() {
+        let Some(last) = list.len().checked_sub(1) else {
+            continue;
+        };
+        let need = 2.0 * (loop_port(last) + layered::MIN_GAP);
+        let s = &mut shapes[v];
+        if horizontal {
+            s.w = s.w.max(need);
+        } else {
+            s.h = s.h.max(need);
+        }
+    }
     let nodes: Vec<NodeIn> = shapes
         .iter()
         .zip(&loop_room)
@@ -735,33 +775,39 @@ fn draw(flow: &Flow, kind: Kind, style: &Style, direction: Direction) -> Option<
         }
         let c = centres[edge.from];
         let s = &shapes[edge.from];
-        // The k-th loop of a node leaves and returns 1 gap further out than the one before it,
-        // within its side, and reaches 1 gap further.
-        let k = loops[edge.from].iter().position(|&f| f == e).unwrap_or(0) as f64;
-        let side = if horizontal { s.w } else { s.h };
-        let port = (7.0 + layered::MIN_GAP * k).min(side / 2.0 - 2.0).max(7.0);
-        let far = layered::MIN_GAP * k;
-        let segs = if horizontal {
-            let y = c.1 + s.h / 2.0;
-            vec![
-                Seg::Move((c.0 - port, y)),
-                Seg::Curve(
-                    (c.0 - port - 17.0, y + 30.0 + far),
-                    (c.0 + port + 17.0, y + 30.0 + far),
-                    (c.0 + port, y),
-                ),
-            ]
-        } else {
-            let reach = |dy: f64| c.0 + layered::reach(outline(s, true), s.h, s.w, dy);
-            vec![
-                Seg::Move((reach(-port), c.1 - port)),
-                Seg::Curve(
-                    (c.0 + s.w / 2.0 + 30.0 + far, c.1 - port - 17.0),
-                    (c.0 + s.w / 2.0 + 30.0 + far, c.1 + port + 17.0),
-                    (reach(port), c.1 + port),
-                ),
-            ]
+        let k = loops[edge.from].iter().position(|&f| f == e).unwrap_or(0);
+        let port = loop_port(k);
+        let r = layered::CORNER;
+        let j = r * (1.0 - layered::ARC);
+        // The loop runs along the flow past the side across the flow of the box.
+        let side = if horizontal { s.h } else { s.w } / 2.0;
+        let run = side + loop_depth(edge.from, k);
+        let start = |a: f64| {
+            if horizontal {
+                (
+                    c.0 + a,
+                    c.1 + layered::reach(outline(s, false), s.w, s.h, a),
+                )
+            } else {
+                (c.0 + layered::reach(outline(s, true), s.h, s.w, a), c.1 + a)
+            }
         };
+        // A point `a` along the flow and `o` out of the side, from the centre.
+        let at = |a: f64, o: f64| {
+            if horizontal {
+                (c.0 + a, c.1 + o)
+            } else {
+                (c.0 + o, c.1 + a)
+            }
+        };
+        let segs = vec![
+            Seg::Move(start(-port)),
+            Seg::Line(at(-port, run - r)),
+            Seg::Curve(at(-port, run - j), at(-port + j, run), at(-port + r, run)),
+            Seg::Line(at(port - r, run)),
+            Seg::Curve(at(port - j, run), at(port, run - j), at(port, run - r)),
+            Seg::Line(start(port)),
+        ];
         paths.push((e, segs));
     }
     paths.sort_by_key(|p| p.0);
@@ -791,7 +837,7 @@ fn draw(flow: &Flow, kind: Kind, style: &Style, direction: Direction) -> Option<
             let (w, h) = label_size(lines);
             // The labels start past the outer loop of the node, in the order of the loops.
             let list = &loops[edge.from];
-            let far = layered::MIN_GAP * (list.len() - 1) as f64;
+            let far = loop_depth(edge.from, list.len() - 1) + loop_gap;
             let before: Vec<(f64, f64)> = list
                 .iter()
                 .take_while(|&&f| f != e)
@@ -799,7 +845,7 @@ fn draw(flow: &Flow, kind: Kind, style: &Style, direction: Direction) -> Option<
                 .collect();
             labels[e] = Some(if horizontal {
                 let above: f64 = before.iter().map(|l| l.1).sum();
-                (c.0, c.1 + s.h / 2.0 + 26.0 + far + above + h / 2.0)
+                (c.0, c.1 + s.h / 2.0 + far + above + h / 2.0)
             } else {
                 let all: Vec<f64> = list
                     .iter()
@@ -808,7 +854,7 @@ fn draw(flow: &Flow, kind: Kind, style: &Style, direction: Direction) -> Option<
                 let total: f64 = all.iter().sum();
                 let above: f64 = before.iter().map(|l| l.1).sum();
                 let y = c.1 - total / 2.0 + above + h / 2.0;
-                (c.0 + s.w / 2.0 + 28.0 + far + w / 2.0, y)
+                (c.0 + s.w / 2.0 + far + w / 2.0, y)
             });
         }
     }

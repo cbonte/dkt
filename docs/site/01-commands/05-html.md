@@ -177,6 +177,8 @@ The vector drawing also follows these rules:
 22. In a drawing with square turns, a fan without labels into a box with a straight arrival takes its other arrivals square.
 23. A label never bends its edge. It goes first on the run that leaves its node by a side across the flow, near the exit, before the first bend, when it fits there without touching the node, the bend, another label or another edge. Otherwise a long edge runs at the height of the port it leaves when its bends fit there, and its label slides along that run to where it fits.
 24. An edge with a label that fits on neither of its runs along the flow steps once, and the label sits on that step, in the middle of the gap between the 2 nodes.
+25. A self loop leaves its node by a side across the flow and comes back by that side, as a square edge with 2 corners of the common radius.
+26. A label never covers a corner of its edge.
 
 Edges merge under these rules:
 

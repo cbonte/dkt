@@ -258,11 +258,11 @@ pub(super) const FLATTEST: f64 = 75.0;
 /// Steepest diagonal, in degrees, at which the arrivals of a fan keep their own heads.
 const STEEPEST_FAN: f64 = 45.0;
 /// Radius of the turn of an edge that leaves a node by its side.
-const CORNER: f64 = 10.0;
+pub(super) const CORNER: f64 = 10.0;
 /// Smallest room between a side and a lane for a turn.
 const MIN_CORNER: f64 = 4.0;
 /// Share of the radius at which the control points of a quarter circle sit.
-const ARC: f64 = 0.5523;
+pub(super) const ARC: f64 = 0.5523;
 /// Widening that an alignment may cost the compact layout.
 const WIDER: f64 = 0.5;
 /// Room kept between a label and its edge where the edge is cut.

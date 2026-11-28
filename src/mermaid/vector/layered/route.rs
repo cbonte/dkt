@@ -1468,8 +1468,8 @@ impl Router<'_> {
             };
             let (s0, s1) = (start.0, end.0);
             let sign = (s1 - s0).signum();
-            // The label stands between the 2 runs along the flow, clear of both.
-            if (s1 - s0).abs() < across + 2.0 * LABEL_CUT {
+            // The label stands between the 2 corners of the step, a run of `MIN_RUN` from each.
+            if (s1 - s0).abs() < across + 2.0 * (CORNER + MIN_RUN) {
                 continue;
             }
             let mid = (s0 + s1) / 2.0;
@@ -1528,9 +1528,9 @@ impl Router<'_> {
             }
             let r = CORNER;
             let k = r * (1.0 - ARC);
-            // The step runs up to the border of the label, which may cover its corners.
-            let cut0 = s0 + sign * ((mid - sign * across / 2.0 - s0) * sign).max(r);
-            let cut1 = s1 - sign * ((s1 - mid - sign * across / 2.0) * sign).max(r);
+            // The step runs up to the border of the label, which keeps clear of its corners.
+            let cut0 = mid - sign * across / 2.0;
+            let cut1 = mid + sign * across / 2.0;
             let path = vec![
                 Seg::Move(start),
                 Seg::Line((s0, step - r)),

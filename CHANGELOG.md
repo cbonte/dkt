@@ -65,6 +65,7 @@
 
 ## Changed
 
+- html: draw a self loop as a square edge with the corners of the other edges.
 - html: draw every diagram condensed, with lines broken between words.
 - site: write the root of the versions as a home page that lists them.
 - site: list the versions in site.versions, and their details in data.versions.
