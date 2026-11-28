@@ -429,6 +429,8 @@ fn plan(flow: &Flow, sizes: &[(usize, usize)]) -> Option<Plan> {
         edges,
         groups: Vec::new(),
         title_side: TitleSide::AlongLow,
+        #[cfg(test)]
+        reversed: false,
         spacing: Spacing {
             node: gap_across as f64,
             rank: 1.0,

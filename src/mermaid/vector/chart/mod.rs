@@ -1,17 +1,21 @@
 //! Flowcharts, state, class and entity-relationship diagrams drawn as vector graphics on the
 //! layered layout.
 
-use super::layered::{self, EdgeIn, GroupIn, Input, NodeIn, Outline, P, Seg, Spacing, TitleSide};
+use super::layered::{
+    self, EdgeIn, GroupIn, Input, NodeIn, Outline, Output, P, Seg, Spacing, TitleSide,
+};
 use super::text::{self, Anchor, LEADING, SIZE, SMALL, num};
 use crate::mermaid::canvas::Weight;
 use crate::mermaid::graph::{Direction, Flow, Head, Node, Role, Shape};
 
 #[cfg(test)]
+mod compare;
+#[cfg(test)]
 mod fixtures;
 mod measure;
 mod paint;
 #[cfg(test)]
-mod rules;
+pub(in crate::mermaid::vector) mod rules;
 
 pub use measure::{Counted, measure};
 use paint::{head_marks, node_classes, node_text, path, shape_svg};
@@ -315,6 +319,10 @@ struct Drawing {
     titles: Vec<Option<[f64; 4]>>,
     /// The box of each label pill.
     pills: Vec<[f64; 4]>,
+    /// Whether each edge of the graph carries the main path.
+    /// Only the rules report reads it.
+    #[cfg(test)]
+    main: Vec<bool>,
 }
 
 /// Maps the space of the ranks to the page.
@@ -347,11 +355,19 @@ pub fn svg(flow: &Flow, kind: Kind, source: &str) -> Option<String> {
     Some(format!("{}{}</svg>", text::open(d.w, d.h, source), d.body))
 }
 
+/// A layout: the positions and the routes of a graph in the space of its ranks.
+type Engine = fn(&Input) -> Option<Output>;
+
 /// The drawing of `flow` in the condensed style, in the direction of the source.
 /// Its labels hold in `MOST_LABEL_LINES` lines when the drawing stays within `FIT`.
 /// Else they hold in `MOST_LINES` lines.
 fn choose(flow: &Flow, kind: Kind) -> Option<Drawing> {
-    let drawing = draw(flow, kind, &STYLE, flow.direction)?;
+    choose_with(flow, kind, layered::layout)
+}
+
+/// The drawing of `flow` as `choose` makes it, laid out by `engine`.
+fn choose_with(flow: &Flow, kind: Kind, engine: Engine) -> Option<Drawing> {
+    let drawing = draw(flow, kind, &STYLE, flow.direction, engine)?;
     if drawing.w <= FIT {
         return Some(drawing);
     }
@@ -359,7 +375,7 @@ fn choose(flow: &Flow, kind: Kind) -> Option<Drawing> {
         label_lines: MOST_LINES,
         ..STYLE
     };
-    draw(flow, kind, &condensed, flow.direction)
+    draw(flow, kind, &condensed, flow.direction, engine)
 }
 
 /// Unit vector from `a` to `b`.
@@ -495,7 +511,7 @@ fn crosses(a: P, b: P, r: [f64; 4]) -> bool {
 }
 
 /// Distance from the top of a group box to the top of its title.
-const TITLE_TOP: f64 = 5.0;
+pub(super) const TITLE_TOP: f64 = 5.0;
 
 /// Where the title of size `size` starts across the top of the group box `b` of padding
 /// `pad`: at the left, at the right or in the middle, the first place that no run of `runs` nor
@@ -524,7 +540,13 @@ fn title_place(
         })
 }
 
-fn draw(flow: &Flow, kind: Kind, style: &Style, direction: Direction) -> Option<Drawing> {
+fn draw(
+    flow: &Flow,
+    kind: Kind,
+    style: &Style,
+    direction: Direction,
+    engine: Engine,
+) -> Option<Drawing> {
     let horizontal = direction.horizontal();
     let frame = Frame { direction };
     let mut shapes: Vec<Shaped> = flow.nodes.iter().map(|n| shaped(n, kind, style)).collect();
@@ -703,6 +725,8 @@ fn draw(flow: &Flow, kind: Kind, style: &Style, direction: Direction) -> Option<
         edges,
         groups,
         title_side,
+        #[cfg(test)]
+        reversed: matches!(direction, Direction::BottomUp | Direction::RightLeft),
         spacing: style.spacing,
     };
     let page_box = |b: [f64; 4]| {
@@ -719,7 +743,7 @@ fn draw(flow: &Flow, kind: Kind, style: &Style, direction: Direction) -> Option<
     // A group whose title has no place free of edges keeps its title clear, and the layout
     // runs again.
     let out = loop {
-        let out = layered::layout(&input)?;
+        let out = engine(&input)?;
         let runs: Vec<Vec<P>> = out
             .edges
             .iter()
@@ -738,7 +762,8 @@ fn draw(flow: &Flow, kind: Kind, style: &Style, direction: Direction) -> Option<
         let mut again = false;
         for (g, b) in out.groups.iter().enumerate() {
             let Some(b) = *b else { continue };
-            if !input.groups[g].clear
+            if out.titles[g].is_none()
+                && !input.groups[g].clear
                 && title_place(page_box(b), title_size(g), (pad, gap), &runs, &pills).is_none()
             {
                 input.groups[g].clear = true;
@@ -928,9 +953,16 @@ fn draw(flow: &Flow, kind: Kind, style: &Style, direction: Direction) -> Option<
                 num(b[3] - b[1])
             ));
             let (tw, th) = title_size(g);
-            let x =
-                title_place(*b, (tw, th), (pad, gap), &samples, &pill_boxes).unwrap_or(b[0] + pad);
-            let rect = [x, b[1] + TITLE_TOP, x + tw, b[1] + TITLE_TOP + th];
+            // The layout places the title, or the first free place across the top takes it.
+            let rect = match out.titles[g] {
+                Some(r) => page_box(r),
+                None => {
+                    let x = title_place(*b, (tw, th), (pad, gap), &samples, &pill_boxes)
+                        .unwrap_or(b[0] + pad);
+                    [x, b[1] + TITLE_TOP, x + tw, b[1] + TITLE_TOP + th]
+                }
+            };
+            let x = rect[0];
             titles_svg.push_str(&text::text(
                 &titles[g],
                 x + dx,
@@ -1066,6 +1098,8 @@ fn draw(flow: &Flow, kind: Kind, style: &Style, direction: Direction) -> Option<
         frames: boxes,
         titles: title_rects,
         pills: pill_boxes,
+        #[cfg(test)]
+        main,
     })
 }
 

@@ -3,18 +3,18 @@
 use super::*;
 
 /// A square step of an edge across the gap between 2 bands.
-pub(super) struct Step {
-    pub(super) edge: usize,
+pub(in crate::mermaid::vector) struct Step {
+    pub(in crate::mermaid::vector) edge: usize,
     /// The index of the step along the edge.
-    pub(super) step: usize,
+    pub(in crate::mermaid::vector) step: usize,
     /// The position across where the step leaves.
-    pub(super) from: f64,
+    pub(in crate::mermaid::vector) from: f64,
     /// The position across where the step arrives.
-    pub(super) to: f64,
+    pub(in crate::mermaid::vector) to: f64,
     /// The top of the gap.
-    pub(super) z0: f64,
+    pub(in crate::mermaid::vector) z0: f64,
     /// The bottom of the gap.
-    pub(super) z1: f64,
+    pub(in crate::mermaid::vector) z1: f64,
 }
 
 /// The height of the run across of each square step, so that no 2 steps overlap.
@@ -36,7 +36,7 @@ pub(super) fn square_tracks(steps: &[Step]) -> BTreeMap<(usize, usize), f64> {
 /// Steps that go the same way and share a stretch of the same gap take separate levels, but
 /// steps toward one position join there.
 /// The step that leaves furthest along its way turns first, so that it crosses none of the others.
-pub(super) fn square_levels(steps: &[Step]) -> Vec<(usize, usize)> {
+pub(in crate::mermaid::vector) fn square_levels(steps: &[Step]) -> Vec<(usize, usize)> {
     let n = steps.len();
     let shared = |a: &Step, b: &Step| {
         let (la, ha) = (a.from.min(a.to), a.from.max(a.to));

@@ -5,7 +5,12 @@ use super::*;
 /// The crossings, the bends and the length of the edges of the drawing of `flow`. A bend is a
 /// turn: a step across the flow makes 2.
 pub fn measure(flow: &Flow, kind: Kind) -> Option<Counted> {
-    let d = choose(flow, kind)?;
+    measure_with(flow, kind, layered::layout)
+}
+
+/// The measures of `measure` on the drawing laid out by `engine`.
+pub(super) fn measure_with(flow: &Flow, kind: Kind, engine: Engine) -> Option<Counted> {
+    let d = choose_with(flow, kind, engine)?;
     let runs: Vec<Vec<Vec<P>>> = d.paths.iter().map(|p| sample(p)).collect();
     let mut crossings = 0;
     for (i, a) in runs.iter().enumerate() {

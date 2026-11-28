@@ -2,6 +2,8 @@
 //! layout, edges that go around the nodes, proportional text and a size that fits a column.
 
 mod chart;
+#[cfg(test)]
+mod engine;
 mod gantt;
 pub(super) mod layered;
 mod sequence;

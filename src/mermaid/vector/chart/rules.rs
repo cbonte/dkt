@@ -16,7 +16,7 @@ const MERGE: &str = "flowchart DIR\n  S1 --> T\n  S2 --> T\n  S3 --> T\n  S4 -->
 const LOOPS: &str = "flowchart DIR\n  A -- \"retry\" --> A\n  A --> B\n  B --> B\n  B --> C\n";
 
 /// The distance under which 2 positions on the page are one.
-const NEAR: f64 = 0.5;
+pub(in crate::mermaid::vector) const NEAR: f64 = 0.5;
 /// The tolerance of a radius or a length computed from the pieces of a path.
 const EXACT: f64 = 0.05;
 /// The tolerance of a point read back from the SVG, whose numbers keep 1 decimal.
@@ -69,10 +69,7 @@ fn rule_list() -> Vec<(&'static str, Take)> {
             "L4",
             Not("a choice the plan still has to fix: which edge carries the main path"),
         ),
-        (
-            "L5",
-            Not("a choice the plan still has to fix: which edge is a side branch"),
-        ),
+        ("L5", Check(l5)),
         (
             "L6",
             Not("no geometric test of the edges: it sizes the boxes"),
@@ -217,14 +214,17 @@ fn rule_list() -> Vec<(&'static str, Take)> {
             Not("no geometric test of the edges: the scale of the page"),
         ),
         ("heads", Check(heads)),
+        ("corners", Check(corners)),
         ("overlaps", Check(overlaps)),
         ("loops", Check(loops)),
+        ("spread", Check(spread)),
+        ("pills", Check(clearance)),
     ]
 }
 
 /// The graph and the kind of the diagram `code`, read as `vector::svg` reads it.
 /// `None` for a diagram that is not a graph.
-fn read(code: &str) -> Option<(Flow, Kind)> {
+pub(super) fn read(code: &str) -> Option<(Flow, Kind)> {
     let first = code
         .lines()
         .map(str::trim)
@@ -345,11 +345,11 @@ fn markdown_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
     }
 }
 
-/// The drawing of `code` with what the checks read from it.
-fn sketch(code: &str) -> Result<Sketch, &'static str> {
+/// The drawing of `code` laid out by `engine`, with what the checks read from it.
+fn sketch(code: &str, engine: Engine) -> Result<Sketch, &'static str> {
     let (flow, kind) = read(code).ok_or("not parsed")?;
-    let d = choose(&flow, kind).ok_or("not drawn")?;
-    let counted = measure(&flow, kind).ok_or("not measured")?;
+    let d = choose_with(&flow, kind, engine).ok_or("not drawn")?;
+    let counted = super::measure::measure_with(&flow, kind, engine).ok_or("not measured")?;
     let laid = (0..flow.edges.len())
         .filter(|&e| flow.edges[e].from != flow.edges[e].to)
         .collect();
@@ -398,7 +398,7 @@ fn direction(d: Direction) -> &'static str {
 }
 
 /// The text of node `v`, short, or its index when it has none.
-fn node_name(flow: &Flow, v: usize) -> String {
+pub(super) fn node_name(flow: &Flow, v: usize) -> String {
     let text = flow.nodes[v].lines.join(" ");
     if text.is_empty() {
         return format!("#{v}");
@@ -787,10 +787,13 @@ fn first_shift(segs: &[Seg], normal: P) -> Option<P> {
     None
 }
 
-/// L3: each end alone on its side off the exact middle, and each end of a shared side that
-/// does not face what it meets next.
+/// L3: each end alone on its side off the exact middle, each departure of a side of a box that
+/// holds departures only off its even place, and each other end of a shared side that does not
+/// face what it meets next.
 ///
 /// The ends that share a point count once.
+/// The departures of such a side stand evenly along it: departure `k` of `n` at (k + 1) / (n + 1)
+/// of the side.
 /// An end faces what it meets next when its edge runs straight out of the side.
 /// An edge that steps or turns into a diagonal first reaches a position across: when that
 /// position lies within the reach of the side, a port gap from its corners, and no other end of
@@ -846,6 +849,35 @@ fn l3(s: &Sketch) -> Vec<Found> {
             continue;
         }
         let (c, w, h) = box_of(s, v);
+        let lengthwise = side == 'n' || side == 's';
+        let departures = ends.iter().all(|e| e.3);
+        if departures && s.flow.nodes[v].shape == Shape::Rect {
+            let (low, length) = if lengthwise {
+                (c.0 - w / 2.0, w)
+            } else {
+                (c.1 - h / 2.0, h)
+            };
+            let n = points.len();
+            for &(at, _, e, _) in &ends {
+                let k = points
+                    .iter()
+                    .position(|&p| (p - at).abs() < NEAR)
+                    .unwrap_or(0);
+                let even = low + length * (k + 1) as f64 / (n + 1) as f64;
+                if (at - even).abs() > NEAR {
+                    out.push(found(
+                        "L3",
+                        format!(
+                            "{} at {name} side {side}: departure {} of {n} {:.1} off its even place",
+                            edge_name(&s.flow, e),
+                            k + 1,
+                            (at - even).abs()
+                        ),
+                    ));
+                }
+            }
+            continue;
+        }
         let normal = match side {
             'n' => (0.0, -1.0),
             's' => (0.0, 1.0),
@@ -876,6 +908,189 @@ fn l3(s: &Sketch) -> Vec<Found> {
                     ),
                 ));
             }
+        }
+    }
+    out
+}
+
+/// The ends of a side of a box of text that do not stand evenly along it: with n places of
+/// ends on the side, place k at (k + 1) / (n + 1) of the side, departures and arrivals together.
+/// Ends that share a place count once.
+fn spread(s: &Sketch) -> Vec<Found> {
+    let mut sides: std::collections::BTreeMap<(usize, char), Vec<(f64, usize)>> =
+        std::collections::BTreeMap::new();
+    for (p, &e) in s.d.paths.iter().zip(&s.laid) {
+        let edge = &s.flow.edges[e];
+        let (Some(first), Some(last)) = (p.first(), p.last()) else {
+            continue;
+        };
+        for (v, q) in [(edge.from, end_point(first)), (edge.to, end_point(last))] {
+            let (side, at, _) = side_of(q, box_of(s, v));
+            sides.entry((v, side)).or_default().push((at, e));
+        }
+    }
+    let mut out = Vec::new();
+    for ((v, side), ends) in sides {
+        if s.flow.nodes[v].shape != Shape::Rect {
+            continue;
+        }
+        let mut points: Vec<f64> = ends.iter().map(|e| e.0).collect();
+        points.sort_by(f64::total_cmp);
+        points.dedup_by(|a, b| (*a - *b).abs() < NEAR);
+        let n = points.len();
+        if n < 2 {
+            continue;
+        }
+        let (c, w, h) = box_of(s, v);
+        let (low, length) = if side == 'n' || side == 's' {
+            (c.0 - w / 2.0, w)
+        } else {
+            (c.1 - h / 2.0, h)
+        };
+        for (k, &at) in points.iter().enumerate() {
+            let even = low + length * (k + 1) as f64 / (n + 1) as f64;
+            if (at - even).abs() > NEAR {
+                let e = ends
+                    .iter()
+                    .find(|o| (o.0 - at).abs() < NEAR)
+                    .map_or(0, |o| o.1);
+                out.push(found(
+                    "spread",
+                    format!(
+                        "{} at {} side {side}: end {} of {n} {:.1} off its even place",
+                        edge_name(&s.flow, e),
+                        node_name(&s.flow, v),
+                        k + 1,
+                        (at - even).abs()
+                    ),
+                ));
+            }
+        }
+    }
+    out
+}
+
+/// The pills that come nearer a node than half the rank spacing, the room that a rank keeps
+/// from the row of the labels of a gap: inside the span of the node across the flow, nearer
+/// along the flow, or nearer anywhere around it.
+fn clearance(s: &Sketch) -> Vec<Found> {
+    let clear = STYLE.spacing.rank / 2.0;
+    let horizontal = matches!(
+        s.flow.direction,
+        Direction::LeftRight | Direction::RightLeft
+    );
+    let pills = pills(s);
+    let name = |i: usize| {
+        pills
+            .as_ref()
+            .map_or(format!("pill {i}"), |list| edge_name(&s.flow, list[i].0))
+    };
+    let mut out = Vec::new();
+    for (i, r) in s.d.pills.iter().enumerate() {
+        for (v, &(c, w, h, _)) in s.d.boxes.iter().enumerate() {
+            let b = [c.0 - w / 2.0, c.1 - h / 2.0, c.0 + w / 2.0, c.1 + h / 2.0];
+            let dx = (r[0] - b[2]).max(b[0] - r[2]).max(0.0);
+            let dy = (r[1] - b[3]).max(b[1] - r[3]).max(0.0);
+            let (across, along) = if horizontal { (dy, dx) } else { (dx, dy) };
+            let near = dx.hypot(dy);
+            if near < clear - NEAR {
+                let how = if across <= 0.0 {
+                    format!("{along:.1} along the flow inside its span")
+                } else {
+                    format!("{near:.1} away")
+                };
+                out.push(found(
+                    "pills",
+                    format!(
+                        "the pill of {} stands {how} from {}",
+                        name(i),
+                        node_name(&s.flow, v)
+                    ),
+                ));
+            }
+        }
+    }
+    out
+}
+
+/// The side of a node that faces the flow out of it, then its low and its high side across the
+/// flow, as `side_of` names them.
+fn sides_of(direction: Direction) -> (char, char, char) {
+    match direction {
+        Direction::TopDown => ('s', 'w', 'e'),
+        Direction::BottomUp => ('n', 'w', 'e'),
+        Direction::LeftRight => ('e', 'n', 's'),
+        Direction::RightLeft => ('w', 'n', 's'),
+    }
+}
+
+/// L5: each edge off the main path out of a node whose main path leaves it by the side that
+/// faces the flow, that leaves by that side too while the side across the flow on its hand holds
+/// no end.
+///
+/// The hand of an edge is the side across where its target stands, else where its port stands
+/// beside the port of the main path.
+/// An edge into a node of its own rank or of a rank before it is no side branch.
+fn l5(s: &Sketch) -> Vec<Found> {
+    let horizontal = s.flow.direction.horizontal();
+    let (front, low, high) = sides_of(s.flow.direction);
+    let rank = ranks(s);
+    let mut held: std::collections::BTreeSet<(usize, char)> = std::collections::BTreeSet::new();
+    let paths = s.d.paths.iter().zip(&s.laid).map(|(p, &e)| (p, e)).chain(
+        s.loops
+            .iter()
+            .filter_map(|(e, p)| p.as_ref().map(|p| (p, *e))),
+    );
+    for (p, e) in paths {
+        let edge = &s.flow.edges[e];
+        if let (Some(first), Some(last)) = (p.first(), p.last()) {
+            held.insert((edge.from, side_of(end_point(first), box_of(s, edge.from)).0));
+            held.insert((edge.to, side_of(end_point(last), box_of(s, edge.to)).0));
+        }
+    }
+    // Where the edge of path `k` leaves its node: the side and the position along it.
+    let leaves = |k: usize| -> Option<(char, f64)> {
+        let u = s.flow.edges[s.laid[k]].from;
+        let (side, at, _) = side_of(end_point(s.d.paths[k].first()?), box_of(s, u));
+        Some((side, at))
+    };
+    let mut out = Vec::new();
+    for (k, &e) in s.laid.iter().enumerate() {
+        let edge = &s.flow.edges[e];
+        let u = edge.from;
+        if s.d.main[e] || rank[edge.to] <= rank[u] {
+            continue;
+        }
+        let main_at = (0..s.laid.len())
+            .filter(|&m| s.d.main[s.laid[m]] && s.flow.edges[s.laid[m]].from == u)
+            .filter_map(leaves)
+            .find(|&(side, _)| side == front)
+            .map(|(_, at)| at);
+        let (Some(main_at), Some((side, at))) = (main_at, leaves(k)) else {
+            continue;
+        };
+        if side != front {
+            continue;
+        }
+        let centre = across(horizontal, s.d.boxes[u].0);
+        let target = across(horizontal, s.d.boxes[edge.to].0);
+        let d = if (target - centre).abs() > NEAR {
+            target - centre
+        } else {
+            at - main_at
+        };
+        if d.abs() <= NEAR {
+            continue;
+        }
+        let hand = if d < 0.0 { low } else { high };
+        if !held.contains(&(u, hand)) {
+            out.push(found(
+                "L5",
+                format!(
+                    "{}: leaves by side {front} while side {hand} is free",
+                    edge_name(&s.flow, e)
+                ),
+            ));
         }
     }
     out
@@ -1103,11 +1318,20 @@ fn holds(flow: &Flow) -> Vec<Vec<bool>> {
     holds
 }
 
-/// D17: each node outside the box of a group that holds it, or inside the box of one that
-/// does not, as `strays` counts them.
+/// D17: each node outside the box of a group that holds it or inside the box of one that does
+/// not, each frame that reaches past what it holds, and each edge that runs inside a frame
+/// without ending in it.
+fn d17(s: &Sketch) -> Vec<Found> {
+    let mut out = strays(s);
+    out.extend(frames(s));
+    out
+}
+
+/// Each node outside the box of a group that holds it, or inside the box of one that does not,
+/// as `strays` of `measure` counts them.
 ///
 /// `strays` is private to `measure` and returns a count, so this check names the nodes.
-fn d17(s: &Sketch) -> Vec<Found> {
+fn strays(s: &Sketch) -> Vec<Found> {
     let holds = holds(&s.flow);
     let mut out = Vec::new();
     for (v, &(c, w, h, _)) in s.d.boxes.iter().enumerate() {
@@ -1126,6 +1350,153 @@ fn d17(s: &Sketch) -> Vec<Found> {
                 out.push(found(
                     "D17",
                     format!("{} inside the group \"{title}\"", node_name(&s.flow, v)),
+                ));
+            }
+        }
+    }
+    out
+}
+
+/// Each frame that reaches past what it holds by more than its padding, and each edge that runs
+/// inside a frame without ending in it.
+///
+/// A frame holds its nodes, the frames of its groups, its title, and the paths, loops and pills
+/// of the edges between 2 of its nodes.
+/// An edge ends in a frame when 1 of its nodes stands in the group.
+fn frames(s: &Sketch) -> Vec<Found> {
+    let holds = holds(&s.flow);
+    let pad = STYLE.spacing.pad;
+    let pills = pills(s).unwrap_or_default();
+    let mut out = Vec::new();
+    for (g, frame) in s.d.frames.iter().enumerate() {
+        let Some(b) = *frame else { continue };
+        let title = s.flow.groups[g].title.join(" ");
+        let mut need = [
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        ];
+        let mut take = |r: [f64; 4]| {
+            need = [
+                need[0].min(r[0]),
+                need[1].min(r[1]),
+                need[2].max(r[2]),
+                need[3].max(r[3]),
+            ];
+        };
+        for (v, &(c, w, h, _)) in s.d.boxes.iter().enumerate() {
+            if holds[v][g] {
+                take([c.0 - w / 2.0, c.1 - h / 2.0, c.0 + w / 2.0, c.1 + h / 2.0]);
+            }
+        }
+        for (c, inner) in s.flow.groups.iter().enumerate() {
+            if inner.parent == Some(g)
+                && let Some(r) = s.d.frames[c]
+            {
+                take(r);
+            }
+        }
+        let inside = |e: usize| {
+            let edge = &s.flow.edges[e];
+            holds[edge.from][g] && holds[edge.to][g]
+        };
+        for e in (0..s.flow.edges.len()).filter(|&e| inside(e)) {
+            if let Some(p) = path_of(s, e) {
+                for q in sample(p).into_iter().flatten() {
+                    take([q.0, q.1, q.0, q.1]);
+                }
+            }
+        }
+        for &(e, r) in &pills {
+            if inside(e) {
+                take(r);
+            }
+        }
+        if need[0] > need[2] {
+            continue;
+        }
+        // Along the flow the frame holds the title beside the rest.
+        // A title across the flow stands beside the rest across, the gap of 2 edges between
+        // them.
+        // A title along the flow stands across at the first of its places over the rest that
+        // keeps the gap of 2 edges from the edges and labels by the title, else where it
+        // stands.
+        let horizontal = s.flow.direction.horizontal();
+        let (lo, hi) = if horizontal { (0, 2) } else { (1, 3) };
+        let (a_lo, a_hi) = if horizontal { (1, 3) } else { (0, 2) };
+        let mut along_lo = need[lo];
+        let mut along_hi = need[hi];
+        let mut width = need[a_hi] - need[a_lo];
+        if let Some(r) = s.d.titles[g] {
+            along_lo = along_lo.min(r[lo]);
+            along_hi = along_hi.max(r[hi]);
+            let gap = STYLE.spacing.edge;
+            let tw = r[a_hi] - r[a_lo];
+            let (c_lo, c_hi) = (need[a_lo], need[a_hi]);
+            width = if horizontal {
+                c_hi - c_lo + tw + gap
+            } else {
+                // The stretches across that the edges and labels by the title take.
+                let (band_lo, band_hi) = (r[lo] - gap, r[hi] + gap);
+                let mut taken: Vec<(f64, f64)> = Vec::new();
+                for p in
+                    s.d.paths
+                        .iter()
+                        .chain(s.loops.iter().filter_map(|l| l.1.as_ref()))
+                {
+                    for q in sample(p).into_iter().flatten() {
+                        if along(horizontal, q) > band_lo && along(horizontal, q) < band_hi {
+                            taken.push((across(horizontal, q), across(horizontal, q)));
+                        }
+                    }
+                }
+                for q in &s.d.pills {
+                    if q[lo] < band_hi && q[hi] > band_lo {
+                        taken.push((q[a_lo], q[a_hi]));
+                    }
+                }
+                let free = |s0: f64| {
+                    taken
+                        .iter()
+                        .all(|&(t0, t1)| t1 <= s0 - gap + NEAR || t0 >= s0 + tw + gap - NEAR)
+                };
+                [c_lo, c_hi - tw, (c_lo + c_hi - tw) / 2.0]
+                    .into_iter()
+                    .filter(|&s0| free(s0))
+                    .map(|s0| c_hi.max(s0 + tw) - c_lo.min(s0))
+                    .fold(None, |m: Option<f64>, w| Some(m.map_or(w, |m| m.min(w))))
+                    .unwrap_or(c_hi.max(r[a_hi]) - c_lo.min(r[a_lo]))
+            };
+        }
+        let past = [
+            ("at its low end along the flow", along_lo - pad - b[lo]),
+            ("at its high end along the flow", b[hi] - along_hi - pad),
+            ("across the flow", b[a_hi] - b[a_lo] - width - 2.0 * pad),
+        ];
+        for (side, over) in past {
+            if over > NEAR {
+                out.push(found(
+                    "D17",
+                    format!("the frame of \"{title}\" reaches {over:.1} past what it holds {side}"),
+                ));
+            }
+        }
+        for (k, &e) in s.laid.iter().enumerate() {
+            let edge = &s.flow.edges[e];
+            if holds[edge.from][g] || holds[edge.to][g] {
+                continue;
+            }
+            let within = sample(&s.d.paths[k]).into_iter().flatten().any(|q| {
+                q.0 > b[0] + NEAR && q.0 < b[2] - NEAR && q.1 > b[1] + NEAR && q.1 < b[3] - NEAR
+            });
+            if within {
+                out.push(found(
+                    "D17",
+                    format!(
+                        "{} runs inside the frame of \"{title}\"",
+                        edge_name(&s.flow, e)
+                    ),
                 ));
             }
         }
@@ -1178,6 +1549,7 @@ fn line_to_box(a: P, b: P, r: [f64; 4]) -> f64 {
 ///
 /// `covered` counts the pieces that enter the title, without the gap: this check adds it.
 /// The gap is the one `title_place` keeps, `STYLE.spacing.edge`.
+/// A distance is computed from the pieces of the paths: it counts within `EXACT` of the gap.
 fn d18(s: &Sketch) -> Vec<Found> {
     let gap = STYLE.spacing.edge;
     let mut out = Vec::new();
@@ -1197,7 +1569,7 @@ fn d18(s: &Sketch) -> Vec<Found> {
                 .flat_map(|run| run.windows(2))
                 .map(|w| line_to_box(w[0], w[1], r))
                 .fold(f64::INFINITY, f64::min);
-            if near < gap {
+            if near < gap - EXACT {
                 out.push(found(
                     "D18",
                     format!(
@@ -1211,7 +1583,7 @@ fn d18(s: &Sketch) -> Vec<Found> {
             let dx = (r[0] - pill[2]).max(pill[0] - r[2]).max(0.0);
             let dy = (r[1] - pill[3]).max(pill[1] - r[3]).max(0.0);
             let near = dx.hypot(dy);
-            if near < gap {
+            if near < gap - EXACT {
                 let owner = pills
                     .as_ref()
                     .map_or(format!("pill {i}"), |list| edge_name(&s.flow, list[i].0));
@@ -1255,7 +1627,9 @@ fn p1(s: &Sketch) -> Vec<Found> {
                 } + if last { head_length(edge.to_end) } else { 0.0 };
                 // Adding 0 shows a run of no length as 0.0, never -0.0.
                 let length = run_length(lines, heading) - heads + 0.0;
-                if length < layered::MIN_RUN - EXACT {
+                // A run of no length is no run: a corner may turn at the side of its node.
+                let none = heads == 0.0 && length.abs() <= EXACT;
+                if length < layered::MIN_RUN - EXACT && !none {
                     out.push(found(
                         "P1",
                         format!("{name}: a run of {length:.1} from {from} to {to}"),
@@ -1474,11 +1848,61 @@ fn heads(s: &Sketch) -> Vec<Found> {
     out
 }
 
+/// Corners: each edge that arrives within `CORNER` of a corner of a box of text.
+fn corners(s: &Sketch) -> Vec<Found> {
+    let mut out = Vec::new();
+    for (k, &e) in s.laid.iter().enumerate() {
+        let v = s.flow.edges[e].to;
+        let (Some(last), true) = (s.d.paths[k].last(), s.d.boxes[v].3) else {
+            continue;
+        };
+        let (c, w, h) = box_of(s, v);
+        let (side, at, middle) = side_of(end_point(last), (c, w, h));
+        let half = if side == 'n' || side == 's' { w } else { h } / 2.0;
+        let off = half - (at - middle).abs();
+        if off < layered::rule::CORNER - NEAR {
+            out.push(found(
+                "corners",
+                format!(
+                    "{} at {} side {side}: {off:.1} from a corner",
+                    edge_name(&s.flow, e),
+                    node_name(&s.flow, v)
+                ),
+            ));
+        }
+    }
+    out
+}
+
 /// Overlaps: each pair of nodes that overlap and each pill over a node, as `overlaps` counts
-/// them.
+/// them, then each pair of pills that overlap or touch: their boxes come within `NEAR`.
 ///
 /// `overlaps` is private to `measure` and returns a count, so this check names them.
 fn overlaps(s: &Sketch) -> Vec<Found> {
+    let mut out = covers(s);
+    let pills = pills(s);
+    let name = |i: usize| {
+        pills
+            .as_ref()
+            .map_or(format!("pill {i}"), |list| edge_name(&s.flow, list[i].0))
+    };
+    for (i, a) in s.d.pills.iter().enumerate() {
+        for (j, b) in s.d.pills.iter().enumerate().skip(i + 1) {
+            let dx = (a[0] - b[2]).max(b[0] - a[2]);
+            let dy = (a[1] - b[3]).max(b[1] - a[3]);
+            if dx < NEAR && dy < NEAR {
+                out.push(found(
+                    "overlaps",
+                    format!("the pills of {} and {} overlap", name(i), name(j)),
+                ));
+            }
+        }
+    }
+    out
+}
+
+/// The nodes that overlap and the pills over a node, as `overlaps` of `measure` counts them.
+fn covers(s: &Sketch) -> Vec<Found> {
     let rects: Vec<[f64; 4]> =
         s.d.boxes
             .iter()
@@ -1685,7 +2109,7 @@ fn lengthen(segs: &mut [Seg], last: bool, len: f64) {
 /// heads, and that starts at no move of a path between 2 nodes.
 /// The loops of a node nest, so they take the runs in the order of their reach.
 /// A node whose runs do not match its loops in number gets `None` for each.
-fn loops_of(flow: &Flow, d: &Drawing) -> Vec<(usize, Option<Vec<Seg>>)> {
+pub(super) fn loops_of(flow: &Flow, d: &Drawing) -> Vec<(usize, Option<Vec<Seg>>)> {
     let shift = shift(d);
     let moved = |p: P| (p.0 - shift.0, p.1 - shift.1);
     let starts: Vec<P> = d
@@ -1762,19 +2186,14 @@ fn loops_of(flow: &Flow, d: &Drawing) -> Vec<(usize, Option<Vec<Seg>>)> {
 /// drawn.
 type Row = (String, &'static str, Result<Vec<Found>, &'static str>);
 
-/// The report of the rules on every diagram of the corpus.
-fn report() -> String {
-    use std::fmt::Write;
+/// The violations of each diagram of `corpus` laid out by `engine`, and the checks that disagree
+/// with `measure`.
+fn rows(corpus: &[(String, String)], engine: Engine) -> (Vec<Row>, Vec<String>) {
     let rules = rule_list();
-    let checked: Vec<&'static str> = rules
-        .iter()
-        .filter(|(_, t)| matches!(t, Take::Count(_) | Take::Check(_)))
-        .map(|(r, _)| *r)
-        .collect();
     let mut rows: Vec<Row> = Vec::new();
     let mut notes: Vec<String> = Vec::new();
-    for (name, code) in corpus() {
-        match sketch(&code) {
+    for (name, code) in corpus.iter().cloned() {
+        match sketch(&code, engine) {
             Ok(s) => {
                 let mut all = Vec::new();
                 for (_, take) in &rules {
@@ -1789,15 +2208,14 @@ fn report() -> String {
                         .map(|f| f.count)
                         .sum::<usize>()
                 };
-                for (rule, theirs) in [
-                    ("D3", s.counted.mixed),
-                    ("D17", s.counted.strays),
-                    ("overlaps", s.counted.overlaps),
+                for (rule, ours, theirs) in [
+                    ("D3", tally("D3"), s.counted.mixed),
+                    ("D17", strays(&s).len(), s.counted.strays),
+                    ("overlaps", covers(&s).len(), s.counted.overlaps),
                 ] {
-                    if tally(rule) != theirs {
+                    if ours != theirs {
                         notes.push(format!(
-                            "{name}: {rule} finds {}, measure counts {theirs}",
-                            tally(rule)
+                            "{name}: {rule} finds {ours}, measure counts {theirs}"
                         ));
                     }
                 }
@@ -1809,6 +2227,39 @@ fn report() -> String {
             }
         }
     }
+    (rows, notes)
+}
+
+/// How many times the diagrams of `rows` break `rule`, and how many diagrams break it.
+fn total(rows: &[Row], rule: &str) -> (usize, usize) {
+    let (mut total, mut touched) = (0, 0);
+    for (_, _, all) in rows {
+        if let Ok(all) = all {
+            let n: usize = all.iter().filter(|f| f.rule == rule).map(|f| f.count).sum();
+            total += n;
+            touched += usize::from(n > 0);
+        }
+    }
+    (total, touched)
+}
+
+/// The report of the rules on every diagram of the corpus.
+/// A diagram in a file read on the standard input is reported alone.
+fn report() -> String {
+    let corpus = given().map_or_else(corpus, |d| vec![d]);
+    let (rows, notes) = rows(&corpus, layered::layout);
+    render(&rows, &notes)
+}
+
+/// The report of `rows`: the totals by rule, the counts by diagram and the violations.
+fn render(rows: &[Row], notes: &[String]) -> String {
+    use std::fmt::Write;
+    let rules = rule_list();
+    let checked: Vec<&'static str> = rules
+        .iter()
+        .filter(|(_, t)| matches!(t, Take::Count(_) | Take::Check(_)))
+        .map(|(r, _)| *r)
+        .collect();
     let count = |all: &[Found], rule: &str| -> usize {
         all.iter().filter(|f| f.rule == rule).map(|f| f.count).sum()
     };
@@ -1827,14 +2278,7 @@ fn report() -> String {
                 } else {
                     "checked"
                 };
-                let (mut total, mut touched) = (0, 0);
-                for (_, _, all) in &rows {
-                    if let Ok(all) = all {
-                        let n = count(all, rule);
-                        total += n;
-                        touched += usize::from(n > 0);
-                    }
-                }
+                let (total, touched) = total(rows, rule);
                 let _ = writeln!(out, "{rule:<9} {status:<12} {total:>6} {touched:>9}");
             }
             Take::Not(why) => {
@@ -1856,7 +2300,7 @@ fn report() -> String {
         let _ = write!(out, " {rule:>8}");
     }
     let _ = writeln!(out);
-    for (name, dir, all) in &rows {
+    for (name, dir, all) in rows {
         let _ = write!(out, "{name:<width$} {dir:<3}");
         match all {
             Ok(all) => {
@@ -1871,7 +2315,7 @@ fn report() -> String {
         }
     }
     let _ = writeln!(out, "\n3. Violations\n");
-    for (name, dir, all) in &rows {
+    for (name, dir, all) in rows {
         let Ok(all) = all else { continue };
         if all.is_empty() {
             continue;
@@ -1885,7 +2329,7 @@ fn report() -> String {
     }
     if !notes.is_empty() {
         let _ = writeln!(out, "\n4. Checks against measure\n");
-        for note in notes {
+        for note in notes.iter() {
             let _ = writeln!(out, "  {note}");
         }
     }
@@ -1898,4 +2342,100 @@ fn report_the_rules_on_every_diagram() {
     let report = report();
     assert!(report.contains("2. Diagrams"));
     println!("{report}");
+}
+
+/// The diagram of the file that the standard input reads, named as the corpus names it.
+/// A terminal or a pipe gives none, so that the tests never wait for input.
+pub(super) fn given() -> Option<(String, String)> {
+    use std::io::Read;
+    if !std::fs::metadata("/dev/stdin").is_ok_and(|m| m.is_file()) {
+        return None;
+    }
+    let mut code = String::new();
+    std::io::stdin().read_to_string(&mut code).ok()?;
+    (!code.trim().is_empty()).then(|| ("stdin".to_string(), code))
+}
+
+/// Prints the totals of each rule on the diagrams of the corpus, drawn by the old layout and by
+/// the new one, then the report of the new one.
+/// A diagram in a file read on the standard input is reported alone.
+#[test]
+#[ignore]
+fn report_the_rules_of_the_new_engine() {
+    use std::fmt::Write;
+    let corpus = given().map_or_else(corpus, |d| vec![d]);
+    let (old, _) = rows(&corpus, layered::layout);
+    let (new, notes) = rows(&corpus, crate::mermaid::vector::engine::layout);
+    let mut out = String::new();
+    let drawn = |rows: &[Row]| rows.iter().filter(|r| r.2.is_ok()).count();
+    let _ = writeln!(
+        out,
+        "0. Totals on {} diagrams, {} drawn by the old layout and {} by the new\n",
+        corpus.len(),
+        drawn(&old),
+        drawn(&new)
+    );
+    let _ = writeln!(out, "{:<9} {:>9} {:>9}", "rule", "old", "new");
+    for (rule, take) in rule_list() {
+        if matches!(take, Take::Count(_) | Take::Check(_)) {
+            let (a, b) = (total(&old, rule), total(&new, rule));
+            let _ = writeln!(
+                out,
+                "{rule:<9} {:>4} ({:>2}) {:>4} ({:>2})",
+                a.0, a.1, b.0, b.1
+            );
+        }
+    }
+    let _ = writeln!(out);
+    out.push_str(&render(&new, &notes));
+    println!("{out}");
+}
+
+/// Prints the SVG that the new layout draws of each diagram of the corpus, between marker lines
+/// that name it.
+/// A diagram in a file read on the standard input is drawn alone.
+#[test]
+#[ignore]
+fn print_the_drawings_of_the_new_engine() {
+    let diagrams = given().map_or_else(corpus, |d| vec![d]);
+    for (name, code) in diagrams {
+        let Some((flow, kind)) = read(&code) else {
+            continue;
+        };
+        let Some(d) = choose_with(&flow, kind, crate::mermaid::vector::engine::layout) else {
+            println!("===== {name}: not drawn =====");
+            continue;
+        };
+        println!("===== begin {name} =====");
+        println!(
+            "{}{}</svg>",
+            crate::mermaid::vector::text::open(d.w, d.h, &code),
+            d.body
+        );
+        println!("===== end {name} =====");
+    }
+}
+
+#[test]
+fn the_new_engine_keeps_its_crossings_corners_runs_steps_squares_and_labels_on_every_diagram() {
+    for (name, code) in corpus() {
+        let s = sketch(&code, crate::mermaid::vector::engine::layout)
+            .unwrap_or_else(|why| panic!("{name}: {why}"));
+        let broken: Vec<String> = [
+            l1(&s),
+            d1(&s),
+            d3(&s),
+            p1(&s),
+            p6(&s),
+            d16(&s),
+            strays(&s),
+            d18(&s),
+            overlaps(&s),
+        ]
+        .into_iter()
+        .flatten()
+        .map(|f| format!("{} {}", f.rule, f.detail))
+        .collect();
+        assert!(broken.is_empty(), "{name}: {broken:?}");
+    }
 }

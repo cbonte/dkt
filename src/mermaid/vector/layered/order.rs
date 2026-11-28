@@ -169,7 +169,7 @@ impl Layout<'_> {
         }
     }
 
-    pub(super) fn crossings(&self) -> usize {
+    pub(in crate::mermaid::vector) fn crossings(&self) -> usize {
         let mut pos = vec![0usize; self.items.len()];
         for rank in &self.order {
             for (p, &i) in rank.iter().enumerate() {
@@ -216,7 +216,7 @@ impl Layout<'_> {
 
     /// Orders the ranks after `fixed` by their neighbours before them, then the ranks before it
     /// by their neighbours after them: rank `fixed` keeps its order.
-    pub(super) fn sweep_from(&mut self, fixed: usize) {
+    pub(in crate::mermaid::vector) fn sweep_from(&mut self, fixed: usize) {
         let n = self.order.len();
         self.sweep_ranks(&(fixed + 1..n).collect::<Vec<_>>(), true);
         self.sweep_ranks(&(0..fixed).rev().collect::<Vec<_>>(), false);

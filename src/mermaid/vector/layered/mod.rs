@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 mod order;
 mod place;
 mod route;
-mod tracks;
+pub(super) mod tracks;
 
 use tracks::{Step, square_levels, square_tracks};
 
@@ -60,7 +60,7 @@ pub fn reach(outline: Outline, across: f64, along: f64, dx: f64) -> f64 {
 
 /// Distance across the flow from the centre of `node` to its outline, at `dy` along the flow from
 /// the centre, for a node `along` long: where an edge meets a side across the flow.
-fn side_across(node: &NodeIn, along: f64, dy: f64) -> f64 {
+pub(super) fn side_across(node: &NodeIn, along: f64, dy: f64) -> f64 {
     let half = along / 2.0;
     match node.outline {
         Outline::Diamond => node.lo * (1.0 - dy.abs() / half.max(1e-9)),
@@ -94,7 +94,7 @@ fn port_room(node: &NodeIn) -> f64 {
 }
 
 /// How far across its side a node lets an edge attach, from its centre.
-fn side_reach(node: &NodeIn) -> f64 {
+pub(in crate::mermaid::vector) fn side_reach(node: &NodeIn) -> f64 {
     match node.outline {
         Outline::Diamond => node.lo,
         Outline::Round | Outline::Hexagon(_) => node.lo * 0.5,
@@ -173,6 +173,11 @@ pub struct Input {
     pub edges: Vec<EdgeIn>,
     pub groups: Vec<GroupIn>,
     pub title_side: TitleSide,
+    /// Whether the flow runs against the axis of the page that holds it: bottom up or right to
+    /// left.
+    /// Only the test layout reads it.
+    #[cfg(test)]
+    pub reversed: bool,
     pub spacing: Spacing,
 }
 
@@ -200,24 +205,27 @@ pub struct Output {
     pub lo: Vec<f64>,
     /// Whether each edge carries the main path.
     pub main: Vec<bool>,
+    /// The box of the title of each group when the layout places it, in the space of the ranks:
+    /// across low, along low, across high, along high.
+    pub titles: Vec<Option<[f64; 4]>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
+pub(super) enum Kind {
     Node(usize),
     Dummy(usize),
     Border(usize, bool),
 }
 
-struct Item {
-    kind: Kind,
-    rank: usize,
-    lo: f64,
-    hi: f64,
-    along: f64,
-    group: Option<usize>,
+pub(super) struct Item {
+    pub(super) kind: Kind,
+    pub(super) rank: usize,
+    pub(super) lo: f64,
+    pub(super) hi: f64,
+    pub(super) along: f64,
+    pub(super) group: Option<usize>,
     /// Label of an edge, carried by this dummy.
-    label: bool,
+    pub(super) label: bool,
     /// A node, or a bend of an edge between 2 neighbouring ranks of nodes.
     short: bool,
 }
@@ -256,7 +264,7 @@ const ROUNDS: usize = 60;
 /// Flattest angle from the flow of a straight diagonal, in degrees.
 pub(super) const FLATTEST: f64 = 75.0;
 /// Steepest diagonal, in degrees, at which the arrivals of a fan keep their own heads.
-const STEEPEST_FAN: f64 = 45.0;
+pub(super) const STEEPEST_FAN: f64 = 45.0;
 /// Radius of the turn of an edge that leaves a node by its side.
 pub(super) const CORNER: f64 = 10.0;
 /// Smallest room between a side and a lane for a turn.
@@ -266,7 +274,7 @@ pub(super) const ARC: f64 = 0.5523;
 /// Widening that an alignment may cost the compact layout.
 const WIDER: f64 = 0.5;
 /// Room kept between a label and its edge where the edge is cut.
-const LABEL_CUT: f64 = 3.0;
+pub(super) const LABEL_CUT: f64 = 3.0;
 
 /// The constants of the layout that the tests of the drawings check against.
 #[cfg(test)]
@@ -568,18 +576,18 @@ fn ancestry(groups: &[GroupIn], g: Option<usize>) -> Vec<usize> {
     chain
 }
 
-struct Layout<'a> {
+pub(super) struct Layout<'a> {
     input: &'a Input,
-    items: Vec<Item>,
+    pub(super) items: Vec<Item>,
     /// Items of each rank, in order.
-    order: Vec<Vec<usize>>,
+    pub(super) order: Vec<Vec<usize>>,
     /// Items linked to each item in the rank before and in the rank after.
     up: Vec<Vec<usize>>,
     down: Vec<Vec<usize>>,
     /// Groups from each group up to the outermost.
     chains: Vec<Vec<usize>>,
     /// Ranks that a group spans, `None` for a group without nodes.
-    spans: Vec<Option<(usize, usize)>>,
+    pub(super) spans: Vec<Option<(usize, usize)>>,
     /// Links that leave or reach a node by a side across the flow, both ways: they take no
     /// port on the sides along the flow and ask no position.
     lateral: std::cell::RefCell<std::collections::BTreeSet<(usize, usize)>>,
@@ -591,7 +599,7 @@ struct Layout<'a> {
     reach: std::cell::RefCell<Vec<(usize, usize, f64)>>,
     /// Side branches that stand beside their parent in its rank: parent, branch, the room
     /// between them, and whether the branch stands after the parent in the rank.
-    flat: Vec<(usize, usize, f64, bool)>,
+    pub(super) flat: Vec<(usize, usize, f64, bool)>,
     /// The items of each edge of the main path, from its upper end.
     spine: Vec<Vec<usize>>,
     /// The kind of each edge: its look, whether it carries the main path, whether it closes a
@@ -621,7 +629,7 @@ impl Layout<'_> {
         }
     }
 
-    fn chain_of(&self, item: usize) -> &[usize] {
+    pub(super) fn chain_of(&self, item: usize) -> &[usize] {
         match self.items[item].group {
             Some(g) => &self.chains[g],
             None => &[],
@@ -685,7 +693,7 @@ impl Layout<'_> {
     }
 
     /// Smallest distance between the centres of `a` and of `b` when `b` follows `a` in a rank.
-    fn separation(&self, a: usize, b: usize) -> f64 {
+    pub(super) fn separation(&self, a: usize, b: usize) -> f64 {
         let sp = &self.input.spacing;
         let (ia, ib) = (&self.items[a], &self.items[b]);
         if let Some(&(_, _, room, _)) = self
@@ -831,7 +839,7 @@ fn drawn(input: &Input, push: Option<usize>, cost: &dyn Fn(&Output) -> Cost) -> 
 }
 
 /// The area of the box around the nodes of `out`.
-fn drawn_area(input: &Input, out: &Output) -> f64 {
+pub(super) fn drawn_area(input: &Input, out: &Output) -> f64 {
     let (mut lo, mut hi) = (
         (f64::INFINITY, f64::INFINITY),
         (f64::NEG_INFINITY, f64::NEG_INFINITY),
@@ -865,13 +873,30 @@ type Full = (Plan, Option<Output>, Vec<Forced>, Option<Forced>);
 /// With `polish`, the fans are finished: the sources of a fan into a node stand far enough apart
 /// for diagonals at 15 degrees, and long edges of one kind into a box never enter by its sides.
 /// The last item returned is the order the layout took.
-fn full(
-    input: &Input,
-    draw: bool,
-    forced: Option<Forced>,
-    push: Option<usize>,
-    polish: bool,
-) -> Option<Full> {
+/// The items of the layout of `input` and its candidate orders, before any position.
+pub(super) struct Orders<'a> {
+    pub(super) lay: Layout<'a>,
+    /// The edges turned around to break the cycles.
+    pub(super) back: Vec<bool>,
+    /// Each edge as its upper end and its lower end.
+    pub(super) oriented: Vec<(usize, usize)>,
+    /// The rank of each node, 2 ranks apart, the odd ranks between them.
+    pub(super) rank: Vec<usize>,
+    /// The side branches: `Some(after)` for an edge that stands beside its node in its rank.
+    pub(super) flat: Vec<Option<bool>>,
+    /// Whether each edge carries the main path.
+    pub(super) main: Vec<bool>,
+    /// The item of each node.
+    pub(super) node_item: Vec<usize>,
+    /// The items of each edge from its upper end to its lower end.
+    pub(super) edge_items: Vec<Vec<usize>>,
+    /// Each candidate order: its crossings, its ranks, and whether its bends line up.
+    pub(super) candidates: Vec<(usize, Vec<Vec<usize>>, bool)>,
+}
+
+/// The ranks and the candidate orders of `input`, with `push` set 1 rank further.
+/// `None` when it has no node.
+pub(super) fn orders(input: &Input, push: Option<usize>) -> Option<Orders<'_>> {
     let n = input.nodes.len();
     if n == 0 {
         return None;
@@ -1238,6 +1263,40 @@ fn full(
             candidates.push((crossings, lay.order.clone(), true));
         }
     }
+    Some(Orders {
+        lay,
+        back,
+        oriented,
+        rank,
+        flat,
+        main,
+        node_item,
+        edge_items,
+        candidates,
+    })
+}
+
+fn full(
+    input: &Input,
+    draw: bool,
+    forced: Option<Forced>,
+    push: Option<usize>,
+    polish: bool,
+) -> Option<Full> {
+    let n = input.nodes.len();
+    let Orders {
+        mut lay,
+        back,
+        oriented,
+        rank,
+        flat,
+        main,
+        node_item,
+        edge_items,
+        candidates,
+    } = orders(input, push)?;
+    let count = lay.items.len();
+    let depth = lay.order.len();
     // The size is the area: the width across the ranks times the bands and the gaps along.
     let mut bands = vec![0.0f64; depth];
     for item in &lay.items {
@@ -2785,6 +2844,7 @@ fn full(
         along: along_of,
         lo: input.nodes.iter().map(|v| v.lo).collect(),
         main,
+        titles: vec![None; groups.len()],
     };
     Some((plan, Some(out), others, Some(chosen)))
 }
@@ -2792,7 +2852,7 @@ fn full(
 /// Height of the gap after each rank of `lay` placed at `x`: half the rank spacing, more where
 /// square steps need separate runs across, 1 port gap apart.
 /// The edges of a fan into a node take no separate runs.
-fn gaps(lay: &Layout, x: &[f64]) -> Vec<f64> {
+pub(super) fn gaps(lay: &Layout, x: &[f64]) -> Vec<f64> {
     let mut gap = vec![lay.input.spacing.rank / 2.0; lay.order.len()];
     // The bend of an edge of a fan between 2 neighbouring ranks of nodes, into a node whose
     // arrivals do not share a lane: the edge is a diagonal, or it joins 1 shared run.
@@ -2919,7 +2979,7 @@ fn short_runs(
 
 /// Crossings, turns and length of a set of edge paths, to compare 2 routings: a step across makes
 /// 2 turns, a quarter turn 1.
-fn route_cost(paths: &[Vec<Seg>]) -> (usize, usize, u64) {
+pub(super) fn route_cost(paths: &[Vec<Seg>]) -> (usize, usize, u64) {
     let runs: Vec<Vec<Vec<P>>> = paths.iter().map(|p| polylines(p)).collect();
     let mut crossings = 0;
     for (i, a) in runs.iter().enumerate() {
@@ -2964,7 +3024,7 @@ fn route_cost(paths: &[Vec<Seg>]) -> (usize, usize, u64) {
 
 /// The pieces of line that 2 edges share, for each pair of edges that `apart` keeps apart.
 /// 2 such edges on 1 line read as 1 edge, and they leave it on swapped sides as at a crossing.
-fn shared_runs(paths: &[Vec<Seg>], apart: &dyn Fn(usize, usize) -> bool) -> usize {
+pub(super) fn shared_runs(paths: &[Vec<Seg>], apart: &dyn Fn(usize, usize) -> bool) -> usize {
     let runs: Vec<Vec<Vec<P>>> = paths.iter().map(|p| polylines(p)).collect();
     let mut shared = 0;
     for (e, a) in runs.iter().enumerate() {
@@ -3158,6 +3218,7 @@ mod tests {
             edges: vec![edge(0, 2), edge(1, 2), dotted, edge(2, 0)],
             groups: Vec::new(),
             title_side: TitleSide::AlongLow,
+            reversed: false,
             spacing: spacing(),
         };
         let main = [false, false, false, true];
@@ -3188,6 +3249,7 @@ mod tests {
             edges,
             groups: Vec::new(),
             title_side: TitleSide::AlongLow,
+            reversed: false,
             spacing,
         };
         let out = layout(&input).unwrap();
@@ -3215,6 +3277,7 @@ mod tests {
             edges: vec![edge(0, 1), edge(1, 2)],
             groups: Vec::new(),
             title_side: TitleSide::AlongLow,
+            reversed: false,
             spacing: spacing(),
         };
         let out = layout(&input).unwrap();
@@ -3234,6 +3297,7 @@ mod tests {
             edges: vec![edge(0, 1), edge(0, 2), edge(0, 3)],
             groups: Vec::new(),
             title_side: TitleSide::AlongLow,
+            reversed: false,
             spacing: spacing(),
         };
         let out = layout(&input).unwrap();
@@ -3252,6 +3316,7 @@ mod tests {
             edges: vec![edge(0, 1), edge(1, 2), edge(2, 0)],
             groups: Vec::new(),
             title_side: TitleSide::AlongLow,
+            reversed: false,
             spacing: spacing(),
         };
         let out = layout(&input).unwrap();
@@ -3293,6 +3358,7 @@ mod tests {
                 clear: false,
             }],
             title_side: TitleSide::AlongLow,
+            reversed: false,
             spacing: spacing(),
         };
         let out = layout(&input).unwrap();
@@ -3321,6 +3387,7 @@ mod tests {
             edges: vec![edge(0, 3), edge(1, 5), edge(2, 4), edge(0, 4)],
             groups: Vec::new(),
             title_side: TitleSide::AlongLow,
+            reversed: false,
             spacing: spacing(),
         };
         let out = layout(&input).unwrap();
@@ -3373,6 +3440,7 @@ mod tests {
             edges: vec![edge(0, 1)],
             groups: Vec::new(),
             title_side: TitleSide::AlongLow,
+            reversed: false,
             spacing: spacing(),
         };
         let out = layout(&input).unwrap();
@@ -3407,6 +3475,7 @@ mod tests {
             edges: vec![edge(0, 1), edge(0, 2)],
             groups: Vec::new(),
             title_side: TitleSide::AlongLow,
+            reversed: false,
             spacing: spacing(),
         };
         let out = layout(&input).unwrap();
@@ -3447,6 +3516,7 @@ mod tests {
                 edges,
                 groups: Vec::new(),
                 title_side: TitleSide::AlongLow,
+                reversed: false,
                 spacing: spacing(),
             };
             let out = layout(&input).unwrap();
@@ -3475,6 +3545,7 @@ mod tests {
             edges: vec![edge(0, 1)],
             groups: Vec::new(),
             title_side: TitleSide::AlongLow,
+            reversed: false,
             spacing: spacing(),
         };
         let out = layout(&input).unwrap();
@@ -3497,6 +3568,7 @@ mod tests {
             edges: vec![edge(0, 1), edge(1, 2), edge(2, 0)],
             groups: Vec::new(),
             title_side: TitleSide::AlongLow,
+            reversed: false,
             spacing: spacing(),
         };
         let out = layout(&input).unwrap();
@@ -3531,6 +3603,7 @@ mod tests {
             edges: vec![edge(0, 1), edge(0, 2), edge(0, 3)],
             groups: Vec::new(),
             title_side: TitleSide::AlongLow,
+            reversed: false,
             spacing: spacing(),
         };
         let out = layout(&input).unwrap();
@@ -3558,6 +3631,7 @@ mod tests {
             }],
             groups: Vec::new(),
             title_side: TitleSide::AlongLow,
+            reversed: false,
             spacing: spacing(),
         };
         let out = layout(&input).unwrap();
@@ -3590,6 +3664,7 @@ mod tests {
             ],
             groups: Vec::new(),
             title_side: TitleSide::AlongLow,
+            reversed: false,
             spacing: spacing(),
         };
         let out = layout(&input).unwrap();
@@ -3626,6 +3701,7 @@ mod tests {
                 clear: false,
             }],
             title_side: TitleSide::AlongLow,
+            reversed: false,
             spacing: spacing(),
         };
         let out = layout(&input).unwrap();
