@@ -268,6 +268,15 @@ const WIDER: f64 = 0.5;
 /// Room kept between a label and its edge where the edge is cut.
 const LABEL_CUT: f64 = 3.0;
 
+/// The constants of the layout that the tests of the drawings check against.
+#[cfg(test)]
+pub(super) mod rule {
+    /// The radius of the turn of an edge.
+    pub(in crate::mermaid::vector) const CORNER: f64 = super::CORNER;
+    /// The room kept between a label and its edge.
+    pub(in crate::mermaid::vector) const LABEL_CUT: f64 = super::LABEL_CUT;
+}
+
 /// The edges that close a cycle in a depth-first walk, sources first.
 pub(super) fn back_edges(n: usize, edges: &[EdgeIn]) -> Vec<bool> {
     let mut out: Vec<Vec<usize>> = vec![Vec::new(); n];

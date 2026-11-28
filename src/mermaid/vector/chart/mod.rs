@@ -6,8 +6,12 @@ use super::text::{self, Anchor, LEADING, SIZE, SMALL, num};
 use crate::mermaid::canvas::Weight;
 use crate::mermaid::graph::{Direction, Flow, Head, Node, Role, Shape};
 
+#[cfg(test)]
+mod fixtures;
 mod measure;
 mod paint;
+#[cfg(test)]
+mod rules;
 
 pub use measure::{Counted, measure};
 use paint::{head_marks, node_classes, node_text, path, shape_svg};
@@ -1021,13 +1025,13 @@ fn draw(flow: &Flow, kind: Kind, style: &Style, direction: Direction) -> Option<
 
 #[cfg(test)]
 mod tests {
+    use super::fixtures::*;
     use super::*;
     use crate::mermaid::parse::parse;
 
     #[test]
     fn a_chain_has_no_bend() {
-        let flow =
-            parse("graph LR\n A[One] --> B[Two words] --> C[x] --> D[The last step]\n").unwrap();
+        let flow = parse(CHAIN).unwrap();
         let counted = measure(&flow, Kind::Flowchart).unwrap();
         assert_eq!((counted.crossings, counted.bends), (0, 0));
     }
@@ -1060,10 +1064,7 @@ mod tests {
     fn a_decision_goes_on_down_and_branches_across() {
         // The edge toward the longer chain carries on down from the bottom vertex, straight; the
         // other leaf stands beside the diamond, reached across from a side vertex.
-        let flow = parse(
-            "graph TD\n D{Go?} -->|yes| A[Done]\n D -->|no| B[Next step]\n B --> C[Last step]\n",
-        )
-        .unwrap();
+        let flow = parse(DECISION).unwrap();
         let d = choose(&flow, Kind::Flowchart).unwrap();
         let ends = meets(&d);
         // yes: from the side vertex, horizontal, to a node in the same row.
@@ -1086,8 +1087,7 @@ mod tests {
 
     #[test]
     fn a_single_successor_sits_under_its_parent() {
-        let flow =
-            parse("graph TD\n A[A rather long first step] --> B[Go]\n B --> C[x]\n").unwrap();
+        let flow = parse(SUCCESSOR).unwrap();
         let d = choose(&flow, Kind::Flowchart).unwrap();
         for (a, b) in d.ends.iter().map(|e| (e[0].0, e[1].0)) {
             assert!((a.0 - b.0).abs() < 0.5, "{a:?} {b:?}");
@@ -1098,10 +1098,7 @@ mod tests {
     fn a_merge_off_the_main_path_has_no_step() {
         // The main path runs R, P, Q, W; A and B branch off it and meet again in M. Each edge
         // into M runs straight or turns once, by a side of M.
-        let flow = parse(
-            "graph TD\n R --> A[Left] & B[Right] & P\n P --> Q --> W\n A --> M[Merge]\n B --> M\n",
-        )
-        .unwrap();
+        let flow = parse(SIDE_MERGE).unwrap();
         let d = choose(&flow, Kind::Flowchart).unwrap();
         for k in [5usize, 6] {
             let mut at = (0.0, 0.0);
@@ -1122,9 +1119,7 @@ mod tests {
     fn the_main_path_runs_straight() {
         // R branches; the edge toward the longest chain carries the main path, straight down
         // through every node of it, a merge included.
-        let flow =
-            parse("graph TD\n R --> A[Side] & B[Main]\n B --> C[Next] --> M[Merge]\n A --> M\n")
-                .unwrap();
+        let flow = parse(MAIN_MERGE).unwrap();
         let d = choose(&flow, Kind::Flowchart).unwrap();
         let main = [1usize, 2, 3];
         for k in main {
@@ -1141,11 +1136,7 @@ mod tests {
     #[test]
     fn arrows_on_a_wide_side_run_straight() {
         // A fork of 3 meeting again in a target wide enough for the 3 to arrive from above.
-        let flow = parse(
-            "graph TD\n R[Start] --> A[one] & B[two] & C[three]\n \
-             A --> T[Atargetwiderthanits3parentstogetherareveryverywide]\n B --> T\n C --> T\n",
-        )
-        .unwrap();
+        let flow = parse(WIDE_TARGET).unwrap();
         let d = choose(&flow, Kind::Flowchart).unwrap();
         for k in 3..6 {
             let p = &d.paths[k];
@@ -1185,9 +1176,7 @@ mod tests {
 
     #[test]
     fn a_solid_edge_carries_the_main_path_before_a_dotted_one() {
-        let flow =
-            parse("flowchart TD\n A[Start] --> B[Next step]\n A -.-> C[Error]\n A -.-> D[Late]\n")
-                .unwrap();
+        let flow = parse(SOLID).unwrap();
         let d = choose(&flow, Kind::Flowchart).unwrap();
         let (s, e) = ends_of(&d.paths[0]);
         assert!((s.0 - e.0).abs() < 0.5, "{:?}", d.paths[0]);
@@ -1196,8 +1185,7 @@ mod tests {
     #[test]
     fn of_2_orders_with_as_many_crossings_the_one_with_fewer_bends_then_narrower_wins() {
         // Swapping 2 children of the fork keeps its crossings and centres the fork.
-        let text = "graph TD\n R[Start] --> A[one] & B[two] & C[three]\n \
-                    A --> T[Atargetwiderthanits3parentstogetherareveryverywide]\n B --> T\n C --> T\n";
+        let text = WIDE_TARGET;
         let flow = parse(text).unwrap();
         assert_eq!(measure(&flow, Kind::Flowchart).unwrap().crossings, 0);
         // The middle child stands under the fork, its edge straight.
