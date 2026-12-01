@@ -144,10 +144,9 @@ pub struct Counts {
     pub close: usize,
     /// The largest difference between 2 gaps of the ports of one side, in the vector drawing.
     pub uneven: f64,
-    /// Diagonal runs in the vector drawing, those off a multiple of 15 degrees, and the ranks
-    /// whose boxes differ in length along the flow.
+    /// Diagonal runs in the vector drawing, and the ranks whose boxes differ in length along
+    /// the flow.
     pub diagonals: usize,
-    pub skewed: usize,
     pub ragged: usize,
     /// Columns of the grid drawing.
     pub width: usize,
@@ -233,7 +232,6 @@ pub fn measure(code: &str) -> Measure {
                 close: 0,
                 uneven,
                 diagonals: 0,
-                skewed: 0,
                 ragged,
                 width,
                 spine: 0,
@@ -264,7 +262,6 @@ pub fn measure(code: &str) -> Measure {
             close: c.close,
             uneven: c.uneven,
             diagonals: c.diagonals,
-            skewed: c.skewed,
             ragged: c.ragged,
             width: 0,
             spine: c.spine,

@@ -177,6 +177,14 @@ impl Edge {
             .unwrap_or(0)
     }
 
+    /// The index of the first edge of `edges` with the same label as this one.
+    pub fn said(&self, edges: &[Edge]) -> usize {
+        edges
+            .iter()
+            .position(|e| e.label == self.label)
+            .unwrap_or(0)
+    }
+
     /// The lines of the label, with the cardinalities of an entity relation after the last one.
     pub fn text(&self) -> Option<Vec<String>> {
         let mut lines: Vec<String> = self

@@ -420,6 +420,7 @@ fn plan(flow: &Flow, sizes: &[(usize, usize)]) -> Option<Plan> {
             }),
             heads: (0.0, 0.0),
             look: e.look(&flow.edges),
+            said: e.said(&flow.edges),
             minor: e.weight == Weight::Dotted,
         })
         .collect();

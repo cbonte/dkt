@@ -444,7 +444,6 @@ fn single_line(text: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mermaid::graph::Mark;
 
     #[test]
     fn parses_a_chain() {

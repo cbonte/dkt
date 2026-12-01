@@ -79,6 +79,7 @@
 - html: set a single-edge source of another subgraph beside its target.
 - site: make each subfolder of a section a page with its index.md, at any depth.
 - site: keep the name of a document in its address, with its numbers and capitals.
+- html: draw the edges of a diagram as short as they can be, with fewer bends.
 
 ## Fixed
 

@@ -154,16 +154,16 @@ The layout follows these rules, in the vector drawing and in the terminal:
 The vector drawing also follows these rules:
 
 1. Every square corner has the same radius.
-2. A diagonal is 1 straight line. It takes a multiple of 15 degrees when one fits, else a free angle no flatter than 75 degrees from the flow. Rounded corners may join diagonals.
+2. A diagonal is 1 straight line at any angle no flatter than 75 degrees from the flow. Rounded corners may join diagonals.
 3. An edge is made of square bends, or of diagonals joined by rounded corners. It never mixes a square corner with a diagonal.
 4. A decision keeps its main path straight out of its vertex that faces the flow: the bottom one in a vertical diagram.
 5. A decision takes diagonals only when all of its edges are diagonals.
 6. A box with 2 or more targets of equal weight stands centred between them. So does a box, not a decision, with exactly 2 edges out into 2 boxes next to each other that it alone reaches, when the one off the main path leads to a branch that never joins the rest: its edges join the middle of its side to the middles of theirs.
 7. Diagonals that leave a box start from 1 point: the port of its edge that runs straight, else the middle of its side.
 8. A box with 2 targets of equal weight, each reached by that box alone, stands so that both diagonals end at the middles of their targets. The gap after the box grows by up to 1 port gap for that.
-9. An edge alone on a side ends at the middle of that side when a multiple of 15 degrees reaches it. Else its diagonal takes a free angle.
+9. An edge alone on a side ends at the middle of that side.
 10. 2 diagonals of one kind into a box, none of them straight, share the middle of its side.
-11. The sources of such a pair stand far enough apart for their diagonals to keep a multiple of 15 degrees. A pair of edges with labels takes a free angle when no multiple fits.
+11. The sources of such a pair face the ports of their target when they can. Else they stand only as far apart as their diagonals need to stay no flatter than 75 degrees.
 12. 3 or more edges of one kind into a box arrive at separate points around its middle. When a diagonal would be steeper than 45 degrees or 2 heads would meet, they join 1 shared run with rounded corners instead, which ends in 1 head at the middle of the side.
 13. A long edge runs straight out of the port of its source.
 14. Long edges of one kind into a box end with a rounded corner and a diagonal into the side that faces the flow.
@@ -179,6 +179,14 @@ The vector drawing also follows these rules:
 24. An edge with a label that fits on neither of its runs along the flow steps once, and the label sits on that step, in the middle of the gap between the 2 nodes.
 25. A self loop leaves its node by a side across the flow and comes back by that side, as a square edge with 2 corners of the common radius.
 26. A label never covers a corner of its edge.
+27. Of the edges out of a node that lead as far, the one with the label of the edge into the node carries on straight. The others leave by a side.
+28. A branch whose edges out all lead back stands beside its parent, across the flow, when the main path stops at that parent.
+29. An edge back from such a branch to its parent and the edge out to it run as 2 parallel straight lines. Both boxes grow along the flow until their labels stand apart.
+30. Edges back on one side of the drawing, over spans that do not overlap, run at 1 level: the farthest one.
+31. An edge alone into a side of a box that would turn twice to reach a side across the flow turns once into the side that faces the flow instead. It does so when it crosses no more edges and clears the nodes and the labels. Its label never sits on the border of a subgraph.
+32. A box grows across the flow when an arrival by its facing side ends with a step narrower than the box, so that the arrival drops straight into it. The grown drawing wins when it has as many crossings and fewer turns.
+33. An arrival whose last run along the flow already lies over the facing side of its box drops straight into it.
+34. A source with a single edge, at an end of its rank, slides toward its target with the bend of its edge, up to its neighbour in the rank when that neighbour is a source of the same target.
 
 Edges merge under these rules:
 
@@ -188,12 +196,12 @@ Edges merge under these rules:
 
 A straight run of an edge, its corners and heads aside, is at least as long as the gap between 2 edges side by side.  
 A step between 2 neighbouring ranks of nodes becomes 1 straight diagonal when that diagonal crosses no node, no label and no more edges than the step.  
-The diagonal takes a multiple of 15 degrees when one fits, else a free angle that crosses no edge.  
-An edge of a fan that leaves a box, and an edge of a fan without labels into a box, keep a multiple of 15 degrees.  
 The label of a diagonal sits on it, clear of the other labels and of the nodes.  
 A gap between 2 ranks widens when a run needs more room.  
+It then gives back the room that its routes no longer use, as long as they cross and turn no more and no head gets flatter.  
 Of 2 orders of the nodes with as many crossings, the layout takes the one with fewer bends.  
 Then it takes the one where the targets of each node keep the order of the source, then the smaller drawing.  
+A drawing with longer edges never wins only because it keeps the order of the targets better.  
 2 edges that may not merge never share a run: a shared run counts as a crossing.
 
 A diagram keeps the direction of its source.  

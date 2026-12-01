@@ -270,19 +270,12 @@ pub(super) fn measure_with(flow: &Flow, kind: Kind, engine: Engine) -> Option<Co
             diagonal && across
         })
         .count();
-    // Diagonal runs, and their angles.
-    let (mut diagonals, mut skewed) = (0, 0);
-    for (p, q) in lines.iter().flatten() {
-        let (dx, dy) = ((q.0 - p.0).abs(), (q.1 - p.1).abs());
-        if dx < 0.5 || dy < 0.5 {
-            continue;
-        }
-        diagonals += 1;
-        let angle = dx.atan2(dy).to_degrees();
-        if (angle - (angle / 15.0).round() * 15.0).abs() > 0.5 {
-            skewed += 1;
-        }
-    }
+    // Diagonal runs.
+    let diagonals = lines
+        .iter()
+        .flatten()
+        .filter(|(p, q)| (q.0 - p.0).abs() >= 0.5 && (q.1 - p.1).abs() >= 0.5)
+        .count();
     // Ranks of boxes of text whose lengths along the flow differ.
     let mut ranks: std::collections::BTreeMap<i64, (f64, f64)> = std::collections::BTreeMap::new();
     for &(c, w, h, text) in &d.boxes {
@@ -312,6 +305,7 @@ pub(super) fn measure_with(flow: &Flow, kind: Kind, engine: Engine) -> Option<Co
             label: None,
             heads: (0.0, 0.0),
             look: e.look(&flow.edges),
+            said: e.said(&flow.edges),
             minor: e.weight == crate::mermaid::canvas::Weight::Dotted,
         })
         .collect();
@@ -339,6 +333,7 @@ pub(super) fn measure_with(flow: &Flow, kind: Kind, engine: Engine) -> Option<Co
         &back,
         &decisions,
         &group,
+        true,
     );
     let (mut spine, mut aligned, mut across) = (0, 0, 0);
     for (k, segs) in d.paths.iter().enumerate() {
@@ -399,7 +394,6 @@ pub(super) fn measure_with(flow: &Flow, kind: Kind, engine: Engine) -> Option<Co
         close,
         uneven,
         diagonals,
-        skewed,
         ragged,
         spine,
         aligned,
@@ -707,10 +701,8 @@ pub struct Counted {
     pub close: usize,
     /// The largest difference between 2 gaps of the ports of one side, the corners counted.
     pub uneven: f64,
-    /// Straight runs that are neither across nor along the flow, and those of them whose angle
-    /// is not a multiple of 15 degrees.
+    /// Straight runs that are neither across nor along the flow.
     pub diagonals: usize,
-    pub skewed: usize,
     /// Ranks whose boxes of text differ in length along the flow.
     pub ragged: usize,
     /// Edges of the main path, those of them that run straight along the flow, and the side

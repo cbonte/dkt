@@ -52,8 +52,8 @@ struct Style {
     /// Space between the text of a node and its border.
     pad_x: f64,
     pad_y: f64,
-    /// Most lines of the label of an edge: a longer label widens its lines until it holds in as
-    /// many.
+    /// Most lines of the label of an edge and of the text of a node: a longer text widens its
+    /// lines until it holds in as many.
     label_lines: usize,
 }
 
@@ -75,10 +75,9 @@ const STYLE: Style = Style {
     label_lines: MOST_LABEL_LINES,
 };
 
-/// Most lines of the text of a node.
-/// A longer text widens its lines until it holds in as many.
+/// Most lines of the text of a node or of a label when the drawing would pass the column.
 const MOST_LINES: usize = 3;
-/// Most lines of the label of an edge when the drawing stays within the column.
+/// Most lines of the text of a node or of a label when the drawing stays within the column.
 const MOST_LABEL_LINES: usize = 2;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -160,14 +159,14 @@ fn shaped(node: &Node, kind: Kind, style: &Style) -> Shaped {
     let sections = sections(node);
     let parts: Vec<Part> = match kind {
         Kind::Flowchart => {
-            let lines = text::wrap_within(&node.lines, SIZE, false, wrap, MOST_LINES);
+            let lines = text::wrap_within(&node.lines, SIZE, false, wrap, style.label_lines);
             vec![Part::lines(lines, Look::Regular, true)]
         }
         Kind::State => sections
             .iter()
             .enumerate()
             .map(|(i, s)| {
-                let lines = text::wrap_within(s, SIZE, false, wrap, MOST_LINES);
+                let lines = text::wrap_within(s, SIZE, false, wrap, style.label_lines);
                 Part::lines(lines, if i == 0 { Look::Bold } else { Look::Regular }, true)
             })
             .collect(),
@@ -359,8 +358,8 @@ pub fn svg(flow: &Flow, kind: Kind, source: &str) -> Option<String> {
 type Engine = fn(&Input) -> Option<Output>;
 
 /// The drawing of `flow` in the condensed style, in the direction of the source.
-/// Its labels hold in `MOST_LABEL_LINES` lines when the drawing stays within `FIT`.
-/// Else they hold in `MOST_LINES` lines.
+/// Its labels and the texts of its nodes hold in `MOST_LABEL_LINES` lines when the drawing stays
+/// within `FIT`. Else they hold in `MOST_LINES` lines.
 fn choose(flow: &Flow, kind: Kind) -> Option<Drawing> {
     choose_with(flow, kind, layered::layout)
 }
@@ -688,6 +687,7 @@ fn draw(
                 label,
                 heads: (head_length(edge.from_end), head_length(edge.to_end)),
                 look: edge.look(&flow.edges),
+                said: edge.said(&flow.edges),
                 minor: edge.weight == Weight::Dotted,
             }
         })
@@ -1196,21 +1196,26 @@ mod tests {
     }
 
     #[test]
-    fn the_main_path_runs_straight() {
-        // R branches; the edge toward the longest chain carries the main path, straight down
-        // through every node of it, a merge included.
+    fn the_main_path_runs_straight_below_a_fork_balanced_around_it() {
+        // R forks into a V around it; the main path then runs straight down through every node
+        // of it, a merge included.
         let flow = parse(MAIN_MERGE).unwrap();
         let d = choose(&flow, Kind::Flowchart).unwrap();
-        let main = [1usize, 2, 3];
-        for k in main {
-            let (a, b) = (d.ends[k][0].0, d.ends[k][1].0);
+        for k in [2usize, 3] {
             let p = &d.paths[k];
             let (s, e) = (end_point(&p[0]), end_point(&p[p.len() - 1]));
-            assert!(
-                (s.0 - e.0).abs() < 0.5,
-                "edge {k}: {p:?} from {a:?} to {b:?}"
-            );
+            assert!((s.0 - e.0).abs() < 0.5, "edge {k}: {p:?}");
         }
+        let across = |k: usize| {
+            let p = &d.paths[k];
+            end_point(&p[p.len() - 1]).0 - end_point(&p[0]).0
+        };
+        assert!(
+            (across(0) + across(1)).abs() < 0.5,
+            "{} {}",
+            across(0),
+            across(1)
+        );
     }
 
     #[test]
@@ -1228,30 +1233,6 @@ mod tests {
     /// The first and the last point of an edge.
     fn ends_of(p: &[Seg]) -> (P, P) {
         (end_point(&p[0]), end_point(&p[p.len() - 1]))
-    }
-
-    /// The first and the last point of each run of the stroked paths of an SVG: the ends of the
-    /// edges and of the loops as drawn, and the cuts around their labels.
-    fn svg_ends(svg: &str) -> Vec<P> {
-        let body = svg.split("</desc>").nth(1).unwrap_or(svg);
-        let mut out = Vec::new();
-        for part in body.split("<path d=\"").skip(1) {
-            let (d, rest) = part.split_once('"').unwrap();
-            if !rest.split('>').next().unwrap().contains("stroke-linecap") {
-                continue;
-            }
-            for run in d.split('M').filter(|r| !r.is_empty()) {
-                let nums: Vec<f64> = run
-                    .split(['L', 'C', ' '])
-                    .filter(|t| !t.is_empty())
-                    .map(|t| t.parse().unwrap())
-                    .collect();
-                let n = nums.len();
-                out.push((nums[0], nums[1]));
-                out.push((nums[n - 2], nums[n - 1]));
-            }
-        }
-        out
     }
 
     #[test]
@@ -1274,72 +1255,23 @@ mod tests {
         assert!((s.0 - e.0).abs() < 0.5, "{:?}", d.paths[1]);
     }
 
-    /// Each line of the stroked paths of an SVG, from its start to its end, with whether its path
-    /// is dotted.
-    fn svg_lines(svg: &str) -> Vec<(P, P, bool)> {
-        let body = svg.split("</desc>").nth(1).unwrap_or(svg);
-        let mut out = Vec::new();
-        for part in body.split("<path d=\"").skip(1) {
-            let (d, rest) = part.split_once('"').unwrap();
-            let attrs = rest.split('>').next().unwrap();
-            if !attrs.contains("stroke-linecap") {
-                continue;
+    #[test]
+    fn a_gap_gives_back_the_room_its_routes_do_not_use() {
+        // Each gap between 2 ranks of the cycle is the least one.
+        let flow = parse(CYCLE).unwrap();
+        let d = choose(&flow, Kind::Flowchart).unwrap();
+        let mut columns: Vec<(f64, f64)> = Vec::new();
+        for (c, w, _, _) in &d.boxes {
+            let (l, r) = (c.0 - w / 2.0, c.0 + w / 2.0);
+            match columns.iter_mut().find(|k| l < k.1 && k.0 < r) {
+                Some(k) => *k = (k.0.min(l), k.1.max(r)),
+                None => columns.push((l, r)),
             }
-            let dotted = attrs.contains("stroke-dasharray");
-            let mut at = (0.0, 0.0);
-            let mut command = 'M';
-            let mut nums: Vec<f64> = Vec::new();
-            let mut flush = |command: char, nums: &mut Vec<f64>, at: &mut P| {
-                if let Some(q) =
-                    (nums.len() >= 2).then(|| (nums[nums.len() - 2], nums[nums.len() - 1]))
-                {
-                    if command == 'L' {
-                        out.push((*at, q, dotted));
-                    }
-                    *at = q;
-                }
-                nums.clear();
-            };
-            let mut token = String::new();
-            for c in d.chars().chain([' ']) {
-                if c == 'M' || c == 'L' || c == 'C' || c == ' ' {
-                    if !token.is_empty() {
-                        nums.push(token.parse().unwrap());
-                        token.clear();
-                    }
-                    if c != ' ' {
-                        flush(command, &mut nums, &mut at);
-                        command = c;
-                    }
-                } else {
-                    token.push(c);
-                }
-            }
-            flush(command, &mut nums, &mut at);
         }
-        out
-    }
-
-    /// Where the last line of `p` meets the vertical at `x`: the tip of its head.
-    fn tip_at(p: &[Seg], x: f64) -> P {
-        let (a, b) = match p[p.len() - 1] {
-            Seg::Curve(_, c2, q) => (c2, q),
-            s => (end_point(&p[p.len() - 2]), end_point(&s)),
-        };
-        if (b.0 - a.0).abs() < 1e-9 {
-            return b;
+        columns.sort_by(|a, b| a.0.total_cmp(&b.0));
+        assert!(columns.len() == 3, "{columns:?}");
+        for w in columns.windows(2) {
+            assert!(w[1].0 - w[0].1 < STYLE.spacing.rank + 0.5, "{columns:?}");
         }
-        (x, b.1 + (x - b.0) * (b.1 - a.1) / (b.0 - a.0))
-    }
-
-    /// Whether `p` holds a line that is neither along nor across the flow.
-    fn diagonal(p: &[Seg]) -> bool {
-        p.windows(2).any(|w| match w[1] {
-            Seg::Line(q) => {
-                let a = end_point(&w[0]);
-                (q.0 - a.0).abs() >= 0.5 && (q.1 - a.1).abs() >= 0.5
-            }
-            _ => false,
-        })
     }
 }

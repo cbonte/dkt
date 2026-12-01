@@ -208,6 +208,32 @@ impl Layout<'_> {
         };
         // The main path lines up, edge after edge from the top, wherever no cycle forbids it.
         for list in &self.spine {
+            // A sink whose side takes several arrivals stands free: its ports slide to keep the
+            // main path straight.
+            // Its side counts the short arrivals that do not turn into a side across the flow.
+            let last = list[list.len() - 1];
+            let lateral = self.lateral.borrow();
+            let sink = match self.items[last].kind {
+                Kind::Node(v) => {
+                    self.input.edges.iter().all(|e| e.from != v)
+                        && self.up[last]
+                            .iter()
+                            .filter(|&&j| {
+                                self.items[j].short
+                                    && matches!(self.items[j].kind, Kind::Dummy(_))
+                                    && !lateral.contains(&(last, j))
+                            })
+                            .count()
+                            > 1
+                }
+                _ => false,
+            };
+            drop(lateral);
+            let list = if sink {
+                &list[..list.len() - 1]
+            } else {
+                &list[..]
+            };
             let saved = block.clone();
             let root = block[list[0]];
             for &i in list {
@@ -619,6 +645,59 @@ impl Layout<'_> {
         edges.len() >= 2 && edges.iter().all(|&e| short(e) && kind(e) == kind(edges[0]))
     }
 
+    /// The place across, from the centre of a decision of half width `lo`, of arrival `k` of its
+    /// fan of `m`: the middle of the fan at the vertex, the others evenly along the 2 faces
+    /// toward the rank before, a single one at the middle of its face.
+    pub(super) fn face_port(m: usize, k: usize, lo: f64) -> f64 {
+        let n = m / 2;
+        if m % 2 == 1 && k == n {
+            return 0.0;
+        }
+        if k < n {
+            -lo + lo * (k + 1) as f64 / (n + 1) as f64
+        } else {
+            lo * (k + n + 1 - m) as f64 / (n + 1) as f64
+        }
+    }
+
+    /// The forward arrivals of decision `i` from the rank before, each by a single bend, with the
+    /// node each one comes from, in the order of the bends: at least 2, from sources with no
+    /// other edge, else none.
+    pub(super) fn decision_fan(&self, i: usize) -> Vec<(usize, usize)> {
+        let Kind::Node(v) = self.items[i].kind else {
+            return Vec::new();
+        };
+        if self.input.nodes[v].outline != Outline::Diamond {
+            return Vec::new();
+        }
+        let mut fan: Vec<(usize, usize)> = self.up[i]
+            .iter()
+            .filter_map(|&d| {
+                let Kind::Dummy(e) = self.items[d].kind else {
+                    return None;
+                };
+                let w = *self.up[d].first()?;
+                let single = self
+                    .items
+                    .iter()
+                    .filter(|it| it.kind == Kind::Dummy(e))
+                    .count()
+                    == 1;
+                (single && !self.kinds[e].2 && matches!(self.items[w].kind, Kind::Node(_)))
+                    .then_some((d, w))
+            })
+            .collect();
+        // The sources have no other edge and no group, so that they stand freely around it.
+        let alone =
+            |w: usize| self.items[w].group.is_none() && self.up[w].len() + self.down[w].len() == 1;
+        if fan.len() < 2 || !fan.iter().all(|&(_, w)| alone(w)) {
+            return Vec::new();
+        }
+        let place = |d: usize| self.order[self.items[d].rank].iter().position(|&j| j == d);
+        fan.sort_by_key(|&(d, _)| place(d));
+        fan
+    }
+
     /// Whether the arrivals at node `i` share the middle of its side: they join the lane of one
     /// of them.
     pub(super) fn shares(&self, i: usize) -> bool {
@@ -631,7 +710,7 @@ impl Layout<'_> {
     }
 
     /// The lane that the edges arriving at node `i` from the rank before join: the edges are
-    /// forward and of one kind, at least 2, and one of them runs over more ranks than any other.
+    /// forward, of one kind and with one label, at least 2, and one of them runs over more ranks than any other.
     /// The others merge into it, and the node stands under it.
     pub(super) fn merge_lane(&self, i: usize) -> Option<usize> {
         if !matches!(self.items[i].kind, Kind::Node(_)) {
@@ -647,7 +726,13 @@ impl Layout<'_> {
             .collect::<Option<_>>()?;
         let (_, first) = *ups.first()?;
         let kind = self.kinds[first];
-        if ups.len() < 2 || kind.2 || ups.iter().any(|&(_, e)| self.kinds[e] != kind) {
+        let said = self.input.edges[first].said;
+        if ups.len() < 2
+            || kind.2
+            || ups
+                .iter()
+                .any(|&(_, e)| self.kinds[e] != kind || self.input.edges[e].said != said)
+        {
             return None;
         }
         let span = |e: usize| {
@@ -722,9 +807,9 @@ impl Layout<'_> {
         let Kind::Node(v) = self.items[i].kind else {
             return 0.0;
         };
-        // Arrivals that share a lane, and the arrivals of a fan, aim at the middle of the side:
-        // the node stands centred on them.
-        if self.up[i].contains(&j) && (self.shares(i) || self.merges(i, true)) {
+        // Arrivals that share a lane aim at the middle of the side: the node stands centred on
+        // them.
+        if self.up[i].contains(&j) && self.shares(i) {
             return 0.0;
         }
         let links = if self.down[i].contains(&j) {
@@ -1165,5 +1250,541 @@ impl Projector {
                 }
             })
             .collect()
+    }
+}
+
+/// The ends of the edges as the drawing sees them, for `Layout::straight_ports`.
+pub(super) struct Ends<'a> {
+    pub(super) edge_items: &'a [Vec<usize>],
+    pub(super) oriented: &'a [(usize, usize)],
+    pub(super) flat: &'a [Option<bool>],
+    pub(super) back: &'a [bool],
+    pub(super) node_item: &'a [usize],
+}
+
+impl Layout<'_> {
+    /// Moves nodes, decisions aside, to where more edges of the drawing run straight. A node
+    /// pushes the items of its rank that stand in its way: the order stays, so no crossing
+    /// comes. A move is kept when the drawing holds more straight edges.
+    ///
+    /// The ports of a side slide within its reach, in the order of their edges, 1 gap apart.
+    /// An edge alone on a side keeps the middle.
+    /// The bend of a short edge follows onto the straight line.
+    /// `sides` gives the edges that take a side across the flow at each placement.
+    pub(super) fn straight_ports(
+        &self,
+        ends: &Ends,
+        sides: &dyn Fn(&[f64]) -> Sides,
+        x: &mut Vec<f64>,
+    ) {
+        let Ends {
+            edge_items,
+            oriented,
+            flat,
+            back,
+            node_item,
+        } = *ends;
+        let input = self.input;
+        let n = input.nodes.len();
+        let count = self.items.len();
+        let mut place = vec![(0usize, 0usize); count];
+        for (r, rank) in self.order.iter().enumerate() {
+            for (p, &i) in rank.iter().enumerate() {
+                place[i] = (r, p);
+            }
+        }
+        let edges: Vec<usize> = (0..edge_items.len())
+            .filter(|&e| flat[e].is_none())
+            .collect();
+        let diamond = |v: usize| input.nodes[v].outline == Outline::Diamond;
+        let mut edges_of: Vec<Vec<usize>> = vec![Vec::new(); n];
+        for &e in &edges {
+            edges_of[oriented[e].0].push(e);
+            edges_of[oriented[e].1].push(e);
+        }
+        // A node on a cycle keeps its place: its edges back share its sides.
+        // A node with 2 targets or more in the next rank of nodes stays centred between them.
+        let movable = |v: usize| {
+            let targets = edges_of[v]
+                .iter()
+                .filter(|&&e| oriented[e].0 == v && edge_items[e].len() == 3)
+                .count();
+            !diamond(v)
+                && self.items[node_item[v]].group.is_none()
+                && !edges_of[v].is_empty()
+                && edges_of[v].iter().all(|&e| !back[e])
+                && targets < 2
+        };
+        let side_of = |s: &Sides, v: usize, lower: bool| -> Vec<usize> {
+            edges
+                .iter()
+                .copied()
+                .filter(|&e| {
+                    if lower {
+                        oriented[e].0 == v && s.0[e].is_none()
+                    } else {
+                        oriented[e].1 == v && s.1[e].is_none()
+                    }
+                })
+                .collect()
+        };
+        // The offsets where the port of `e` at node `v` may sit, on its lower side with `lower`.
+        // The ports of a fan stand at (k + 1) / (n + 1) of their side.
+        // Only the middle edge of an odd fan runs straight: the fan stays balanced around it.
+        // An even fan of 4 or more with labels may keep one of its 2 middle edges straight.
+        // Another even fan keeps its edges as diagonals.
+        // Other ports slide within the reach of the side, in the order of their edges, 1 gap
+        // apart, and a port alone keeps the middle.
+        // Arrivals that share a lane share the middle.
+        let range = |x: &[f64], s: &Sides, v: usize, e: usize, lower: bool| {
+            if diamond(v) || back[e] {
+                return None;
+            }
+            let i = node_item[v];
+            let mut side = side_of(s, v, lower);
+            if !side.contains(&e) {
+                return None;
+            }
+            if !lower && self.shares(i) {
+                return Some((0.0, 0.0));
+            }
+            let next = |f: usize| {
+                let list = &edge_items[f];
+                if lower {
+                    x[list[1]]
+                } else {
+                    x[list[list.len() - 2]]
+                }
+            };
+            side.sort_by(|&a, &b| next(a).total_cmp(&next(b)).then(a.cmp(&b)));
+            let k = side.iter().position(|&f| f == e)?;
+            let m = side.len();
+            if self.merges(i, !lower) {
+                let labelled = m >= 4
+                    && side
+                        .iter()
+                        .all(|&f| edge_items[f].len() == 3 && self.items[edge_items[f][1]].label);
+                let middle = 2 * k + 1 == m || labelled && (2 * k + 2 == m || 2 * k == m);
+                if !middle {
+                    return None;
+                }
+                let lo = input.nodes[v].lo;
+                let at = -lo + 2.0 * lo * (k + 1) as f64 / (m + 1) as f64;
+                return Some((at, at));
+            }
+            if m == 1 {
+                return Some((0.0, 0.0));
+            }
+            let room = port_room(&input.nodes[v]);
+            let (lo, hi) = (
+                -room + k as f64 * MIN_GAP,
+                room - (m - 1 - k) as f64 * MIN_GAP,
+            );
+            (lo <= hi).then_some((lo, hi))
+        };
+        // The line across where edge `e` runs straight, its bends on it. `None` when its ports
+        // cannot face each other or a bend cannot stand there.
+        let line = |x: &[f64], s: &Sides, e: usize| -> Option<f64> {
+            let (u, w) = oriented[e];
+            let list = &edge_items[e];
+            let inner = &list[1..list.len() - 1];
+            let (a, b) = range(x, s, u, e, true)?;
+            let (c, d) = range(x, s, w, e, false)?;
+            let (xu, xw) = (x[node_item[u]], x[node_item[w]]);
+            let lo = (xu + a).max(xw + c);
+            let hi = (xu + b).min(xw + d);
+            if lo > hi + 0.05 {
+                return None;
+            }
+            let hi = hi.max(lo);
+            if inner.len() == 1 {
+                let (r, p) = place[inner[0]];
+                let rank = &self.order[r];
+                let (mut bl, mut bh) = (lo, hi);
+                if p > 0 {
+                    let l = rank[p - 1];
+                    bl = bl.max(x[l] + self.separation(l, inner[0]));
+                }
+                if p + 1 < rank.len() {
+                    let m = rank[p + 1];
+                    bh = bh.min(x[m] - self.separation(inner[0], m));
+                }
+                return (bl <= bh + 1e-6).then(|| x[inner[0]].clamp(bl, bh.max(bl)));
+            }
+            let lane = x[inner[0]];
+            let flat = inner.iter().all(|&i| (x[i] - lane).abs() < 0.05);
+            (flat && lane > lo - 0.05 && lane < hi + 0.05).then_some(lane)
+        };
+        // Whether long edge `e` runs straight out of the port of its source, its lane level
+        // and within the reach of that port, when it turns into a side of its target.
+        let out_straight = |x: &[f64], s: &Sides, e: usize| {
+            let list = &edge_items[e];
+            if list.len() <= 3 || s.1[e].is_none() || s.0[e].is_some() {
+                return false;
+            }
+            let inner = &list[1..list.len() - 1];
+            let lane = x[inner[0]];
+            let u = oriented[e].0;
+            inner.iter().all(|&i| (x[i] - lane).abs() < 0.05)
+                && range(x, s, u, e, true).is_some_and(|(a, b)| {
+                    let c = x[node_item[u]];
+                    lane > c + a - 0.05 && lane < c + b + 0.05
+                })
+        };
+        // The straight edges of a placement, the bends of short ones moved onto their lines.
+        // The lines are found on the placement as it stands, then the bends move onto them.
+        let settle = |x: &mut Vec<f64>| -> Vec<bool> {
+            let straight = |x: &[f64], s: &Sides| {
+                edges
+                    .iter()
+                    .map(|&e| !back[e] && (line(x, s, e).is_some() || out_straight(x, s, e)))
+                    .collect()
+            };
+            // A bend that moves may change the sides of the others: the moves repeat until
+            // the bends hold, once per edge at most.
+            for _ in 0..edges.len() {
+                let s = sides(x);
+                let moves: Vec<(usize, f64)> = edges
+                    .iter()
+                    .filter(|&&e| !back[e] && edge_items[e].len() == 3)
+                    .filter_map(|&e| line(x, &s, e).map(|t| (edge_items[e][1], t)))
+                    .filter(|&(i, t)| (x[i] - t).abs() > 0.05)
+                    .collect();
+                if moves.is_empty() {
+                    break;
+                }
+                for (i, t) in moves {
+                    x[i] = t;
+                }
+            }
+            let s = sides(x);
+            straight(x, &s)
+        };
+        // A placement gains when it keeps every straight edge and adds one.
+        let count = |set: &[bool]| set.iter().filter(|&&b| b).count();
+        let gains = |new: &[bool], old: &[bool]| {
+            new.iter().zip(old).all(|(&a, &b)| a || !b) && count(new) > count(old)
+        };
+        // Moves item `i` to `t`, the items of its rank pushed out of its way.
+        let shove = |x: &mut Vec<f64>, i: usize, t: f64| {
+            let (r, p) = place[i];
+            let rank = &self.order[r];
+            x[i] = t;
+            for q in p + 1..rank.len() {
+                let (a, b) = (rank[q - 1], rank[q]);
+                let least = x[a] + self.separation(a, b);
+                if x[b] >= least - 1e-9 {
+                    break;
+                }
+                x[b] = least;
+            }
+            for q in (0..p).rev() {
+                let (a, b) = (rank[q], rank[q + 1]);
+                let most = x[b] - self.separation(a, b);
+                if x[a] <= most + 1e-9 {
+                    break;
+                }
+                x[a] = most;
+            }
+        };
+        // Node moves, each kept when the drawing gains a straight edge, until none helps.
+        let nodes = |best_x: &mut Vec<f64>, best: &mut Vec<bool>| {
+            // Each move adds a straight edge: the moves end.
+            loop {
+                let mut moved = false;
+                for v in (0..n).filter(|&v| movable(v)) {
+                    let i = node_item[v];
+                    // The positions that bring an edge of `v` straight: the ends of its range,
+                    // with the sides as they stand and with the short edges of `v` along the
+                    // flow.
+                    let now = sides(best_x);
+                    let mut along = now.clone();
+                    for &e in edges_of[v].iter().filter(|&&e| edge_items[e].len() == 3) {
+                        along.0[e] = None;
+                        along.1[e] = None;
+                    }
+                    let mut tries = Vec::new();
+                    for (s, e) in [now, along]
+                        .iter()
+                        .flat_map(|s| edges_of[v].iter().map(move |&e| (s, e)))
+                    {
+                        let (u, w) = oriented[e];
+                        let lower = u == v;
+                        let other = if lower { w } else { u };
+                        let (Some((a, b)), Some((c, d))) = (
+                            range(best_x, s, v, e, lower),
+                            range(best_x, s, other, e, !lower),
+                        ) else {
+                            continue;
+                        };
+                        let list = &edge_items[e];
+                        let far = if list.len() > 3 {
+                            let lane = best_x[if lower { list[1] } else { list[list.len() - 2] }];
+                            (lane, lane)
+                        } else {
+                            let o = best_x[node_item[other]];
+                            (o + c, o + d)
+                        };
+                        tries.extend([far.0 - b, far.1 - a]);
+                        // The bend of a short edge stops at its neighbours in its rank.
+                        if list.len() == 3 {
+                            let d = list[1];
+                            let (r, p) = place[d];
+                            let rank = &self.order[r];
+                            if p > 0 {
+                                let l = rank[p - 1];
+                                let t = best_x[l] + self.separation(l, d);
+                                tries.extend([t - a, t - b]);
+                            }
+                            if p + 1 < rank.len() {
+                                let m = rank[p + 1];
+                                let t = best_x[m] - self.separation(d, m);
+                                tries.extend([t - a, t - b]);
+                            }
+                        }
+                    }
+                    let at = best_x[i];
+                    let was = sides(best_x);
+                    let mut found: Option<(Vec<bool>, f64, Vec<f64>)> = None;
+                    for t in tries {
+                        if (t - at).abs() < 0.05 {
+                            continue;
+                        }
+                        let mut y = best_x.clone();
+                        shove(&mut y, i, t);
+                        let set = settle(&mut y);
+                        // A move never takes a side across the flow from an edge that it does not
+                        // make straight.
+                        let now = sides(&y);
+                        let lost = edges.iter().enumerate().any(|(k, &e)| {
+                            !set[k]
+                                && (was.0[e].is_some() && now.0[e].is_none()
+                                    || was.1[e].is_some() && now.1[e].is_none())
+                        });
+                        if lost {
+                            continue;
+                        }
+                        let better = found.as_ref().is_none_or(|f| {
+                            count(&set) > count(&f.0)
+                                || count(&set) == count(&f.0) && (t - at).abs() < (f.1 - at).abs()
+                        });
+                        if gains(&set, best) && better {
+                            found = Some((set, t, y));
+                        }
+                    }
+                    if let Some((set, _, y)) = found {
+                        *best = set;
+                        *best_x = y;
+                        moved = true;
+                    }
+                }
+                if !moved {
+                    break;
+                }
+            }
+        };
+        let mut best_x = x.clone();
+        let mut best = settle(&mut best_x);
+        let before = best.clone();
+        nodes(&mut best_x, &mut best);
+        // The lane of a long edge that turns into a side of its target moves to the height of
+        // the port of its source, the items of its ranks pushed out of its way, the nodes moved
+        // again after it.
+        for &e in &edges {
+            let list = &edge_items[e];
+            let u = oriented[e].0;
+            if back[e] || list.len() <= 3 || !movable(u) {
+                continue;
+            }
+            let mut s = sides(&best_x);
+            if s.1[e].is_none() || out_straight(&best_x, &s, e) {
+                continue;
+            }
+            s.0[e] = None;
+            let Some((a, b)) = range(&best_x, &s, u, e, true) else {
+                continue;
+            };
+            let inner = &list[1..list.len() - 1];
+            let c = best_x[node_item[u]];
+            let lane = best_x[inner[0]];
+            let mut found: Option<(Vec<bool>, Vec<f64>)> = None;
+            for t in [c + a, c + b] {
+                if (t - lane).abs() < 0.05 {
+                    continue;
+                }
+                let mut y = best_x.clone();
+                for &i in inner {
+                    shove(&mut y, i, t);
+                }
+                let mut set = settle(&mut y);
+                nodes(&mut y, &mut set);
+                if !out_straight(&y, &sides(&y), e) {
+                    continue;
+                }
+                if gains(&set, &best) && found.as_ref().is_none_or(|f| count(&set) > count(&f.0)) {
+                    found = Some((set, y));
+                }
+            }
+            if let Some((set, y)) = found {
+                best = set;
+                best_x = y;
+            }
+        }
+        if gains(&best, &before) {
+            *x = best_x;
+        }
+    }
+
+    /// Moves each node that a fan reaches, decisions and members of groups aside, so that the
+    /// fan spreads evenly around it: an odd fan keeps its middle edge straight, an even one
+    /// stands halfway between the places where its 2 middle edges run straight.
+    /// An even fan of 4 or more with labels keeps the nearer of its 2 middle edges straight,
+    /// its labels on both sides of it.
+    /// The larger side of a node with a fan on both sides leads, its arrivals when both are
+    /// equal.
+    /// The node pushes the items of its rank out of its way, and its side branches stand next
+    /// to it.
+    /// The bends of its fan sit halfway between their ports.
+    pub(super) fn balance_fans(&self, x: &mut [f64]) {
+        let count = self.items.len();
+        let mut place = vec![(0usize, 0usize); count];
+        for (r, rank) in self.order.iter().enumerate() {
+            for (p, &i) in rank.iter().enumerate() {
+                place[i] = (r, p);
+            }
+        }
+        let shove = |x: &mut [f64], i: usize, t: f64| {
+            let (r, p) = place[i];
+            let rank = &self.order[r];
+            x[i] = t;
+            for q in p + 1..rank.len() {
+                let (a, b) = (rank[q - 1], rank[q]);
+                let least = x[a] + self.separation(a, b);
+                if x[b] >= least - 1e-9 {
+                    break;
+                }
+                x[b] = least;
+            }
+            for q in (0..p).rev() {
+                let (a, b) = (rank[q], rank[q + 1]);
+                let most = x[b] - self.separation(a, b);
+                if x[a] <= most + 1e-9 {
+                    break;
+                }
+                x[a] = most;
+            }
+        };
+        // The bends of the fan of item `i` toward the rank before with `up`, with the node each
+        // one leads to, in the order of the bends.
+        let fan_of = |i: usize, up: bool| -> Vec<(usize, usize)> {
+            if !self.merges(i, up) || up && self.shares(i) {
+                return Vec::new();
+            }
+            let links = if up { &self.up[i] } else { &self.down[i] };
+            let mut fan: Vec<(usize, usize)> = links
+                .iter()
+                .filter(|&&d| matches!(self.items[d].kind, Kind::Dummy(_)))
+                .filter_map(|&d| {
+                    let w = *if up { &self.up[d] } else { &self.down[d] }.first()?;
+                    matches!(self.items[w].kind, Kind::Node(_)).then_some((d, w))
+                })
+                .collect();
+            fan.sort_by_key(|&(d, _)| place[d].1);
+            fan
+        };
+        for r in 0..self.order.len() {
+            for i in self.order[r].clone() {
+                let Kind::Node(v) = self.items[i].kind else {
+                    continue;
+                };
+                let diamond = self.input.nodes[v].outline == Outline::Diamond;
+                let (mut arrivals, departures) = (fan_of(i, true), fan_of(i, false));
+                // The arrivals of a decision from the rank before, each by a single bend.
+                if diamond {
+                    arrivals = self.decision_fan(i);
+                }
+                // A node in a group, or a decision, keeps its place: the sources of its fan of
+                // arrivals that have no other edge and no group stand over their ports instead,
+                // evenly around it.
+                if self.items[i].group.is_some() || diamond {
+                    let alone = |w: usize| {
+                        self.items[w].group.is_none() && self.up[w].len() + self.down[w].len() == 1
+                    };
+                    let m = arrivals.len();
+                    if m < 2 || !arrivals.iter().all(|&(_, w)| alone(w)) {
+                        continue;
+                    }
+                    let lo = self.input.nodes[v].lo;
+                    let port = |k: usize| {
+                        if diamond {
+                            Self::face_port(m, k, lo)
+                        } else {
+                            -lo + 2.0 * lo * (k + 1) as f64 / (m + 1) as f64
+                        }
+                    };
+                    for (k, &(d, w)) in arrivals.iter().enumerate() {
+                        shove(x, w, x[i] + port(k) - self.offset(w, d));
+                    }
+                    // The sources then stand evenly around the node.
+                    let (first, last) = (arrivals[0].1, arrivals[m - 1].1);
+                    let shift = x[i] - (x[first] + x[last]) / 2.0;
+                    let order: Vec<usize> = if shift > 0.0 {
+                        (0..m).rev().collect()
+                    } else {
+                        (0..m).collect()
+                    };
+                    for k in order {
+                        let w = arrivals[k].1;
+                        shove(x, w, x[w] + shift);
+                    }
+                    for (k, &(d, w)) in arrivals.iter().enumerate() {
+                        let mid = (x[w] + self.offset(w, d) + x[i] + port(k)) / 2.0;
+                        shove(x, d, mid);
+                    }
+                    continue;
+                }
+                let fan = if departures.len() > arrivals.len() {
+                    departures
+                } else {
+                    arrivals
+                };
+                let m = fan.len();
+                if m < 2 {
+                    continue;
+                }
+                let lo = self.input.nodes[v].lo;
+                let port = |k: usize| -lo + 2.0 * lo * (k + 1) as f64 / (m + 1) as f64;
+                let here = x[i];
+                let straight = |k: usize| {
+                    let (d, w) = fan[k];
+                    x[w] + self.offset(w, d) - port(k)
+                };
+                let labelled = m >= 4 && fan.iter().all(|&(d, _)| self.items[d].label);
+                let t = if m % 2 == 1 {
+                    straight(m / 2)
+                } else if labelled {
+                    let (a, b) = (straight(m / 2 - 1), straight(m / 2));
+                    if (a - here).abs() <= (b - here).abs() {
+                        a
+                    } else {
+                        b
+                    }
+                } else {
+                    (straight(m / 2 - 1) + straight(m / 2)) / 2.0
+                };
+                if (t - here).abs() < 0.05 {
+                    continue;
+                }
+                shove(x, i, t);
+                for &(_, branch, _, after) in self.flat.iter().filter(|f| f.0 == i) {
+                    let sep = self.separation(i, branch);
+                    shove(x, branch, t + if after { sep } else { -sep });
+                }
+                for (k, &(d, w)) in fan.iter().enumerate() {
+                    let mid = (x[w] + self.offset(w, d) + x[i] + port(k)) / 2.0;
+                    shove(x, d, mid);
+                }
+            }
+        }
     }
 }

@@ -69,6 +69,23 @@ pub(super) fn side_across(node: &NodeIn, along: f64, dy: f64) -> f64 {
     }
 }
 
+/// Distance along the flow from the centre of a node to a side branch, and to the edge back
+/// beside it, between nodes `a` and `b`.
+///
+/// The 2 edges run on either side of the centre.
+/// Their labels stand 2 cuts apart.
+pub(super) fn twin_shift(input: &Input, a: usize, b: usize) -> f64 {
+    let pair = |f: &EdgeIn| (f.from.min(f.to), f.from.max(f.to));
+    let tallest = input
+        .edges
+        .iter()
+        .filter(|f| pair(f) == (a.min(b), a.max(b)))
+        .filter_map(|f| f.label)
+        .map(|l| l.1)
+        .fold(0.0f64, f64::max);
+    (tallest + 2.0 * LABEL_CUT).max(MIN_GAP) / 2.0
+}
+
 /// The least distance across from the centre of `node` to a lane whose edge turns into a side
 /// of the node across the flow, with a head of length `head` at that side.
 ///
@@ -126,6 +143,8 @@ pub struct EdgeIn {
     pub heads: (f64, f64),
     /// Edges of the same look are drawn alike and may share a run and a head.
     pub look: usize,
+    /// Edges with the same label have the same `said`, and only they share a run and a head.
+    pub said: usize,
     /// A dotted edge, which carries the main path only when no other edge leads as far.
     pub minor: bool,
 }
@@ -205,6 +224,8 @@ pub struct Output {
     pub lo: Vec<f64>,
     /// Whether each edge carries the main path.
     pub main: Vec<bool>,
+    /// The nodes whose arrivals with labels stay square for lack of room between the labels.
+    pub cramped: Vec<usize>,
     /// The box of the title of each group when the layout places it, in the space of the ranks:
     /// across low, along low, across high, along high.
     pub titles: Vec<Option<[f64; 4]>>,
@@ -331,6 +352,8 @@ pub(super) fn back_edges(n: usize, edges: &[EdgeIn]) -> Vec<bool> {
 /// longest chain below carries on, a solid edge before a dotted one. When that chain goes on
 /// below, up to 2 others that lead to a leaf reached by nothing else stand beside the node, the
 /// first after it in its rank and the second before it: `Some(after)` for each such edge.
+/// With `returning`, when that chain stops, the others that lead to a node whose edges out all
+/// close cycles stand beside the node the same way.
 /// A leaf stands beside its node only when both belong to the same innermost group, `group`.
 /// The main path is traced from the source with the longest chain, then the paths of the
 /// branches, each stopping at a node that a path before it holds, and a branch path also at a
@@ -342,6 +365,7 @@ pub(super) fn main_path(
     back: &[bool],
     decisions: &[bool],
     group: &[Option<usize>],
+    returning: bool,
 ) -> (Vec<Option<bool>>, Vec<bool>) {
     let mut succ: Vec<Vec<usize>> = vec![Vec::new(); n];
     let (mut ins, mut outs) = (vec![0usize; n], vec![0usize; n]);
@@ -374,21 +398,41 @@ pub(super) fn main_path(
             .filter(|&e| !back[e] && oriented[e].0 == u)
             .collect()
     };
+    // The label of the only edge that reaches each node forward, when it has one.
+    let mut arrived: Vec<Option<usize>> = vec![None; n];
+    let mut reached = vec![0usize; n];
+    for (e, &(_, v)) in oriented.iter().enumerate() {
+        if !back[e] {
+            reached[v] += 1;
+            arrived[v] = edges[e].label.map(|_| edges[e].said);
+        }
+    }
+    // Among edges toward chains of the same length, the one that says what the edge in says
+    // carries on.
     let deepest = |u: usize| {
-        forward(u)
-            .into_iter()
-            .max_by_key(|&e| (depth[oriented[e].1], !edges[e].minor, e))
+        forward(u).into_iter().max_by_key(|&e| {
+            let same =
+                reached[u] == 1 && edges[e].label.is_some() && arrived[u] == Some(edges[e].said);
+            (depth[oriented[e].1], !edges[e].minor, same, e)
+        })
     };
+    // A node whose edges out all close cycles, and that has some.
+    let returns = |t: usize| outs[t] > 0 && (0..edges.len()).all(|f| edges[f].from != t || back[f]);
     for u in 0..n {
         let Some(spine) = deepest(u) else { continue };
-        // Branches stand aside only from a path that goes on below.
-        if forward(u).len() < 2 || depth[oriented[spine].1] == 0 {
+        // Branches stand aside only from a path that goes on below, or when they return.
+        let aside = returning
+            && forward(u)
+                .iter()
+                .any(|&e| e != spine && returns(oriented[e].1));
+        if forward(u).len() < 2 || depth[oriented[spine].1] == 0 && !aside {
             continue;
         }
         let mut given = 0;
         for e in forward(u) {
             let t = oriented[e].1;
-            if e == spine || given == 2 || ins[t] != 1 || outs[t] != 0 || group[t] != group[u] {
+            let leaf = outs[t] == 0 || returning && returns(t);
+            if e == spine || given == 2 || ins[t] != 1 || !leaf || group[t] != group[u] {
                 continue;
             }
             out[e] = Some(given == 0);
@@ -529,7 +573,9 @@ fn group_keys(groups: &[GroupIn], visit: &[usize]) -> Vec<f64> {
 }
 
 /// Rank of each node on the longest path, a source pulled down next to its first successor.
-fn ranks(n: usize, oriented: &[(usize, usize)]) -> Vec<usize> {
+/// A source of a subgraph stands in the first rank of the other nodes of that subgraph that have
+/// a predecessor, and the nodes after it follow.
+fn ranks(n: usize, oriented: &[(usize, usize)], group: &[Option<usize>]) -> Vec<usize> {
     let mut indegree = vec![0usize; n];
     let mut succ: Vec<Vec<usize>> = vec![Vec::new(); n];
     for &(u, v) in oriented {
@@ -557,6 +603,45 @@ fn ranks(n: usize, oriented: &[(usize, usize)]) -> Vec<usize> {
     for &u in order.iter().rev() {
         if indegree[u] == 0 && !succ[u].is_empty() {
             rank[u] = succ[u].iter().map(|&v| rank[v]).min().unwrap_or(1) - 1;
+        }
+    }
+    for u in 0..n {
+        let Some(g) = group[u] else { continue };
+        if indegree[u] != 0 {
+            continue;
+        }
+        // The source moves with the nodes that only it reaches, and stays before the others.
+        let mut own = vec![u];
+        let mut grew = true;
+        while grew {
+            grew = false;
+            for v in 0..n {
+                let preds: Vec<usize> = (0..n).filter(|&w| succ[w].contains(&v)).collect();
+                if !own.contains(&v) && !preds.is_empty() && preds.iter().all(|w| own.contains(w)) {
+                    own.push(v);
+                    grew = true;
+                }
+            }
+        }
+        let first = (0..n)
+            .filter(|&v| !own.contains(&v) && group[v] == Some(g) && indegree[v] != 0)
+            .map(|v| rank[v])
+            .min();
+        let Some(first) = first.filter(|&f| f > rank[u]) else {
+            continue;
+        };
+        let room = own
+            .iter()
+            .flat_map(|&w| succ[w].iter().map(move |&v| (w, v)))
+            .filter(|(_, v)| !own.contains(v))
+            .map(|(w, v)| rank[v] - 1 - rank[w])
+            .min()
+            .unwrap_or(i64::MAX);
+        let shift = (first - rank[u]).min(room);
+        if shift > 0 {
+            for &w in &own {
+                rank[w] += shift;
+            }
         }
     }
     let low = rank.iter().copied().min().unwrap_or(0);
@@ -753,27 +838,205 @@ pub struct Plan {
 
 /// The plan of `input`. `None` when it has no node.
 pub fn plan(input: &Input) -> Option<Plan> {
-    full(input, false, None, None, false).map(|(plan, _, _, _)| plan)
+    full(input, false, None, None, false, false).map(|(plan, _, _, _)| plan)
 }
 
 /// Lays out `input`. `None` when it has no node.
+///
+/// A node whose arrivals with labels cannot run as diagonals, their labels too close to the
+/// other diagonals, grows across the flow: each round sets its ports 1 more gap apart.
+/// The grown drawing wins when it costs less, and the rounds stop at the first that does not.
 pub fn layout(input: &Input) -> Option<Output> {
     let back = back_edges(input.nodes.len(), &input.edges);
-    let cost = |out: &Output| {
-        let (crossings, turns, _) = route_cost(&out.edges);
-        let shared = shared_runs(&out.edges, &|e, f| {
-            !same_kind(input, &out.main, &back, e, f)
+    let mut best = layout_once(input)?;
+    let mut best_cost = drawing_cost(input, &back, &best);
+    let mut grown = input.clone();
+    for _ in 0..input.nodes.len() {
+        if best.cramped.is_empty() {
+            break;
+        }
+        for &v in &best.cramped {
+            let ports = input
+                .edges
+                .iter()
+                .filter(|e| e.to == v && e.from != v)
+                .count();
+            let more = (ports + 1) as f64 * MIN_GAP / 2.0;
+            grown.nodes[v].lo += more;
+            grown.nodes[v].hi += more;
+        }
+        let Some(out) = layout_once(&grown) else {
+            break;
+        };
+        let c = drawing_cost(&grown, &back, &out);
+        if !(c.0 < best_cost.0 || c.0 == best_cost.0 && c.1 < best_cost.1) {
+            break;
+        }
+        best = out;
+        best_cost = c;
+    }
+    // A box whose arrival by its upper side ends with a step grows across the flow until its
+    // side reaches the lane of that arrival, so that the arrival runs straight into it.
+    // The grown drawing wins when it costs less, and the rounds stop at the first that does
+    // not.
+    for _ in 0..input.nodes.len() {
+        let wants = stepped_arrivals(&grown, &best);
+        if wants.is_empty() {
+            break;
+        }
+        let mut tried = grown.clone();
+        for (v, half) in wants {
+            tried.nodes[v].lo = tried.nodes[v].lo.max(half);
+            tried.nodes[v].hi = tried.nodes[v].hi.max(half);
+        }
+        let Some(out) = layout_once(&tried) else {
+            break;
+        };
+        let c = drawing_cost(&tried, &back, &out);
+        if !(c.0 <= best_cost.0 && c.1 < best_cost.1) {
+            break;
+        }
+        best = out;
+        best_cost = c;
+        grown = tried;
+    }
+    straight_last_runs(&grown, &mut best);
+    let groups = best.groups.clone();
+    top_arrivals(
+        &grown,
+        &best.nodes,
+        &best.along,
+        &back,
+        &groups,
+        &mut best.edges,
+        &mut best.labels,
+    );
+    Some(best)
+}
+
+/// The boxes of `out` whose arrival by the upper side ends with a step, each with the half
+/// width across that lets its side reach the lane the step leaves.
+fn stepped_arrivals(input: &Input, out: &Output) -> Vec<(usize, f64)> {
+    let mut wants: BTreeMap<usize, f64> = BTreeMap::new();
+    for (e, segs) in out.edges.iter().enumerate() {
+        let v = input.edges[e].to;
+        let node = &input.nodes[v];
+        if node.outline != Outline::Rect || input.edges[e].from == v {
+            continue;
+        }
+        let anchors: Vec<P> = segs
+            .iter()
+            .map(|s| match *s {
+                Seg::Move(p) | Seg::Line(p) | Seg::Curve(_, _, p) => p,
+            })
+            .collect();
+        let Some(&end) = anchors.last() else {
+            continue;
+        };
+        let (xv, yv) = out.nodes[v];
+        if (end.1 - (yv - out.along[v] / 2.0)).abs() > 0.5 {
+            continue;
+        }
+        // The last run along the flow before the one into the node.
+        let Some(k) = anchors.iter().rposition(|p| (p.0 - end.0).abs() > 0.5) else {
+            continue;
+        };
+        let lane = (1..=k).rev().find_map(|j| {
+            let (a, b) = (anchors[j - 1], anchors[j]);
+            ((a.0 - b.0).abs() < 0.05 && (b.1 - a.1).abs() > 0.5).then_some(b.0)
         });
-        (crossings + shared, turns, drawn_area(input, out))
-    };
+        let Some(lane) = lane else {
+            continue;
+        };
+        // A step narrower than the box, not a route that crosses the drawing.
+        if (lane - end.0).abs() >= node.lo + node.hi {
+            continue;
+        }
+        let reach = node.lo - side_reach(node);
+        let half = (lane - xv).abs() + reach;
+        if half > node.lo.max(node.hi) + 0.5 {
+            let w = wants.entry(v).or_insert(0.0);
+            *w = w.max(half);
+        }
+    }
+    wants.into_iter().collect()
+}
+
+/// An arrival by the upper side of a box that steps aside just before it runs straight down
+/// from its last run along the flow instead, when that run already stands within the reach of
+/// the side and no other head ends nearer to it than an edge gap.
+fn straight_last_runs(input: &Input, out: &mut Output) {
+    for e in 0..out.edges.len() {
+        let v = input.edges[e].to;
+        let node = &input.nodes[v];
+        if node.outline != Outline::Rect || input.edges[e].from == v {
+            continue;
+        }
+        let segs = &out.edges[e];
+        let anchors: Vec<P> = segs
+            .iter()
+            .map(|s| match *s {
+                Seg::Move(p) | Seg::Line(p) | Seg::Curve(_, _, p) => p,
+            })
+            .collect();
+        let Some(&end) = anchors.last() else {
+            continue;
+        };
+        let (xv, yv) = out.nodes[v];
+        let top = yv - out.along[v] / 2.0;
+        if (end.1 - top).abs() > 0.5 {
+            continue;
+        }
+        let Some(k) = anchors.iter().rposition(|p| (p.0 - end.0).abs() > 0.5) else {
+            continue;
+        };
+        let Some(j) = (1..=k).rev().find(|&j| {
+            let (a, b) = (anchors[j - 1], anchors[j]);
+            (a.0 - b.0).abs() < 0.05 && (b.1 - a.1).abs() > 0.5
+        }) else {
+            continue;
+        };
+        let lane = anchors[j].0;
+        if (lane - xv).abs() > side_reach(node) {
+            continue;
+        }
+        let near = out.edges.iter().enumerate().any(|(f, p)| {
+            f != e
+                && input.edges[f].to == v
+                && p.last().is_some_and(|s| {
+                    let (Seg::Move(q) | Seg::Line(q) | Seg::Curve(_, _, q)) = *s;
+                    (q.1 - top).abs() < 0.5 && (q.0 - lane).abs() < MIN_GAP
+                })
+        });
+        if near {
+            continue;
+        }
+        let mut straight: Vec<Seg> = segs[..j].to_vec();
+        straight.push(Seg::Line((lane, top)));
+        out.edges[e] = straight;
+    }
+}
+
+/// The cost of drawing `out` of `input`: its crossings and shared runs, its turns, its area.
+fn drawing_cost(input: &Input, back: &[bool], out: &Output) -> Cost {
+    let (crossings, turns, _) = route_cost(&out.edges);
+    let shared = shared_runs(&out.edges, &|e, f| !same_kind(input, &out.main, back, e, f));
+    (crossings + shared, turns, drawn_area(input, out))
+}
+
+/// Lays out `input` once, its nodes at their own sizes.
+fn layout_once(input: &Input) -> Option<Output> {
+    let back = back_edges(input.nodes.len(), &input.edges);
+    let cost = |out: &Output| drawing_cost(input, &back, out);
     let better = |c: (usize, usize, f64), b: (usize, usize, f64)| {
         c.0 < b.0 || c.0 == b.0 && (c.1 < b.1 || c.1 == b.1 && c.2 < b.2 * (1.0 - 1e-9))
     };
     // A drawing and its cost once its order is drawn again with the finishing of fans, which
     // keeps the order and never adds a crossing.
-    let finished = |out: Output, c: Cost, order: Option<Forced>, push: Option<usize>| {
+    let finished = |out: Output, c: Cost, order: Option<Forced>, straight: bool, push| {
         if let Some(order) = order
-            && let Some((_, Some(done), _, _)) = full(input, true, Some(order), push, true)
+            && let Some((_, Some(done), _, _)) =
+                full(input, true, Some(order), push, true, straight)
             && cost(&done).0 <= c.0
         {
             let c = cost(&done);
@@ -781,9 +1044,9 @@ pub fn layout(input: &Input) -> Option<Output> {
         }
         (out, c)
     };
-    let (first, first_cost, order) = drawn(input, None, &cost)?;
+    let (first, first_cost, order, straight) = drawn(input, None, &cost)?;
     let crossed = first_cost.0 > 0;
-    let (mut best, mut best_cost) = finished(first, first_cost, order, None);
+    let (mut best, mut best_cost) = finished(first, first_cost, order, straight, None);
     // A drawing that crosses may set a leaf off the main path 1 rank further, so that its edges
     // pass beside the other targets of their sources.
     // The drawings compare once finished.
@@ -803,8 +1066,8 @@ pub fn layout(input: &Input) -> Option<Output> {
             if ends_main {
                 continue;
             }
-            if let Some((out, c, order)) = drawn(input, Some(v), &cost) {
-                let (out, c) = finished(out, c, order, Some(v));
+            if let Some((out, c, order, straight)) = drawn(input, Some(v), &cost) {
+                let (out, c) = finished(out, c, order, straight, Some(v));
                 if better(c, best_cost) {
                     best = out;
                     best_cost = c;
@@ -815,27 +1078,97 @@ pub fn layout(input: &Input) -> Option<Output> {
     Some(best)
 }
 
-/// The drawing of `input` with leaf `push` set 1 rank further, its cost and its order: of the
-/// orders with as many crossings, the one with fewer bends wins, then the one with a smaller
-/// area.
+/// The drawing of `input` with leaf `push` set 1 rank further, its cost, its order and whether
+/// its nodes moved to straighten edges: of the orders with as many crossings, the one with fewer
+/// bends wins, then the one with a smaller area.
+///
+/// Each order is drawn as placed and with its nodes moved to straighten edges between their
+/// ports. The second drawing wins with fewer crossings, then fewer bends, then a smaller area.
 fn drawn(input: &Input, push: Option<usize>, cost: &dyn Fn(&Output) -> Cost) -> Option<Drawn> {
-    let (_, out, others, mut chosen) = full(input, true, None, push, false)?;
-    let mut best = out?;
-    let mut best_cost = cost(&best);
+    let lower = |c: Cost, b: Cost| {
+        c.0 < b.0 || c.0 == b.0 && (c.1 < b.1 || c.1 == b.1 && c.2 < b.2 * (1.0 - 1e-9))
+    };
+    // The cost of `out` with each line drawn through the gap of its label: a crossing under a
+    // label counts.
+    let whole = |out: &mut Output| {
+        let drawn = out.edges.clone();
+        for segs in &mut out.edges {
+            for s in segs.iter_mut().skip(1) {
+                if let Seg::Move(p) = *s {
+                    *s = Seg::Line(p);
+                }
+            }
+        }
+        let c = cost(out);
+        out.edges = drawn;
+        c
+    };
+    // The drawing of `order` as placed, `out`, or with its edges straightened when that is
+    // better.
+    let either = |order: &Forced, mut out: Output| -> (Output, Cost, bool) {
+        let c = cost(&out);
+        if let Some((_, Some(mut moved), _, _)) =
+            full(input, true, Some(order.clone()), push, false, true)
+        {
+            let (m, o) = (whole(&mut moved), whole(&mut out));
+            if !lower(m, o) {
+                return (out, c, false);
+            }
+            // A moved drawing counts its crossings under labels too.
+            return (moved, m, true);
+        }
+        (out, c, false)
+    };
+    let (_, out, others, mut chosen) = full(input, true, None, push, false, false)?;
+    let (mut best, mut best_cost, mut straight) = match &chosen {
+        Some(order) => either(order, out?),
+        None => {
+            let out = out?;
+            let c = cost(&out);
+            (out, c, false)
+        }
+    };
     for order in others {
-        let Some((_, Some(out), _, _)) = full(input, true, Some(order.clone()), push, false) else {
+        let Some((_, Some(out), _, _)) = full(input, true, Some(order.clone()), push, false, false)
+        else {
             continue;
         };
-        let c = cost(&out);
+        let (out, c, moved) = either(&order, out);
+        // A drawing that crosses and turns as much and keeps the order of the source better
+        // wins by a smaller area only when its edges are no longer.
+        let longer = drawn_disorder(input, &out) < drawn_disorder(input, &best)
+            && route_cost(&out.edges).2 > route_cost(&best.edges).2;
         if c.0 <= best_cost.0
-            && (c.1 < best_cost.1 || c.1 == best_cost.1 && c.2 < best_cost.2 * (1.0 - 1e-9))
+            && (c.1 < best_cost.1
+                || c.1 == best_cost.1 && !longer && c.2 < best_cost.2 * (1.0 - 1e-9))
         {
             best = out;
             best_cost = c;
+            straight = moved;
             chosen = Some(order);
         }
     }
-    Some((best, best_cost, chosen))
+    Some((best, best_cost, chosen, straight))
+}
+
+/// The pairs of targets of one node, and of sources of one node, that stand in one rank of
+/// `out` in the reverse of the order of their edges in the source.
+fn drawn_disorder(input: &Input, out: &Output) -> usize {
+    let mut count = 0;
+    for (e, a) in input.edges.iter().enumerate() {
+        for b in input.edges.iter().skip(e + 1) {
+            for (shared, s, t) in [
+                (a.from == b.from, a.to, b.to),
+                (a.to == b.to, a.from, b.from),
+            ] {
+                let (ps, pt) = (out.nodes[s], out.nodes[t]);
+                if shared && s != t && (ps.1 - pt.1).abs() < 0.5 && ps.0 > pt.0 + 0.5 {
+                    count += 1;
+                }
+            }
+        }
+    }
+    count
 }
 
 /// The area of the box around the nodes of `out`.
@@ -859,8 +1192,8 @@ type Forced = (Vec<Vec<usize>>, Vec<f64>, (bool, bool));
 /// The cost of a drawing: its crossings, its turns and its area.
 type Cost = (usize, usize, f64);
 
-/// A drawing, its cost and the order it took.
-type Drawn = (Output, Cost, Option<Forced>);
+/// A drawing, its cost, the order it took and whether its nodes moved to straighten edges.
+type Drawn = (Output, Cost, Option<Forced>, bool);
 
 /// A plan, its drawing, the other orders with as many crossings and the order it took.
 type Full = (Plan, Option<Output>, Vec<Forced>, Option<Forced>);
@@ -871,7 +1204,8 @@ type Full = (Plan, Option<Output>, Vec<Forced>, Option<Forced>);
 /// crossings where 2 neighbouring nodes of a rank swap, for the drawing to compare.
 /// With `push`, that node stands 1 rank further.
 /// With `polish`, the fans are finished: the sources of a fan into a node stand far enough apart
-/// for diagonals at 15 degrees, and long edges of one kind into a box never enter by its sides.
+/// for their diagonals, and long edges of one kind into a box never enter by its sides.
+/// With `straight`, the nodes then move to where more edges run straight between their ports.
 /// The last item returned is the order the layout took.
 /// The items of the layout of `input` and its candidate orders, before any position.
 pub(super) struct Orders<'a> {
@@ -894,9 +1228,9 @@ pub(super) struct Orders<'a> {
     pub(super) candidates: Vec<(usize, Vec<Vec<usize>>, bool)>,
 }
 
-/// The ranks and the candidate orders of `input`, with `push` set 1 rank further.
-/// `None` when it has no node.
-pub(super) fn orders(input: &Input, push: Option<usize>) -> Option<Orders<'_>> {
+/// The ranks and the candidate orders of `input`, with `push` set 1 rank further, and with
+/// `returning` the side branches that return. `None` when it has no node.
+pub(super) fn orders(input: &Input, push: Option<usize>, returning: bool) -> Option<Orders<'_>> {
     let n = input.nodes.len();
     if n == 0 {
         return None;
@@ -908,7 +1242,16 @@ pub(super) fn orders(input: &Input, push: Option<usize>) -> Option<Orders<'_>> {
         .zip(&back)
         .map(|(e, &b)| if b { (e.to, e.from) } else { (e.from, e.to) })
         .collect();
-    let mut rank: Vec<usize> = ranks(n, &oriented).iter().map(|r| r * 2).collect();
+    let mut node_group = vec![None; n];
+    for (g, group) in input.groups.iter().enumerate() {
+        for &v in &group.nodes {
+            node_group[v] = Some(g);
+        }
+    }
+    let mut rank: Vec<usize> = ranks(n, &oriented, &node_group)
+        .iter()
+        .map(|r| r * 2)
+        .collect();
     if let Some(v) = push {
         rank[v] += 2;
     }
@@ -917,13 +1260,15 @@ pub(super) fn orders(input: &Input, push: Option<usize>) -> Option<Orders<'_>> {
         .iter()
         .map(|v| v.outline == Outline::Diamond)
         .collect();
-    let mut node_group = vec![None; n];
-    for (g, group) in input.groups.iter().enumerate() {
-        for &v in &group.nodes {
-            node_group[v] = Some(g);
-        }
-    }
-    let (flat, main) = main_path(n, &input.edges, &oriented, &back, &decisions, &node_group);
+    let (flat, main) = main_path(
+        n,
+        &input.edges,
+        &oriented,
+        &back,
+        &decisions,
+        &node_group,
+        returning,
+    );
     // A side branch takes the rank of its parent, a source beside its node the rank of that
     // node.
     let fed = |e: usize| {
@@ -1075,11 +1420,20 @@ pub(super) fn orders(input: &Input, push: Option<usize>) -> Option<Orders<'_>> {
         if let Some(after) = flat[e] {
             // Each run of a side branch keeps `MIN_RUN` beside its heads, on both sides of its
             // label.
+            // A side branch without a label is as long as an edge between 2 ranks.
             let (tail, head) = input.edges[e].heads;
-            let room = match input.edges[e].label {
+            // The widest label of the edges between the 2 nodes, which run side by side.
+            let ends = |f: &EdgeIn| (f.from.min(f.to), f.from.max(f.to));
+            let widest = input
+                .edges
+                .iter()
+                .filter(|f| ends(f) == ends(&input.edges[e]))
+                .filter_map(|f| f.label)
+                .max_by(|a, b| a.0.total_cmp(&b.0));
+            let room = match widest {
                 Some(l) => (l.0 + 2.0 * input.spacing.edge)
                     .max(l.0 + 2.0 * (LABEL_CUT + MIN_RUN + tail.max(head))),
-                None => input.spacing.node.max(MIN_RUN + tail + head),
+                None => input.spacing.rank.max(MIN_RUN + tail + head),
             };
             // The borders of the groups that hold one end alone, and their padding, stand
             // around that room.
@@ -1125,8 +1479,12 @@ pub(super) fn orders(input: &Input, push: Option<usize>) -> Option<Orders<'_>> {
             }
             continue;
         }
+        // An edge between 2 items of one rank, the edge back beside a side branch, links no rank
+        // to the next.
         for w in list.windows(2) {
-            lay.link(w[0], w[1]);
+            if lay.items[w[0]].rank != lay.items[w[1]].rank {
+                lay.link(w[0], w[1]);
+            }
         }
     }
     for g in 0..input.groups.len() {
@@ -1282,6 +1640,7 @@ fn full(
     forced: Option<Forced>,
     push: Option<usize>,
     polish: bool,
+    straight: bool,
 ) -> Option<Full> {
     let n = input.nodes.len();
     let Orders {
@@ -1294,7 +1653,7 @@ fn full(
         node_item,
         edge_items,
         candidates,
-    } = orders(input, push)?;
+    } = orders(input, push, true)?;
     let count = lay.items.len();
     let depth = lay.order.len();
     // The size is the area: the width across the ranks times the bands and the gaps along.
@@ -1350,6 +1709,8 @@ fn full(
     let mut best: Option<Chosen> = None;
     // An order that breaks a group box loses to any order that does not.
     let mut best_broken = true;
+    // Every order tried, for the drawing to compare those with as many crossings.
+    let mut tried: Vec<(usize, Forced)> = Vec::new();
     for (crossings, order, align) in candidates {
         lay.order = order;
         // The vector drawing places nodes under their parents; the grid keeps the mean.
@@ -1363,6 +1724,9 @@ fn full(
             let broken = lay.broken.get();
             let bends = lay.bends(&x);
             let area = size(&lay, &x);
+            if draw && forced.is_none() && !broken {
+                tried.push((crossings, (lay.order.clone(), x.clone(), (align, top_down))));
+            }
             let better = best.as_ref().is_none_or(|b| {
                 let (mixed, best_mixed) = (disorder(&lay.order), disorder(&b.3));
                 !broken && best_broken
@@ -1389,6 +1753,31 @@ fn full(
     let mut others: Vec<Forced> = Vec::new();
     if let (Some(chosen), true, None) = (best.clone(), draw, forced.as_ref()) {
         let (crossings, _, _, ref order, _, (align, top_down)) = chosen;
+        // The orders that only move the lanes of long edges past the nodes.
+        let nodes_of = |order: &[Vec<usize>]| -> Vec<Vec<usize>> {
+            order
+                .iter()
+                .map(|r| {
+                    r.iter()
+                        .copied()
+                        .filter(|&i| matches!(lay.items[i].kind, Kind::Node(_)))
+                        .collect()
+                })
+                .collect()
+        };
+        let own = nodes_of(order);
+        // Also the orders that keep the targets and sources of each node nearer the order of
+        // the source.
+        let mixed = disorder(order);
+        for (c, f) in &tried {
+            if *c == crossings
+                && f.0 != *order
+                && (nodes_of(&f.0) == own || disorder(&f.0) < mixed)
+                && others.iter().all(|o| o.0 != f.0)
+            {
+                others.push(f.clone());
+            }
+        }
         for r in 0..order.len() {
             for p in 0..order[r].len().saturating_sub(1) {
                 let (a, b) = (order[r][p], order[r][p + 1]);
@@ -1495,7 +1884,10 @@ fn full(
             } else {
                 oriented[e].0
             };
-            if (x[node_item[w]] - x[node_item[v]]) * sign < -0.5 {
+            // A long edge whose lane runs past the side leaves or arrives by it all the same: it
+            // saves a turn.
+            let long = list.len() > 3 && !back[e];
+            if (x[node_item[w]] - x[node_item[v]]) * sign < -0.5 && !long {
                 continue;
             }
             // An edge of a fan stays off the sides, at both its ends.
@@ -1788,10 +2180,10 @@ fn full(
                     }
                 } else if dx.abs() >= least {
                     continue;
-                } else if (dx.abs() >= node.lo || leaves) && dx > 0.0 {
-                    blocked.push((node_item[w], inner[0], least + 0.01));
-                } else if dx.abs() >= node.lo || leaves {
-                    blocked.push((inner[0], node_item[w], least + 0.01));
+                } else if (dx.abs() + 0.05 >= node.lo || leaves) && dx > 0.0 {
+                    blocked.extend(inner.iter().map(|&i| (node_item[w], i, least + 0.01)));
+                } else if dx.abs() + 0.05 >= node.lo || leaves {
+                    blocked.extend(inner.iter().map(|&i| (i, node_item[w], least + 0.01)));
                 }
             }
         }
@@ -1953,41 +2345,8 @@ fn full(
                 .into_iter()
                 .filter(|n| !lay.reach.borrow().contains(n)),
         );
-        // When polished, the sources of a fan into a node stand far enough across for a
-        // diagonal at 15 degrees from each of their ports to reach the port of the node.
-        // Every source of a fan that has a short one asks, so that the node stays centred.
-        let mut fan_needs: Vec<(usize, usize, f64)> = Vec::new();
-        let mut short_fans: Vec<usize> = Vec::new();
-        for (e, list) in edge_items.iter().enumerate() {
-            let (u, v) = oriented[e];
-            let (iu, iv) = (node_item[u], node_item[v]);
-            if !polish || list.len() != 3 || back[e] || !lay.merges(iv, true) || lay.shares(iv) {
-                continue;
-            }
-            let band = lay.order[lay.items[list[1]].rank]
-                .iter()
-                .map(|&i| lay.items[i].along)
-                .fold(0.0f64, f64::max);
-            let least = (band + sp.rank) * 15f64.to_radians().tan();
-            let (from, to) = (lay.offset(iu, list[1]), lay.offset(iv, list[1]));
-            let offset = x[iv] + to - x[iu] - from;
-            if offset.abs() < 0.05 {
-                continue;
-            }
-            if offset.abs() < least - 0.05 {
-                short_fans.push(iv);
-            }
-            fan_needs.push(if offset > 0.0 {
-                (iu, iv, least + from - to)
-            } else {
-                (iv, iu, least - from + to)
-            });
-        }
         // When polished, the sources of a fan of more than 2 into a node, without labels, stand
-        // far enough apart for each source that steps into 1 shared run to keep 2 corners and a
-        // run: the middle source faces the node, the others stand that far from it, the gaps
-        // between their facing sides kept even.
-        // The sources stand symmetric around the node.
+        // symmetric around the node.
         for v in 0..n {
             let iv = node_item[v];
             if !polish || !lay.merges(iv, true) || lay.shares(iv) {
@@ -2012,35 +2371,8 @@ fn full(
             {
                 continue;
             }
-            let step = 2.0 * CORNER + MIN_RUN;
             let k = sources.len();
-            // The centre distance that each pair of neighbours needs around the middle.
-            let need = |p: usize| {
-                if k.is_multiple_of(2) && p + 1 == k / 2 {
-                    2.0 * step
-                } else if !k.is_multiple_of(2) && (p + 1 == k / 2 || p == k / 2) {
-                    step
-                } else {
-                    0.0
-                }
-            };
-            let pairs: Vec<(usize, usize)> = sources.windows(2).map(|w| (w[0], w[1])).collect();
-            let gap = pairs
-                .iter()
-                .enumerate()
-                .map(|(p, &(a, b))| need(p) - lay.items[a].hi - lay.items[b].lo)
-                .fold(f64::NEG_INFINITY, f64::max);
             let mut needs: Vec<(usize, usize, f64)> = Vec::new();
-            if pairs
-                .iter()
-                .any(|&(a, b)| x[b] - x[a] < lay.items[a].hi + lay.items[b].lo + gap - 0.05)
-            {
-                needs.extend(
-                    pairs
-                        .iter()
-                        .map(|&(a, b)| (a, b, lay.items[a].hi + lay.items[b].lo + gap)),
-                );
-            }
             // Sources at mirrored places stand as far on both sides from the middle source,
             // or from the node when no source stands in the middle.
             let mid = if !k.is_multiple_of(2) {
@@ -2060,16 +2392,6 @@ fn full(
                 if !lay.reach.borrow().contains(&need) {
                     blocked.push(need);
                 }
-            }
-        }
-        for need in fan_needs {
-            let fan = if lay.items[need.0].rank > lay.items[need.1].rank {
-                need.0
-            } else {
-                need.1
-            };
-            if short_fans.contains(&fan) && !lay.reach.borrow().contains(&need) {
-                blocked.push(need);
             }
         }
         // An edge made straight by the place of its source asks no other distance between its
@@ -2096,8 +2418,8 @@ fn full(
     //
     // A node that 2 sources of one rank reach by a fan stands between them, its arrivals at
     // the middle of its side.
-    // The sources stand far enough apart for diagonals at a multiple of 15 degrees, their ports
-    // within the reach of their sides.
+    // The sources face the ports of the fan when they can, else stand far enough apart for
+    // diagonals no flatter than `FLATTEST`, their ports within the reach of their sides.
     // Everything from the rank before the sources moves out from that middle: the orders and
     // the separations hold.
     // A sink with 2 long arrivals on both sides stands far enough from their lanes for each
@@ -2212,9 +2534,7 @@ fn full(
                 }
             }
         }
-        let tans: Vec<f64> = (1..=(FLATTEST / 15.0) as usize)
-            .map(|k| (k as f64 * 15.0).to_radians().tan())
-            .collect();
+        let flattest = FLATTEST.to_radians().tan();
         // The lengthened gaps count.
         let along = |xv: &[f64], u: usize, w: usize| {
             let gap = gaps(&lay, xv);
@@ -2306,30 +2626,37 @@ fn full(
                 // The turns into the sink, then the parent, give way when no position meets
                 // them all.
                 // The gap after the parent may grow by up to 1 port gap along the flow for its
-                // diagonals to reach the middles of their sides.
+                // diagonals to reach the middles of their sides no flatter than `FLATTEST`.
+                // A fan meets a half distance `c` when a diagonal no flatter than `FLATTEST`
+                // joins a port between its least and most offsets to the middle.
                 let ok = |c: f64, sink: bool, upper: bool| {
                     (!sink || c >= least - 0.05)
                         && fans.iter().take(if upper { 2 } else { 1 }).enumerate().all(
                             |(k, &(a, q, reach))| {
-                                tans.iter().any(|&t| {
-                                    c >= a * t + q - 0.05
-                                        && (c <= a * t + reach + 0.05
-                                            || k == 1 && c <= (a + MIN_GAP) * t + 0.05)
-                                })
+                                c >= q - 0.05
+                                    && q <= reach + 0.05
+                                    && c <= a * flattest + reach + 0.05
+                                    || k == 1 && c <= (a + MIN_GAP) * flattest + 0.05
                             },
                         )
                 };
                 let mut candidates: Vec<f64> = fans
                     .iter()
-                    .flat_map(|&(a, q, _)| tans.iter().map(move |&t| a * t + q))
+                    .map(|&(_, q, _)| q)
                     .chain([half, least])
                     .filter(|&c| c >= half - 1e-9)
                     .collect();
                 candidates.sort_by(f64::total_cmp);
+                // The sources face the 2 ports of the fan, at 1 / 3 and 2 / 3 of the side of the
+                // node, first.
+                let facing = input.nodes[v].lo / 3.0;
                 let found = [(true, true), (false, true), (true, false), (false, false)]
                     .iter()
                     .find_map(|&(sink, upper)| {
-                        let c = candidates.iter().copied().find(|&c| ok(c, sink, upper))?;
+                        let c = std::iter::once(facing)
+                            .filter(|&c| c >= half - 1e-9)
+                            .chain(candidates.iter().copied())
+                            .find(|&c| ok(c, sink, upper))?;
                         turns = sink;
                         Some(c)
                     });
@@ -2353,13 +2680,10 @@ fn full(
                 && !failed
             {
                 let half = (xv[i1] - xv[i0]) / 2.0;
-                let a = along(xv, p, u0);
-                if let Some(&t) = tans.iter().rev().find(|&&t| a * t <= half + 0.05) {
-                    let more = half / t - a;
-                    if more > 0.05 && more <= MIN_GAP + 0.05 {
-                        let mut longer = longer.borrow_mut();
-                        longer[rank[p]] = longer[rank[p]].max(more);
-                    }
+                let more = half / flattest - along(xv, p, u0);
+                if more > 0.05 && more <= MIN_GAP + 0.05 {
+                    let mut longer = longer.borrow_mut();
+                    longer[rank[p]] = longer[rank[p]].max(more);
                 }
             }
             // Lanes into a sink that keeps its side along the flow run straight from their
@@ -2380,8 +2704,8 @@ fn full(
             }
         }
         // A node whose 2 departures of a fan reach 2 nodes of one rank, each their only
-        // arrival, stands between them, and they stand apart for 2 diagonals at a multiple of
-        // 15 degrees from the middle of its side to the middles of theirs.
+        // arrival, stands between them: 2 diagonals join the middle of its side to the middles
+        // of theirs.
         // An edge of the main path keeps it straight instead.
         for p in 0..n {
             let mut kids: Vec<usize> = (0..edge_items.len())
@@ -2412,23 +2736,6 @@ fn full(
             let shift = m - xv[node_item[p]];
             for i in (0..xv.len()).filter(|&i| lay.items[i].rank <= rank[p]) {
                 xv[i] += shift;
-            }
-            for _ in 0..3 {
-                let half = (xv[i1] - xv[i0]) / 2.0;
-                let a = along(xv, p, u0);
-                let Some(c) = tans.iter().map(|&t| a * t).find(|&c| c >= half - 0.05) else {
-                    break;
-                };
-                if c - half < 0.05 {
-                    break;
-                }
-                for i in (0..xv.len()).filter(|&i| lay.items[i].rank + 1 >= r) {
-                    if xv[i] < m - 0.05 {
-                        xv[i] -= c - half;
-                    } else if xv[i] > m + 0.05 {
-                        xv[i] += c - half;
-                    }
-                }
             }
             if !fits(xv) {
                 *xv = saved;
@@ -2574,6 +2881,185 @@ fn full(
                 );
         }
     };
+    // With `straight`, each node then moves to where more of its edges run straight between
+    // their ports.
+    let straight_ends = place::Ends {
+        edge_items: &edge_items,
+        oriented: &oriented,
+        flat: &flat,
+        back: &back,
+        node_item: &node_item,
+    };
+    // A node that a fan reaches stands where a middle edge of its fan runs straight.
+    if draw {
+        lay.balance_fans(&mut x);
+        lay.balance_fans(&mut pushed);
+    }
+    if straight {
+        let apart = pushed != x;
+        lay.straight_ports(&straight_ends, &|xv| exits(xv, true), &mut x);
+        if apart {
+            lay.straight_ports(&straight_ends, &|xv| exits(xv, true), &mut pushed);
+        }
+    }
+    // A source with a single edge out, to a target of the next rank of nodes, slides across
+    // toward its target with the bend of its edge, as far as their neighbours in their ranks
+    // and the distances asked between items allow.
+    // It slides only from an end of its rank, toward a neighbour that is a source of the same
+    // target.
+    let slide = |xv: &mut Vec<f64>| {
+        for u in 0..n {
+            let outs: Vec<usize> = (0..input.edges.len())
+                .filter(|&e| input.edges[e].from == u)
+                .collect();
+            let [e] = outs[..] else { continue };
+            if input.edges.iter().any(|f| f.to == u)
+                || back[e]
+                || flat[e].is_some()
+                || edge_items[e].len() != 3
+            {
+                continue;
+            }
+            let v = oriented[e].1;
+            let moved = [node_item[u], edge_items[e][1]];
+            let want = xv[node_item[v]] - xv[node_item[u]];
+            if want.abs() < 0.5 {
+                continue;
+            }
+            let sign = want.signum();
+            let order = &lay.order[rank[u]];
+            let end = if sign > 0.0 {
+                order.first()
+            } else {
+                order.last()
+            };
+            if end != Some(&node_item[u]) {
+                continue;
+            }
+            // Its neighbour toward the target is a source of the same target.
+            let p = if sign > 0.0 {
+                1
+            } else {
+                order.len().wrapping_sub(2)
+            };
+            let sibling = order.get(p).is_some_and(|&j| {
+                matches!(lay.items[j].kind, Kind::Node(w)
+                    if input.edges.iter().any(|f| f.from == w && f.to == input.edges[e].to))
+            });
+            if !sibling {
+                continue;
+            }
+            let mut step = want.abs();
+            for &i in &moved {
+                let order = &lay.order[lay.items[i].rank];
+                let Some(p) = order.iter().position(|&j| j == i) else {
+                    continue;
+                };
+                let next = if sign > 0.0 {
+                    order.get(p + 1)
+                } else {
+                    p.checked_sub(1).map(|q| &order[q])
+                };
+                if let Some(&j) = next {
+                    let sep = if sign > 0.0 {
+                        lay.separation(i, j)
+                    } else {
+                        lay.separation(j, i)
+                    };
+                    step = step.min((xv[j] - xv[i]).abs() - sep);
+                }
+            }
+            if step < 0.5 {
+                continue;
+            }
+            let mut tried = xv.clone();
+            for &i in &moved {
+                tried[i] += sign * step;
+            }
+            if lay
+                .reach
+                .borrow()
+                .iter()
+                .all(|&(a, b, d)| tried[b] - tried[a] >= d - 1e-6)
+            {
+                *xv = tried;
+            }
+        }
+    };
+    // The lanes of edges back that pass on one side of their ends, over ranks apart, stand at
+    // one level: the nearer lane moves out to the farther, and the items beyond it make room.
+    let level_lanes = |xv: &mut Vec<f64>| {
+        let lanes: Vec<(usize, f64, f64, usize, usize)> = (0..edge_items.len())
+            .filter(|&e| back[e] && flat[e].is_none() && edge_items[e].len() > 2)
+            .filter_map(|e| {
+                let list = &edge_items[e];
+                let inner = &list[1..list.len() - 1];
+                let lane = xv[inner[0]];
+                if inner.iter().any(|&i| (xv[i] - lane).abs() > 0.05) {
+                    return None;
+                }
+                let ends = (xv[list[0]] + xv[list[list.len() - 1]]) / 2.0;
+                let ranks = inner.iter().map(|&i| lay.items[i].rank);
+                let (lo, hi) = (ranks.clone().min()?, ranks.max()?);
+                Some((e, lane, (lane - ends).signum(), lo, hi))
+            })
+            .collect();
+        for &(e, lane, side, lo, hi) in &lanes {
+            let far = lanes
+                .iter()
+                .filter(|&&(f, _, s, l, h)| f != e && s == side && (h < lo || l > hi))
+                .map(|&(_, l, _, _, _)| l * side)
+                .fold(lane * side, f64::max)
+                * side;
+            if (far - lane).abs() < 0.05 {
+                continue;
+            }
+            let mut tried = xv.clone();
+            let inner = &edge_items[e][1..edge_items[e].len() - 1];
+            for &i in inner {
+                let order = &lay.order[lay.items[i].rank];
+                let Some(p) = order.iter().position(|&j| j == i) else {
+                    continue;
+                };
+                tried[i] = far;
+                // The items beyond move out of its way.
+                let beyond: Vec<usize> = if side > 0.0 {
+                    order[p + 1..].to_vec()
+                } else {
+                    order[..p].iter().rev().copied().collect()
+                };
+                let mut at = i;
+                for j in beyond {
+                    let sep = if side > 0.0 {
+                        lay.separation(at, j)
+                    } else {
+                        lay.separation(j, at)
+                    };
+                    let least = tried[at] + side * sep;
+                    if (tried[j] - least) * side >= -1e-9 {
+                        break;
+                    }
+                    tried[j] = least;
+                    at = j;
+                }
+            }
+            let fits = lay.order.iter().all(|r| {
+                r.windows(2)
+                    .all(|w| tried[w[1]] - tried[w[0]] >= lay.separation(w[0], w[1]) - 1e-6)
+            });
+            if fits {
+                *xv = tried;
+            }
+        }
+    };
+    if straight {
+        slide(&mut x);
+        slide(&mut pushed);
+    }
+    if draw {
+        level_lanes(&mut x);
+        level_lanes(&mut pushed);
+    }
     let (mut across_x, _) = join(&mut x);
     let (mut across_pushed, _) = join(&mut pushed);
     let sides_x = exits(&x, true);
@@ -2600,6 +3086,23 @@ fn full(
         for (&(v, _), &k) in &count {
             along_of[v] = along_of[v].max((k + 1) as f64 * MIN_GAP);
         }
+    }
+    // A side branch and an edge back between the same 2 nodes run on either side of the centre:
+    // both nodes are long enough along the flow for each edge to stay 1 gap from a corner.
+    for e in (0..edge_items.len()).filter(|&e| flat[e].is_some()) {
+        let pair = |f: &EdgeIn| (f.from.min(f.to), f.from.max(f.to));
+        let twins = input
+            .edges
+            .iter()
+            .filter(|f| pair(f) == pair(&input.edges[e]))
+            .count();
+        if twins < 2 {
+            continue;
+        }
+        let (a, b) = pair(&input.edges[e]);
+        let need = 2.0 * (twin_shift(input, a, b) + MIN_GAP);
+        along_of[a] = along_of[a].max(need);
+        along_of[b] = along_of[b].max(need);
     }
     // The boxes of text of a rank share the length of the longest along the flow.
     let mut longest = vec![0.0f64; depth];
@@ -2703,7 +3206,13 @@ fn full(
             }
         }
     }
-    let gap = gaps(&lay, &x);
+    let mut gap = gaps(&lay, &x);
+    let by_side = |e: usize, leaving: bool| {
+        variants.iter().all(|(_, (side_out, side_in), _)| {
+            if leaving { side_out[e] } else { side_in[e] }.is_some()
+        })
+    };
+    label_gaps(&lay, &x, &edge_items, &by_side, &band, &mut gap);
     // The plan only needs the positions across.
     if !draw {
         let plan = Plan {
@@ -2749,12 +3258,15 @@ fn full(
         let hi = (x[a] + ra).min(x[b] + rb);
         if lo <= hi { (lo + hi) / 2.0 } else { x[b] }
     };
-    // The positions along the ranks and the routes. A straight run along the flow shorter than
-    // `MIN_RUN` widens its gap, and the routes are drawn again, as many times as there are gaps
-    // at most.
-    let mut extra = longer.into_inner();
-    let mut widened = 0;
-    let (pos, nodes, plan, edges, labels) = loop {
+    // Where edges may bend between rank `r` and the next, for the ranks at `pos` and the gaps
+    // `gap` and `extra` after them.
+    let zone_in = |pos: &[f64], gap: &[f64], extra: &[f64], r: usize| -> (f64, f64) {
+        let from = pos[r] + band[r] / 2.0 + need_high[r];
+        (from, from + gap[r] + extra[r])
+    };
+    let cramped = std::cell::RefCell::new(Vec::new());
+    // The positions along the ranks and the routes drawn in the gaps `gap` and `extra`.
+    let draw = |gap: &[f64], extra: &[f64]| -> Option<(Vec<f64>, Vec<P>, Plan, Routes)> {
         let mut pos = vec![0.0f64; depth];
         pos[0] = need_low[0] + band[0] / 2.0;
         for r in 1..depth {
@@ -2765,11 +3277,7 @@ fn full(
                 + need_low[r]
                 + band[r] / 2.0;
         }
-        let zone = |r: usize| -> (f64, f64) {
-            // Where edges may bend between rank `r` and the next.
-            let from = pos[r] + band[r] / 2.0 + need_high[r];
-            (from, from + gap[r] + extra[r])
-        };
+        let zone = |r: usize| zone_in(&pos, gap, extra, r);
 
         let nodes: Vec<P> = (0..n).map(|v| (x[node_item[v]], pos[rank[v]])).collect();
         let plan = Plan {
@@ -2797,6 +3305,7 @@ fn full(
             rank: &rank,
             zone: &zone,
             aim: &aim,
+            cramped: &cramped,
         };
         let route_with = |x: &[f64],
                           side_out: &[Option<f64>],
@@ -2806,23 +3315,107 @@ fn full(
         let (edges, labels) = {
             let mut best: Option<((usize, usize, u64), Routes)> = None;
             for (xv, (side_out, side_in), across) in &variants {
+                let kept = cramped.borrow().clone();
+                cramped.borrow_mut().clear();
                 let routes = route_with(xv, side_out, side_in, across);
                 let cost = route_cost(&routes.0);
                 if best.as_ref().is_none_or(|b| cost < b.0) {
                     best = Some((cost, routes));
+                } else {
+                    *cramped.borrow_mut() = kept;
                 }
             }
             best?.1
         };
+        Some((pos, nodes, plan, (edges, labels)))
+    };
+    // A straight run along the flow shorter than `MIN_RUN` widens its gap, and the routes are
+    // drawn again, as many times as there are gaps at most.
+    let mut extra = longer.into_inner();
+    let mut widened = 0;
+    let mut measured = false;
+    // The gaps as guessed and the cost of the routes drawn in them, while the measured gaps
+    // are tried.
+    let mut guessed: Option<(Vec<f64>, (usize, usize, u64))> = None;
+    let (mut pos, mut nodes, mut plan, (mut edges, mut labels)) = loop {
+        let (pos, nodes, plan, (edges, labels)) = draw(&gap, &extra)?;
+        let zone = |r: usize| zone_in(&pos, &gap, &extra, r);
+        // A gap holds the runs across that the routes draw in it, not those guessed before:
+        // once, the gaps that guessed more shrink to what the routes draw, and the routes are
+        // drawn again.
+        // The measured gaps stay only when their routes cross and turn no more.
+        if !measured {
+            measured = true;
+            let drawn = drawn_gaps(&edges, &zone, depth, sp.rank / 2.0);
+            if (0..depth).any(|r| drawn[r] < gap[r] - 0.5) {
+                guessed = Some((gap.clone(), route_cost(&edges)));
+                for r in 0..depth {
+                    gap[r] = gap[r].min(drawn[r]);
+                }
+                continue;
+            }
+        } else if let Some((before, cost)) = guessed.take() {
+            let now = route_cost(&edges);
+            if (now.0, now.1) > (cost.0, cost.1) {
+                gap = before;
+                continue;
+            }
+        }
         let short = short_runs(input, &edges, &zone, depth);
         if widened == depth || short.is_empty() {
-            break (pos, nodes, plan, edges, labels);
+            break (pos, nodes, plan, (edges, labels));
         }
         for (r, more) in short {
             extra[r] += more;
         }
         widened += 1;
     };
+    // A gap widened for a short run gives back the room its routes no longer use: it shrinks
+    // to the least length, to half a pixel, at which the routes cross and turn no more, draw
+    // no run shorter in it and end no head flatter than the flattest one before.
+    // A gap that gives back less than half a pixel keeps its routes.
+    for r in 0..depth {
+        if extra[r] < 0.5 {
+            continue;
+        }
+        let cost = route_cost(&edges);
+        let flattest = flattest_head(input, &edges);
+        let before = cramped.borrow().clone();
+        let mut best = None;
+        // No extra length first, then halves.
+        let (mut lo, mut hi) = (0.0, extra[r]);
+        let mut first = true;
+        while hi - lo >= 0.5 {
+            let mid = if first { 0.0 } else { (lo + hi) / 2.0 };
+            first = false;
+            let mut tried = extra.clone();
+            tried[r] = mid;
+            cramped.borrow_mut().clone_from(&before);
+            let fit = draw(&gap, &tried).filter(|(p, _, _, (ed, _))| {
+                let zone = |q: usize| zone_in(p, &gap, &tried, q);
+                let now = route_cost(ed);
+                (now.0, now.1) <= (cost.0, cost.1)
+                    && short_runs(input, ed, &zone, depth)
+                        .iter()
+                        .all(|&(q, _)| q != r)
+                    && flattest_head(input, ed) <= flattest + 0.01
+            });
+            if let Some(drawn) = fit {
+                hi = mid;
+                best = Some((tried, drawn, cramped.borrow().clone()));
+            } else {
+                lo = mid;
+            }
+        }
+        match best {
+            Some((tried, (p, nd, pl, (ed, lb)), kept)) if extra[r] - tried[r] >= 0.5 => {
+                extra = tried;
+                (pos, nodes, plan, edges, labels) = (p, nd, pl, ed, lb);
+                *cramped.borrow_mut() = kept;
+            }
+            _ => *cramped.borrow_mut() = before,
+        }
+    }
     let boxes = (0..groups.len())
         .map(|g| {
             let (lo, hi) = lay.spans[g]?;
@@ -2844,6 +3437,7 @@ fn full(
         along: along_of,
         lo: input.nodes.iter().map(|v| v.lo).collect(),
         main,
+        cramped: cramped.into_inner(),
         titles: vec![None; groups.len()],
     };
     Some((plan, Some(out), others, Some(chosen)))
@@ -2855,15 +3449,17 @@ fn full(
 pub(super) fn gaps(lay: &Layout, x: &[f64]) -> Vec<f64> {
     let mut gap = vec![lay.input.spacing.rank / 2.0; lay.order.len()];
     // The bend of an edge of a fan between 2 neighbouring ranks of nodes, into a node whose
-    // arrivals do not share a lane: the edge is a diagonal, or it joins 1 shared run.
+    // arrivals do not share a lane, or out of a node: the edge is a diagonal, or it joins 1
+    // shared run.
     let fan = |d: usize| {
         let item = &lay.items[d];
         matches!(item.kind, Kind::Dummy(_))
             && item.short
             && !item.label
-            && lay.down[d]
+            && (lay.down[d]
                 .first()
                 .is_some_and(|&t| lay.merges(t, true) && !lay.shares(t))
+                || lay.up[d].first().is_some_and(|&s| lay.merges(s, false)))
     };
     let mut guess = Vec::new();
     for (a, links) in lay.down.iter().enumerate() {
@@ -2891,10 +3487,362 @@ pub(super) fn gaps(lay: &Layout, x: &[f64]) -> Vec<f64> {
     gap
 }
 
+/// Shortens the gaps around the ranks of labels, `gap[r - 1]` before rank `r` and `gap[r]`
+/// after it.
+///
+/// A label keeps a gap toward a node that its lane ends at, and toward a bend.
+/// Where its lane runs on straight past a gap, the label fills that gap.
+/// A lane runs on past the gap into a node that the edge leaves or reaches by a side across
+/// the flow, `by_side(e, leaving)`.
+/// The 2 gaps and the label together stay at least as long as the 2 gaps were.
+fn label_gaps(
+    lay: &Layout,
+    x: &[f64],
+    edge_items: &[Vec<usize>],
+    by_side: &dyn Fn(usize, bool) -> bool,
+    band: &[f64],
+    gap: &mut [f64],
+) {
+    let depth = gap.len();
+    // Per rank: whether a label lies there, and whether the gaps before and after it are free.
+    let mut labelled = vec![false; depth];
+    let mut free = vec![(true, true); depth];
+    // The links between a node and the lane of an edge that leaves or reaches it by a side: the
+    // lane turns into the side within the rank of the node, not in the gap.
+    let mut turns = Vec::new();
+    for (e, list) in edge_items.iter().enumerate() {
+        let k = list.len();
+        if k > 2 && by_side(e, true) {
+            turns.push((list[0], list[1]));
+        }
+        if k > 2 && by_side(e, false) {
+            turns.push((list[k - 2], list[k - 1]));
+        }
+    }
+    for (e, list) in edge_items.iter().enumerate() {
+        for k in 1..list.len().saturating_sub(1) {
+            let i = list[k];
+            if !lay.items[i].label {
+                continue;
+            }
+            let r = lay.items[i].rank;
+            labelled[r] = true;
+            for (j, end) in [(k - 1, k == 1), (k + 1, k + 2 == list.len())] {
+                let leaving = j < k;
+                let j = list[j];
+                let straight = if end {
+                    by_side(e, leaving)
+                } else {
+                    matches!(lay.items[j].kind, Kind::Dummy(_)) && (x[j] - x[i]).abs() < 0.05
+                };
+                // No node of the rank beyond the gap stands within a gap of the label across.
+                let (lo, hi) = (x[i] - lay.items[i].lo, x[i] + lay.items[i].hi);
+                let clear = lay.order[lay.items[j].rank].iter().all(|&w| {
+                    let item = &lay.items[w];
+                    !matches!(item.kind, Kind::Node(_))
+                        || x[w] + item.hi + MIN_GAP <= lo
+                        || x[w] - item.lo - MIN_GAP >= hi
+                });
+                let on = straight && clear;
+                if !on {
+                    if lay.items[j].rank < r {
+                        free[r].0 = false;
+                    } else {
+                        free[r].1 = false;
+                    }
+                }
+            }
+        }
+    }
+    // Whether an edge bends in the gap after rank `r`.
+    let bends = |r: usize| {
+        (0..lay.items.len())
+            .filter(|&a| lay.items[a].rank == r && !matches!(lay.items[a].kind, Kind::Border(..)))
+            .any(|a| {
+                lay.down[a].iter().any(|&b| {
+                    (x[b] - x[a]).abs() >= 0.5
+                        && !turns.contains(&(a, b))
+                        && !turns.contains(&(b, a))
+                })
+            })
+    };
+    let half = lay.input.spacing.rank / 2.0;
+    for r in (1..depth.saturating_sub(1)).filter(|&r| labelled[r]) {
+        let before = if free[r].0 && !bends(r - 1) {
+            0.0
+        } else {
+            gap[r - 1]
+        };
+        let after = if free[r].1 && !bends(r) { 0.0 } else { gap[r] };
+        let lack = (2.0 * half - (before + band[r] + after)).max(0.0);
+        gap[r - 1] = gap[r - 1].min(before + lack / 2.0);
+        gap[r] = gap[r].min(after + lack / 2.0);
+    }
+}
+
+/// The flattest end of `paths` that carries a head and reaches its node at a slant: the
+/// distance across per unit along the flow of its last line, 0 when none slants.
+fn flattest_head(input: &Input, paths: &[Vec<Seg>]) -> f64 {
+    let slope = |a: P, b: P| {
+        let (dx, dy) = ((b.0 - a.0).abs(), (b.1 - a.1).abs());
+        if dx < 0.05 || dy < 0.05 { 0.0 } else { dx / dy }
+    };
+    let mut most: f64 = 0.0;
+    for (e, segs) in paths.iter().enumerate() {
+        let (tail, head) = input.edges[e].heads;
+        if let (true, Some(Seg::Move(a)), Some(Seg::Line(b))) =
+            (tail > 0.0, segs.first(), segs.get(1))
+        {
+            most = most.max(slope(*a, *b));
+        }
+        let n = segs.len();
+        if n >= 2
+            && head > 0.0
+            && let Seg::Line(b) = segs[n - 1]
+            && let Seg::Move(a) | Seg::Line(a) | Seg::Curve(_, _, a) = segs[n - 2]
+        {
+            most = most.max(slope(a, b));
+        }
+    }
+    most
+}
+
+/// A side arrival that turns twice becomes an arrival by the upper side of its node, with 1
+/// turn: the edge leaves its source by the same side, runs across to the middle of its target,
+/// then along the flow into it.
+/// It applies to a forward edge that is the only edge of its target, when the new route meets
+/// no other node nor label and adds no crossing.
+/// The label goes on the run across when it fits there, else on the run along the flow, and
+/// never on the border of a group box.
+fn top_arrivals(
+    input: &Input,
+    nodes: &[P],
+    along_of: &[f64],
+    back: &[bool],
+    groups: &[Option<[f64; 4]>],
+    paths: &mut [Vec<Seg>],
+    labels: &mut [Option<P>],
+) {
+    type Rect = (f64, f64, f64, f64);
+    let rect = |v: usize| -> Rect {
+        let (x, y) = nodes[v];
+        let n = &input.nodes[v];
+        (
+            x - n.lo,
+            y - along_of[v] / 2.0,
+            x + n.hi,
+            y + along_of[v] / 2.0,
+        )
+    };
+    let label_rect = |f: usize, at: P| -> Rect {
+        let (w, h) = input.edges[f].label.unwrap_or((0.0, 0.0));
+        (
+            at.0 - w / 2.0,
+            at.1 - h / 2.0,
+            at.0 + w / 2.0,
+            at.1 + h / 2.0,
+        )
+    };
+    // Whether the segment from `a` to `b`, across or along, meets the inside of box `r`.
+    let meets = |a: P, b: P, r: Rect| {
+        let (x0, x1) = (a.0.min(b.0), a.0.max(b.0));
+        let (y0, y1) = (a.1.min(b.1), a.1.max(b.1));
+        x1 > r.0 + 0.05 && x0 < r.2 - 0.05 && y1 > r.1 + 0.05 && y0 < r.3 - 0.05
+    };
+    let boxes_meet = |a: Rect, b: Rect| {
+        a.2 > b.0 + 0.05 && a.0 < b.2 - 0.05 && a.3 > b.1 + 0.05 && a.1 < b.3 - 0.05
+    };
+    // Whether box `a` lies across a border of a group box.
+    let on_border = |a: Rect| {
+        groups.iter().flatten().any(|g| {
+            let inside = a.0 >= g[0] && a.2 <= g[2] && a.1 >= g[1] && a.3 <= g[3];
+            boxes_meet(a, (g[0], g[1], g[2], g[3])) && !inside
+        })
+    };
+    let ends = |p: &[Seg]| -> Option<(P, P)> {
+        let Some(Seg::Move(a)) = p.first() else {
+            return None;
+        };
+        let b = match p.last()? {
+            Seg::Line(b) | Seg::Move(b) | Seg::Curve(_, _, b) => *b,
+        };
+        Some((*a, b))
+    };
+    for e in 0..input.edges.len() {
+        let (u, v) = (input.edges[e].from, input.edges[e].to);
+        let only = input
+            .edges
+            .iter()
+            .filter(|f| f.from == v || f.to == v)
+            .count()
+            == 1;
+        if back[e] || u == v || !only {
+            continue;
+        }
+        let Some((start, end)) = ends(&paths[e]) else {
+            continue;
+        };
+        let (xu, xv) = (nodes[u].0, nodes[v].0);
+        let (ru, rv) = (rect(u), rect(v));
+        let head = input.edges[e].heads.1;
+        let sign = (start.0 - xu).signum();
+        // A side exit toward the target, a side arrival, the target lower and aside.
+        let side_out = start.1 > ru.1
+            && start.1 < ru.3
+            && ((start.0 - ru.0).abs() < 0.5 || (start.0 - ru.2).abs() < 0.5);
+        let side_in = end.1 > rv.1
+            && end.1 < rv.3
+            && ((end.0 - rv.0).abs() < 0.5 || (end.0 - rv.2).abs() < 0.5);
+        if !side_out
+            || !side_in
+            || rv.1 <= start.1 + CORNER
+            || (xv - start.0).signum() != sign
+            || (xv - start.0).abs() < CORNER + head
+            || route_cost(std::slice::from_ref(&paths[e])).1 < 2
+        {
+            continue;
+        }
+        let corner = (xv, start.1);
+        let stop = (xv, rv.1);
+        let runs = [(start, corner), (corner, stop)];
+        // The route meets no other node and no other label.
+        let clear_nodes = (0..nodes.len())
+            .filter(|&w| w != u && w != v)
+            .all(|w| runs.iter().all(|&(a, b)| !meets(a, b, rect(w))));
+        let clear_labels = (0..paths.len()).filter(|&f| f != e).all(|f| {
+            labels[f].is_none_or(|c| runs.iter().all(|&(a, b)| !meets(a, b, label_rect(f, c))))
+        });
+        if !clear_nodes || !clear_labels {
+            continue;
+        }
+        // A place for the label: clear of the nodes, the other labels, the other edges and the
+        // borders of the group boxes.
+        let free = |c: P| {
+            let o = label_rect(e, c);
+            !on_border(o)
+                && (0..nodes.len()).all(|w| !boxes_meet(o, rect(w)))
+                && (0..paths.len())
+                    .filter(|&f| f != e)
+                    .all(|f| labels[f].is_none_or(|l| !boxes_meet(o, label_rect(f, l))))
+                && paths
+                    .iter()
+                    .enumerate()
+                    .filter(|&(f, _)| f != e)
+                    .all(|(_, p)| {
+                        polylines(p)
+                            .iter()
+                            .all(|line| line.windows(2).all(|w| !meets(w[0], w[1], o)))
+                    })
+        };
+        let label = input.edges[e].label;
+        let mut at = None;
+        if let Some((w, h)) = label {
+            let across = (corner.0 - start.0).abs() - CORNER;
+            let along = stop.1 - start.1 - CORNER;
+            let first = (start.0 + sign * (across / 2.0), start.1);
+            let second = (xv, start.1 + CORNER + along / 2.0);
+            at = [
+                (across >= w + 2.0 * (LABEL_CUT + MIN_RUN), first),
+                (along >= h + 2.0 * (LABEL_CUT + MIN_RUN), second),
+            ]
+            .into_iter()
+            .find(|&(fits, c)| fits && free(c))
+            .map(|(_, c)| c);
+            if at.is_none() {
+                continue;
+            }
+        }
+        let k = 4.0 / 3.0 * (std::f64::consts::PI / 8.0).tan() * CORNER;
+        let turn_in = (xv - sign * CORNER, start.1);
+        let turn_out = (xv, start.1 + CORNER);
+        let turn = Seg::Curve(
+            (turn_in.0 + sign * k, turn_in.1),
+            (xv, turn_out.1 - k),
+            turn_out,
+        );
+        let mut segs = vec![Seg::Move(start)];
+        match (label, at) {
+            (Some((w, _)), Some(c)) if (c.1 - start.1).abs() < 0.05 => {
+                segs.push(Seg::Line((c.0 - sign * (w / 2.0 + LABEL_CUT), start.1)));
+                segs.push(Seg::Move((c.0 + sign * (w / 2.0 + LABEL_CUT), start.1)));
+                segs.extend([Seg::Line(turn_in), turn, Seg::Line(stop)]);
+            }
+            (Some((_, h)), Some(c)) => {
+                segs.extend([Seg::Line(turn_in), turn]);
+                segs.push(Seg::Line((xv, c.1 - h / 2.0 - LABEL_CUT)));
+                segs.push(Seg::Move((xv, c.1 + h / 2.0 + LABEL_CUT)));
+                segs.push(Seg::Line(stop));
+            }
+            _ => segs.extend([Seg::Line(turn_in), turn, Seg::Line(stop)]),
+        }
+        let before = route_cost(paths);
+        let old = std::mem::replace(&mut paths[e], segs);
+        let now = route_cost(paths);
+        if now.0 > before.0 || now.1 >= before.1 {
+            paths[e] = old;
+            continue;
+        }
+        labels[e] = at.or(labels[e]);
+    }
+}
+
+/// The length of each gap after a rank that the runs across of `paths` need: `least`, or 1
+/// edge gap more than the levels of the runs across drawn in it, `MIN_GAP` apart.
+fn drawn_gaps(
+    paths: &[Vec<Seg>],
+    zone: &dyn Fn(usize) -> (f64, f64),
+    depth: usize,
+    least: f64,
+) -> Vec<f64> {
+    let mut levels: Vec<Vec<f64>> = vec![Vec::new(); depth];
+    for segs in paths {
+        let mut at: Option<P> = None;
+        for s in segs {
+            let p = match *s {
+                Seg::Move(p) => {
+                    at = Some(p);
+                    continue;
+                }
+                Seg::Line(p) => p,
+                Seg::Curve(_, _, p) => {
+                    at = Some(p);
+                    continue;
+                }
+            };
+            if let Some(q) = at
+                && (p.1 - q.1).abs() < 0.05
+                && (p.0 - q.0).abs() > 0.5
+            {
+                for (r, level) in levels.iter_mut().enumerate() {
+                    let (a, b) = zone(r);
+                    if p.1 > a - 0.5
+                        && p.1 < b + 0.5
+                        && level.iter().all(|&l| (l - p.1).abs() > 0.5)
+                    {
+                        level.push(p.1);
+                    }
+                }
+            }
+            at = Some(p);
+        }
+    }
+    levels
+        .iter()
+        .map(|l| {
+            if l.is_empty() {
+                least
+            } else {
+                least.max((l.len() as f64 + 1.0) * MIN_GAP)
+            }
+        })
+        .collect()
+}
+
 /// Whether edges `e` and `f` are of one kind and may share a run, an end and a head: the same
-/// line and heads, the same role on the main path or off it, and the same direction.
+/// line, heads and label, the same role on the main path or off it, and the same direction.
 pub(super) fn same_kind(input: &Input, main: &[bool], back: &[bool], e: usize, f: usize) -> bool {
-    input.edges[e].look == input.edges[f].look && main[e] == main[f] && back[e] == back[f]
+    let (a, b) = (&input.edges[e], &input.edges[f]);
+    a.look == b.look && a.said == b.said && main[e] == main[f] && back[e] == back[f]
 }
 
 /// The gaps that straight runs along the flow shorter than `MIN_RUN` need widened: each gap
@@ -3204,6 +4152,7 @@ mod tests {
             label: None,
             heads: (0.0, 0.0),
             look: 0,
+            said: 0,
             minor: false,
         }
     }
@@ -3232,8 +4181,9 @@ mod tests {
     }
 
     #[test]
-    fn a_fan_of_2_diagonals_shares_the_middle_of_its_side() {
-        // 2 sources far above their target: 2 straight diagonals into the middle of its top.
+    fn a_fan_of_2_diagonals_meets_its_side_at_equal_intervals() {
+        // 2 sources far above their target: 2 straight diagonals into 1 third and 2 thirds of
+        // its top.
         let mut spacing = spacing();
         spacing.rank = 152.0;
         let mut target = node();
@@ -3253,20 +4203,19 @@ mod tests {
             spacing,
         };
         let out = layout(&input).unwrap();
+        let mut at = Vec::new();
         for p in &out.edges {
-            // 1 straight line at a multiple of 15 degrees, toward the middle of the side.
             let [Seg::Move(s), Seg::Line(q)] = p[..] else {
                 panic!("{p:?}");
             };
-            let degrees = (q.0 - s.0).abs().atan2(q.1 - s.1).to_degrees();
-            assert!(
-                (degrees / 15.0 - (degrees / 15.0).round()).abs() < 0.05,
-                "{degrees}"
-            );
             let tip = out.nodes[2].1 - out.along[2] / 2.0;
-            let at = q.0 + (tip - q.1) * (q.0 - s.0) / (q.1 - s.1);
-            assert!((at - out.nodes[2].0).abs() < 0.05, "{p:?}");
+            at.push(q.0 + (tip - q.1) * (q.0 - s.0) / (q.1 - s.1) - out.nodes[2].0);
         }
+        at.sort_by(f64::total_cmp);
+        assert!(
+            (at[0] + 10.0).abs() < 0.05 && (at[1] - 10.0).abs() < 0.05,
+            "{at:?}"
+        );
     }
 
     #[test]
@@ -3627,6 +4576,7 @@ mod tests {
                 label: Some((30.0, 14.0)),
                 heads: (0.0, 0.0),
                 look: 0,
+                said: 0,
                 minor: false,
             }],
             groups: Vec::new(),
@@ -3659,6 +4609,7 @@ mod tests {
                     label: Some((30.0, 14.0)),
                     heads: (0.0, 9.0),
                     look: 0,
+                    said: 0,
                     minor: false,
                 },
             ],
@@ -3691,6 +4642,7 @@ mod tests {
                     label: Some((30.0, 14.0)),
                     heads: (0.0, 9.0),
                     look: 0,
+                    said: 0,
                     minor: false,
                 },
             ],

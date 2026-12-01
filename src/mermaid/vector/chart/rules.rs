@@ -104,14 +104,12 @@ fn rule_list() -> Vec<(&'static str, Take)> {
         ),
         (
             "D9",
-            Not(
-                "a choice the plan still has to fix: when a multiple of 15 degrees reaches the middle",
-            ),
+            Not("a choice the plan still has to fix: when an edge alone keeps the middle"),
         ),
         ("D10", Dropped),
         (
             "D11",
-            Not("a choice the plan still has to fix: when a multiple of 15 degrees fits"),
+            Not("a choice the plan still has to fix: when the sources face the ports"),
         ),
         (
             "D12",
@@ -169,24 +167,24 @@ fn rule_list() -> Vec<(&'static str, Take)> {
         ),
         (
             "P3",
-            Not("a choice the plan still has to fix: when a multiple of 15 degrees fits"),
-        ),
-        (
-            "P4",
-            Not("a choice the plan still has to fix: which fans keep a multiple of 15 degrees"),
-        ),
-        (
-            "P5",
             Not("a choice the plan still has to fix: where the label of a diagonal sits"),
         ),
-        ("P6", Check(p6)),
+        ("P4", Check(p4)),
+        (
+            "P5",
+            Not("tested on its diagram: a_gap_gives_back_the_room_its_routes_do_not_use"),
+        ),
+        (
+            "P6",
+            Not("no geometric test: it compares 2 orders of the layout"),
+        ),
         (
             "P7",
             Not("no geometric test: it compares 2 orders of the layout"),
         ),
         (
             "P8",
-            Not("no geometric test: it compares 2 orders of the layout"),
+            Not("tested on its diagram: of_2_orders_as_good_the_one_with_shorter_edges_wins"),
         ),
         ("P9", Not("counted under L1")),
         (
@@ -1694,13 +1692,13 @@ fn run_length(lines: &[(P, P)], heading: Option<P>) -> f64 {
         .sum()
 }
 
-/// P6: each step whose room along the flow cannot hold its 2 corners and a run of `MIN_RUN`
+/// P4: each step whose room along the flow cannot hold its 2 corners and a run of `MIN_RUN`
 /// before and after them.
 ///
 /// The room of a step is the length along the flow between the bound before its run before and
 /// the bound after its run after: an end of the edge, its head taken off, a cut at a label, or
 /// another curve.
-fn p6(s: &Sketch) -> Vec<Found> {
+fn p4(s: &Sketch) -> Vec<Found> {
     let horizontal = s.flow.direction.horizontal();
     let least = 2.0 * layered::rule::CORNER + 2.0 * layered::MIN_RUN;
     let mut out = Vec::new();
@@ -1756,7 +1754,7 @@ fn p6(s: &Sketch) -> Vec<Found> {
             let room = (along(horizontal, to) - along(horizontal, from)).abs() - tail - head;
             if room < least - EXACT {
                 out.push(found(
-                    "P6",
+                    "P4",
                     format!(
                         "{}: a step with {room:.1} of room along the flow, {least:.1} needed",
                         edge_name(&s.flow, s.laid[k])
@@ -2426,7 +2424,7 @@ fn the_new_engine_keeps_its_crossings_corners_runs_steps_squares_and_labels_on_e
             d1(&s),
             d3(&s),
             p1(&s),
-            p6(&s),
+            p4(&s),
             d16(&s),
             strays(&s),
             d18(&s),

@@ -1203,6 +1203,7 @@ pub(super) fn route(g: &Graph, lay: &Layout, placed: &Placed) -> (Output, Vec<Fa
         along,
         lo: shape.iter().map(|s| s.lo).collect(),
         main: g.main.clone(),
+        cramped: Vec::new(),
         titles: titles
             .into_iter()
             .map(|t| t.map(|t| t.unwrap_or_else(|r| r.0)))

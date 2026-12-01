@@ -100,7 +100,7 @@ fn best_order(input: &Input, push: Option<usize>) -> Option<(Output, Score)> {
         edge_items,
         candidates,
         ..
-    } = layered::orders(input, push)?;
+    } = layered::orders(input, push, false)?;
     let graph = Graph {
         input,
         back,

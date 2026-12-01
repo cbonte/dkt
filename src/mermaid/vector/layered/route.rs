@@ -12,7 +12,7 @@ pub(super) struct Router<'a> {
     pub(super) back: &'a Vec<bool>,
     /// Whether each edge carries the main path.
     pub(super) main: &'a Vec<bool>,
-    /// The nodes whose long arrivals end as diagonals at multiples of 15 degrees.
+    /// The nodes whose long arrivals end as diagonals.
     pub(super) finish: &'a Vec<bool>,
     pub(super) node_item: &'a Vec<usize>,
     pub(super) ends: &'a Vec<Vec<(usize, bool)>>,
@@ -26,6 +26,9 @@ pub(super) struct Router<'a> {
     pub(super) zone: &'a dyn Fn(usize) -> (f64, f64),
     /// Where an end of an edge aims across.
     pub(super) aim: &'a dyn Fn(usize, bool) -> f64,
+    /// Filled with the nodes whose arrivals with labels stay square for lack of room between
+    /// the labels.
+    pub(super) cramped: &'a std::cell::RefCell<Vec<usize>>,
 }
 
 impl Router<'_> {
@@ -59,6 +62,7 @@ impl Router<'_> {
             zone,
             aim: _,
             finish,
+            cramped,
         } = *self;
         let mut x = x.to_vec();
         let mut side_out = side_out.to_vec();
@@ -267,14 +271,45 @@ impl Router<'_> {
         // runs straight, when its side leaves room for it: the ports keep their order and 1 gap
         // between them, and stay in the reach of the side.
         let hard = |i: usize| lay.items[i].label || band[lay.items[i].rank] > 0.0;
+        // The ports of a side stand at equal intervals along it, a port alone at its middle.
+        // A port off a fan leaves that place only for its edge to run straight.
+        // A decision keeps its vertices, and arrivals that share a lane share the middle.
+        let decision = |w: usize| input.nodes[w].outline == Outline::Diamond;
+        let even: std::collections::BTreeSet<(usize, bool)> = (0..edge_items.len())
+            .filter(|&e| flat[e].is_none() && !back[e])
+            .flat_map(|e| {
+                let (u, v) = oriented[e];
+                let out = side_out[e].is_none() && !decision(u);
+                let into = side_in[e].is_none() && !decision(v) && !lay.shares(node_item[v]);
+                [(out, (e, true)), (into, (e, false))]
+            })
+            .filter_map(|(on, end)| on.then_some(end))
+            .collect();
+        // The ends of a fan never leave their places.
+        let fan: std::collections::BTreeSet<(usize, bool)> = even
+            .iter()
+            .copied()
+            .filter(|&(e, leaving)| {
+                let (u, v) = oriented[e];
+                if leaving {
+                    lay.merges(node_item[u], false)
+                } else {
+                    lay.merges(node_item[v], true)
+                }
+            })
+            .collect();
         // The moves that bring the port of `e` at its upper or lower node to `to`: the ports
         // beyond it on its side give way when their edges do not run straight yet.
-        let shift = |port: &[(f64, f64)],
-                     fixed: &std::collections::BTreeSet<(usize, bool)>,
-                     e: usize,
-                     leaving: bool,
-                     to: f64|
+        // A port keeps its place in the even spread of its side, unless `free`: then it moves so
+        // that its edge runs straight.
+        let shift_as = |port: &[(f64, f64)],
+                        fixed: &std::collections::BTreeSet<(usize, bool)>,
+                        e: usize,
+                        leaving: bool,
+                        to: f64,
+                        free: bool|
          -> Option<Vec<(usize, f64)>> {
+            let even = |end: &(usize, bool)| fan.contains(end) || !free && even.contains(end);
             let v = if leaving {
                 oriented[e].0
             } else {
@@ -294,7 +329,7 @@ impl Router<'_> {
                 })
                 .map(|&(f, _)| f)
                 .collect();
-            if to.abs() > room + 1e-6 {
+            if to.abs() > room + 1e-6 || even(&(e, leaving)) && (to - of(e)).abs() > 0.05 {
                 return None;
             }
             side.sort_by(|&f, &g| of(f).total_cmp(&of(g)).then(f.cmp(&g)));
@@ -304,7 +339,9 @@ impl Router<'_> {
             let mut at = to;
             for &f in &side[k + 1..] {
                 let want = of(f).max(at + MIN_GAP);
-                if want > of(f) + 0.05 && (fixed.contains(&(f, leaving)) || want > room) {
+                if want > of(f) + 0.05
+                    && (fixed.contains(&(f, leaving)) || even(&(f, leaving)) || want > room)
+                {
                     return None;
                 }
                 moves.push((f, want));
@@ -313,7 +350,9 @@ impl Router<'_> {
             at = to;
             for &f in side[..k].iter().rev() {
                 let want = of(f).min(at - MIN_GAP);
-                if want < of(f) - 0.05 && (fixed.contains(&(f, leaving)) || want < -room) {
+                if want < of(f) - 0.05
+                    && (fixed.contains(&(f, leaving)) || even(&(f, leaving)) || want < -room)
+                {
                     return None;
                 }
                 moves.push((f, want));
@@ -321,6 +360,16 @@ impl Router<'_> {
             }
             Some(moves)
         };
+        let shift = |port: &[(f64, f64)],
+                     fixed: &std::collections::BTreeSet<(usize, bool)>,
+                     e: usize,
+                     leaving: bool,
+                     to: f64| shift_as(port, fixed, e, leaving, to, false);
+        let slide = |port: &[(f64, f64)],
+                     fixed: &std::collections::BTreeSet<(usize, bool)>,
+                     e: usize,
+                     leaving: bool,
+                     to: f64| shift_as(port, fixed, e, leaving, to, true);
         let apply = |port: &mut [(f64, f64)], moves: &[(usize, f64)], leaving: bool| {
             for &(f, to) in moves {
                 if leaving {
@@ -404,12 +453,12 @@ impl Router<'_> {
                         } else if held {
                             None
                         } else {
-                            shift(&port, &fixed, e, true, c - xu)
+                            slide(&port, &fixed, e, true, c - xu)
                         };
                         let end = if (c - b).abs() < 0.05 {
                             Some(Vec::new())
                         } else {
-                            shift(&port, &fixed, e, false, c - xv)
+                            slide(&port, &fixed, e, false, c - xv)
                         };
                         let lane = lane_now
                             .is_none_or(|l| (l - c).abs() < 0.05 || lane_fits(&x, e, inner, c));
@@ -439,7 +488,7 @@ impl Router<'_> {
                     };
                     let to = next(&port, &x, e, leaving);
                     if (to - now).abs() > 0.05
-                        && let Some(moves) = shift(&port, &fixed, e, leaving, to - centre)
+                        && let Some(moves) = slide(&port, &fixed, e, leaving, to - centre)
                     {
                         apply(&mut port, &moves, leaving);
                         fixed.insert((e, leaving));
@@ -485,6 +534,7 @@ impl Router<'_> {
                             && (same_kind(input, main, back, e, f)
                                 || vertex
                                     && input.edges[e].look == input.edges[f].look
+                                    && input.edges[e].said == input.edges[f].said
                                     && back[e] == back[f])
                     })
                     .filter(|&f| straight(&port, f))
@@ -522,11 +572,9 @@ impl Router<'_> {
                 joined.insert(e);
             }
         }
-        let before = port.clone();
         // A fan that leaves a node is square when one of its edges must step: a side, or a
         // target whose arrivals share a lane or a port.
-        // Its edges then all step from 1 start: the port of its edge that runs straight, else
-        // the middle of the side.
+        // Its edges then all step from their own ports.
         let mut square_fans = std::collections::BTreeSet::new();
         for (u, at) in ends.iter().enumerate() {
             if !lay.merges(node_item[u], false) {
@@ -547,22 +595,10 @@ impl Router<'_> {
                 continue;
             }
             square_fans.insert(u);
-            let xu = x[node_item[u]];
-            let start = fan
-                .iter()
-                .copied()
-                .filter(|&f| side_out[f].is_none())
-                .find(|&f| (x[node_item[oriented[f].1]] + port[f].1 - xu - port[f].0).abs() < 0.05)
-                .map_or(0.0, |f| port[f].0);
-            for &f in fan.iter().filter(|&&f| side_out[f].is_none()) {
-                port[f].0 = start;
-                fixed.insert((f, true));
-            }
         }
         // A step between 2 neighbouring ranks of nodes too short across for 2 corners and a run,
-        // or cramped along the flow, becomes a straight diagonal.
-        // Its ports move so that the line between them lies at the smallest multiple of 15
-        // degrees they can reach, the side order and gaps kept.
+        // or cramped along the flow, becomes a straight diagonal between its ports.
+        // A port moves only to make the edge straight, the side order and gaps kept.
         for e in (0..edge_items.len()).filter(|&e| flat[e].is_none()) {
             let list = &edge_items[e];
             if list.len() != 3 || side_out[e].is_some() || side_in[e].is_some() {
@@ -576,12 +612,19 @@ impl Router<'_> {
                 fixed.insert((e, false));
                 continue;
             }
+            // An arrival of the fan of a decision reaches its own place on a face.
+            let decision = lay.decision_fan(node_item[v]);
+            if let Some(k) = decision.iter().position(|&(d, _)| d == list[1]) {
+                port[e].1 = Layout::face_port(decision.len(), k, input.nodes[v].lo);
+                fixed.insert((e, true));
+                fixed.insert((e, false));
+                continue;
+            }
             // Arrivals that share a lane or a port keep square steps into it.
             if lay.shares(node_item[v]) || joined.contains(&e) || square_fans.contains(&u) {
                 continue;
             }
             let (xu, xv) = (x[node_item[u]], x[node_item[v]]);
-            let (nu, nv) = (&input.nodes[u], &input.nodes[v]);
             let offset = xv + port[e].1 - xu - port[e].0;
             // A forward step without a label is cramped when the gaps it turns in cannot hold 2
             // corners, 2 runs and its heads.
@@ -591,66 +634,21 @@ impl Router<'_> {
                 && !lay.items[mid].label
                 && height < 2.0 * CORNER + 2.0 * MIN_RUN + heads[e].0 + heads[e].1;
             // The edges of a fan between 2 neighbouring ranks are straight or diagonal.
-            let fan =
-                !back[e] && (lay.merges(node_item[u], false) || lay.merges(node_item[v], true));
+            let fan = !back[e]
+                && (lay.merges(node_item[u], false)
+                    || lay.merges(node_item[v], true)
+                    || !lay.decision_fan(node_item[v]).is_empty());
             if offset.abs() < 0.05 || offset.abs() >= 2.0 * CORNER + MIN_RUN && !cramped && !fan {
                 continue;
             }
-            // The distance along the flow between the 2 ports.
-            let along = |a: f64, b: f64| {
-                nodes[v].1
-                    - reach(nv.outline, 2.0 * nv.lo, along_of[v], b)
-                    - nodes[u].1
-                    - reach(nu.outline, 2.0 * nu.lo, along_of[u], a)
-            };
             let sign = offset.signum();
             let mut done = false;
-            // A fan that leaves a node starts from 1 point: the port of its edge that runs
-            // straight, else the middle of the side, when the diagonals reach their targets
-            // from there.
-            // An arrival alone on its side takes first the angle that ends at its middle.
-            let lone = ends[v]
-                .iter()
-                .filter(|&&(f, lower)| !lower && side_in[f].is_none())
-                .count()
-                == 1;
-            let shared = lay.merges(node_item[u], false).then(|| {
-                ends[u]
-                    .iter()
-                    .filter(|&&(f, lower)| lower && f != e && side_out[f].is_none())
-                    .map(|&(f, _)| f)
-                    .find(|&f| {
-                        (x[node_item[oriented[f].1]] + port[f].1 - xu - port[f].0).abs() < 0.05
-                    })
-                    .map_or(0.0, |f| port[f].0)
-            });
-            if let Some(start) = shared {
-                let saved = port[e].0;
-                port[e].0 = start;
-                let lower = |k: usize| {
-                    let tan = (k as f64 * 15.0).to_radians().tan();
-                    let mut b = port[e].1;
-                    for _ in 0..2 {
-                        b = xu + start + along(start, b) * tan * sign - xv;
-                    }
-                    b
-                };
-                let mut steps: Vec<f64> = (1..=(FLATTEST / 15.0) as usize).map(lower).collect();
-                if lone {
-                    steps.sort_by_key(|&b| b.abs() >= 0.05);
-                }
-                for b in steps {
-                    if let Some(moves) = shift(&port, &fixed, e, false, b) {
-                        apply(&mut port, &moves, false);
-                        fixed.insert((e, true));
-                        fixed.insert((e, false));
-                        done = true;
-                        break;
-                    }
-                }
-                if !done {
-                    port[e].0 = saved;
-                }
+            // An edge of a fan that leaves a node keeps its own port at its source, and its
+            // diagonal moves the port at its target.
+            if even.contains(&(e, true)) {
+                fixed.insert((e, true));
+                fixed.insert((e, false));
+                done = true;
             }
             // An arrival alone on its side keeps the middle: its upper port moves first.
             let arrivals: Vec<usize> = ends[v]
@@ -659,41 +657,19 @@ impl Router<'_> {
                 .map(|&(f, _)| f)
                 .collect();
             let alone = arrivals.len() == 1;
-            // The arrivals of a fan that none reaches straight share the middle of the side.
-            let middle = !done
-                && arrivals.len() == 2
-                && lay.merges(node_item[v], true)
-                && arrivals.iter().all(|&f| {
-                    (x[node_item[oriented[f].0]] + port[f].0 - xv - port[f].1).abs() >= 0.05
-                });
-            let saved = port[e].1;
-            if middle {
-                port[e].1 = 0.0;
-            }
-            let order: &[bool] = if middle {
-                &[true]
-            } else if alone {
+            let order: &[bool] = if alone {
                 &[true, false]
             } else {
                 &[false, true]
             };
-            let first = if done { usize::MAX } else { 1 };
-            for k in first..=(FLATTEST / 15.0) as usize {
-                let tan = (k as f64 * 15.0).to_radians().tan();
-                // The upper port stays and the lower one moves, then the other way.
+            // The upper port stays and the lower one moves in line with it, then the other way.
+            if !done {
                 for &leaving in order {
-                    let (mut a, mut b) = (port[e].0, port[e].1);
-                    // Once at the current ports, once at the moved one: an outline may meet the
-                    // flow nearer its centre off the middle of its side.
-                    for _ in 0..2 {
-                        let d = along(a, b) * tan * sign;
-                        if leaving {
-                            a = xv + b - d - xu;
-                        } else {
-                            b = xu + a + d - xv;
-                        }
-                    }
-                    let (end, to) = if leaving { (true, a) } else { (false, b) };
+                    let (end, to) = if leaving {
+                        (true, xv + port[e].1 - xu)
+                    } else {
+                        (false, xu + port[e].0 - xv)
+                    };
                     if let Some(moves) = shift(&port, &fixed, e, end, to) {
                         apply(&mut port, &moves, end);
                         fixed.insert((e, true));
@@ -702,12 +678,6 @@ impl Router<'_> {
                         break;
                     }
                 }
-                if done {
-                    break;
-                }
-            }
-            if middle && !done {
-                port[e].1 = saved;
             }
             // A step that no diagonal fits makes room for 2 whole corners and a run: its lower
             // port moves out, else its upper one.
@@ -726,71 +696,9 @@ impl Router<'_> {
                 }
             }
         }
-        // A fan crowds its side when 2 of its heads meet or a diagonal is steeper than
-        // `STEEPEST_FAN`, except 2 arrivals that share the middle.
-        // Its arrivals then leave their sources at their first ports and step into 1 shared run
-        // that ends at the middle of the side.
-        for (v, at) in ends.iter().enumerate() {
-            if !lay.merges(node_item[v], true) || lay.shares(node_item[v]) {
-                continue;
-            }
-            let fan: Vec<usize> = at
-                .iter()
-                .filter(|&&(f, lower)| !lower && side_in[f].is_none() && !back[f])
-                .map(|&(f, _)| f)
-                .collect();
-            let nv = &input.nodes[v];
-            let xv = x[node_item[v]];
-            let middle = fan.len() == 2 && fan.iter().all(|&f| port[f].1.abs() < 0.05);
-            if middle {
-                continue;
-            }
-            // A diagonal is steep from the port of its source before the diagonals moved it.
-            let steep = fan.iter().any(|&f| {
-                let u = oriented[f].0;
-                let nu = &input.nodes[u];
-                let a = before[f].0;
-                let start = nodes[u].1 + reach(nu.outline, 2.0 * nu.lo, along_of[u], a);
-                let stop = nodes[v].1 - reach(nv.outline, 2.0 * nv.lo, along_of[v], port[f].1);
-                let dx = x[node_item[u]] + a - xv - port[f].1;
-                dx.abs().atan2(stop - start).to_degrees() > STEEPEST_FAN + 0.5
-            });
-            let stacked = fan.len() > 2
-                && fan.iter().enumerate().any(|(k, &f)| {
-                    fan[k + 1..]
-                        .iter()
-                        .any(|&g| (port[f].1 - port[g].1).abs() < 0.05)
-                });
-            // An arrival of a fan of more than 2 without labels that no diagonal at a multiple of
-            // 15 degrees reaches would step square beside the diagonals of the others.
-            let labelled = fan.iter().any(|&f| lay.items[edge_items[f][1]].label);
-            let skewed = fan.len() > 2
-                && !labelled
-                && fan.iter().any(|&f| {
-                    let u = oriented[f].0;
-                    let nu = &input.nodes[u];
-                    let start = nodes[u].1 + reach(nu.outline, 2.0 * nu.lo, along_of[u], port[f].0);
-                    let stop = nodes[v].1 - reach(nv.outline, 2.0 * nv.lo, along_of[v], port[f].1);
-                    let dx = x[node_item[u]] + port[f].0 - xv - port[f].1;
-                    let steps = dx.abs().atan2(stop - start).to_degrees() / 15.0;
-                    dx.abs() >= 0.05
-                        && ((steps - steps.round()).abs() * 15.0 > 0.5
-                            || steps.round() * 15.0 > FLATTEST + 0.5)
-                });
-            if !steep && !stacked && !skewed {
-                continue;
-            }
-            for &f in &fan {
-                port[f] = (before[f].0, 0.0);
-                fixed.remove(&(f, true));
-                fixed.remove(&(f, false));
-            }
-        }
         // Diagonals of one kind that converge on a side along the flow merge: each bends with a
         // rounded corner into one run along the flow, which ends in one head.
-        // The run keeps `MIN_RUN` beside the head, and each diagonal lies at the smallest
-        // multiple of 15 degrees its source port reaches.
-        // An edge already drawn as a diagonal of its own merges only at an angle no steeper.
+        // The run keeps `MIN_RUN` beside the head.
         let mut merge: Vec<Option<f64>> = vec![None; input.edges.len()];
         for (v, at) in ends.iter().enumerate() {
             if lay.merges(node_item[v], true) {
@@ -833,55 +741,23 @@ impl Router<'_> {
                     .map_or(0.0, |f| port[f].1);
                 let nv = &input.nodes[v];
                 let end = nodes[v].1 - reach(nv.outline, 2.0 * nv.lo, along_of[v], to);
-                let mut moves: Vec<(usize, f64, f64)> = Vec::new();
+                // Each diagonal leaves its port where it stands and bends into the shared run.
+                let mut angles: Vec<(usize, f64)> = Vec::new();
                 for &f in group.iter().filter(|&&f| diagonal(f)) {
                     let u = oriented[f].0;
                     let nu = &input.nodes[u];
-                    let xu = x[node_item[u]];
-                    let sign = (xv + to - source(f)).signum();
-                    // The angle of the edge as a diagonal of its own, when it is one.
-                    let own = {
-                        let b = port[f].1;
-                        let start =
-                            nodes[u].1 + reach(nu.outline, 2.0 * nu.lo, along_of[u], port[f].0);
-                        let stop = nodes[v].1 - reach(nv.outline, 2.0 * nv.lo, along_of[v], b);
-                        let degrees = (xv + b - source(f)).abs().atan2(stop - start).to_degrees();
-                        let on_step = (degrees / 15.0 - (degrees / 15.0).round()).abs() < 0.05;
-                        if on_step { degrees } else { f64::INFINITY }
-                    };
-                    let fit = (1..=(FLATTEST / 15.0) as usize).find_map(|k| {
-                        // A merge never takes a steeper angle than the diagonal of its own.
-                        if k as f64 * 15.0 > own + 0.5 {
-                            return None;
-                        }
-                        let angle = (k as f64 * 15.0).to_radians();
-                        let tangent = CORNER * (angle / 2.0).tan();
-                        let shared = tangent + MIN_RUN + heads[f].1;
-                        let mut a = port[f].0;
-                        // Once at the current port, once at the moved one.
-                        for _ in 0..2 {
-                            let start = nodes[u].1 + reach(nu.outline, 2.0 * nu.lo, along_of[u], a);
-                            let along = end - shared - start;
-                            if along <= 0.0 {
-                                return None;
-                            }
-                            a = xv + to - sign * along * angle.tan() - xu;
-                        }
-                        shift(&port, &fixed, f, true, a).map(|_| (a, angle))
-                    });
-                    let Some((a, angle)) = fit else {
-                        moves.clear();
+                    let start = nodes[u].1 + reach(nu.outline, 2.0 * nu.lo, along_of[u], port[f].0);
+                    let room = end - MIN_RUN - heads[f].1 - start;
+                    let Some(angle) = steepest_turn((xv + to - source(f)).abs(), room) else {
+                        angles.clear();
                         break;
                     };
-                    moves.push((f, a, angle));
+                    angles.push((f, angle));
                 }
-                if moves.is_empty() {
+                if angles.is_empty() {
                     continue;
                 }
-                for &(f, a, angle) in &moves {
-                    if let Some(m) = shift(&port, &fixed, f, true, a) {
-                        apply(&mut port, &m, true);
-                    }
+                for &(f, angle) in &angles {
                     port[f].1 = to;
                     merge[f] = Some(angle);
                     fixed.insert((f, true));
@@ -905,18 +781,51 @@ impl Router<'_> {
             labels = Vec::with_capacity(input.edges.len());
             for (e, list) in edge_items.iter().enumerate() {
                 let (u, v) = oriented[e];
+                // The edge of a side branch and an edge back between the same 2 nodes run
+                // parallel, on either side of the centre.
+                let pair = |f: usize| {
+                    let (a, b) = (input.edges[f].from, input.edges[f].to);
+                    (a.min(b), a.max(b))
+                };
+                let twin = (0..input.edges.len()).find(|&g| {
+                    g != e && pair(g) == pair(e) && (flat[g].is_some() || flat[e].is_some())
+                });
+                let shift = |a: usize, b: usize| twin_shift(input, a, b);
+                if let (Some(g), None) = (twin, flat[e]) {
+                    // The edge back beside a side branch, from the branch to its parent.
+                    let (s, t) = (input.edges[e].from, input.edges[e].to);
+                    let sign = if nodes[t].0 > nodes[s].0 { 1.0 } else { -1.0 };
+                    let y = nodes[t].1 + shift(s, t);
+                    let from = nodes[s].0 + sign * input.nodes[s].lo;
+                    let to =
+                        nodes[t].0 - sign * side_across(&input.nodes[t], along_of[t], shift(s, t));
+                    let mut segs = vec![Seg::Move((from, y))];
+                    let mut label = None;
+                    if let Some((across, _)) = input.edges[e].label {
+                        let mid = (from + to) / 2.0;
+                        segs.push(Seg::Line((mid - sign * across / 2.0, y)));
+                        segs.push(Seg::Move((mid + sign * across / 2.0, y)));
+                        label = Some((mid, y));
+                    }
+                    segs.push(Seg::Line((to, y)));
+                    let _ = g;
+                    edges.push(clean(segs));
+                    labels.push(label);
+                    continue;
+                }
                 if flat[e].is_some() {
                     // A side branch: straight across from the side of its parent to the facing side
                     // of the branch, the label on the line.
                     let sign = if nodes[v].0 > nodes[u].0 { 1.0 } else { -1.0 };
-                    let y = nodes[u].1;
-                    let from = nodes[u].0 + sign * side_across(&input.nodes[u], along_of[u], 0.0);
+                    let dy = twin.map_or(0.0, |_| shift(u, v));
+                    let y = nodes[u].1 - dy;
+                    let from = nodes[u].0 + sign * side_across(&input.nodes[u], along_of[u], dy);
                     let to = nodes[v].0 - sign * input.nodes[v].lo;
                     let mut segs = vec![Seg::Move((from, y))];
                     let mut label = None;
                     if let Some((across, _)) = input.edges[e].label {
                         // The label sits between the borders of the groups that hold one end
-                        // alone, else between the 2 ends.
+                        // alone when it fits there, else between the 2 ends.
                         let (cu, cv) = (lay.chain_of(list[0]), lay.chain_of(list[1]));
                         let facing = |chain: &[usize], other: &[usize], right: bool, end: f64| {
                             chain
@@ -928,8 +837,13 @@ impl Router<'_> {
                         };
                         let a = facing(cu, cv, sign > 0.0, from);
                         let b = facing(cv, cu, sign < 0.0, to);
-                        let mid = (a + b) / 2.0;
                         let cut = across / 2.0;
+                        // A label that the borders leave no room for sits between the 2 ends.
+                        let mid = if (b - a).abs() >= across {
+                            (a + b) / 2.0
+                        } else {
+                            (from + to) / 2.0
+                        };
                         segs.push(Seg::Line((mid - sign * cut, y)));
                         segs.push(Seg::Move((mid + sign * cut, y)));
                         label = Some((mid, y));
@@ -1057,16 +971,17 @@ impl Router<'_> {
                     } else {
                         pos[r] - band[r] / 2.0
                     };
-                    // A long arrival at a finished node may end as a diagonal at a multiple of
-                    // 15 degrees, joined to its lane by a rounded corner.
+                    // A long arrival at a finished node may end as a diagonal, joined to its lane
+                    // by a rounded corner.
+                    // The diagonal is the steepest whose corner starts where the lane enters the
+                    // last gap, no flatter than `FLATTEST`.
                     if last && finish[v] && (target_x - at.0).abs() >= 0.05 {
                         let dx = target_x - at.0;
-                        let fit = (1..=(FLATTEST / 15.0) as usize).find_map(|k| {
-                            let angle = (k as f64 * 15.0).to_radians();
+                        let fit = steepest_turn(dx.abs(), end.1 - at.1).and_then(|angle| {
                             let tangent = CORNER * (angle / 2.0).tan();
                             let turn = end.1 - dx.abs() / angle.tan();
                             let diagonal = dx.abs() / angle.sin();
-                            (turn - tangent >= at.1 && diagonal - tangent >= heads[e].1 + MIN_RUN)
+                            (diagonal - tangent >= heads[e].1 + MIN_RUN)
                                 .then_some((angle, tangent, turn))
                         });
                         if let Some((angle, tangent, turn)) = fit {
@@ -1162,26 +1077,22 @@ impl Router<'_> {
                     diagonals.push((e, line, None));
                 }
                 // An edge between 2 neighbouring ranks of nodes runs as one straight diagonal when
-                // the line between its 2 ports lies at a multiple of 15 degrees, or at any angle no
-                // flatter than `FLATTEST`, and crosses no node, label nor other edge; else it stays
-                // square.
-                // The ports took a multiple of 15 degrees before, when one fits.
+                // the line between its 2 ports lies at any angle no flatter than `FLATTEST`, and
+                // crosses no node, label nor other edge; else it stays square.
+                // It lies across at most twice as far as `STEEPEST_FAN` reaches.
+                // An edge with an edge back between the same 2 nodes stays square beside it.
+                let twin = input.edges.iter().enumerate().any(|(f, g)| {
+                    f != e && g.from == input.edges[e].to && g.to == input.edges[e].from
+                });
                 if side_out[e].is_none()
                     && side_in[e].is_none()
                     && list.len() == 3
+                    && !twin
                     && !lay.shares(node_item[v])
                     && !joined.contains(&e)
                 {
                     let (dx, dy) = (end.0 - start.0, end.1 - start.1);
                     let angle = dx.abs().atan2(dy).to_degrees();
-                    let steps = (angle / 15.0).round();
-                    let on_step = (1.0..=FLATTEST / 15.0).contains(&steps)
-                        && (angle - steps * 15.0).abs() < 0.5;
-                    // An edge of a fan that leaves a node, and an edge of a fan without labels
-                    // into a node, keep a multiple of 15 degrees.
-                    let free = !lay.merges(node_item[u], false)
-                        && (lay.items[list[1]].label
-                            || !(lay.merges(node_item[v], true) && !lay.shares(node_item[v])));
                     let clear = (0..lay.items.len()).all(|j| {
                         let item = &lay.items[j];
                         let near = item.rank + 1 >= rank[u] && item.rank <= rank[v];
@@ -1204,8 +1115,8 @@ impl Router<'_> {
                     });
                     if dx.abs() >= 0.5
                         && dy > 0.0
-                        && (on_step
-                            || free && angle <= FLATTEST + 0.5
+                        && (angle <= FLATTEST + 0.5
+                            && dx.abs() <= 2.0 * dy * STEEPEST_FAN.to_radians().tan() + 0.5
                             || lay.centred.borrow().contains(&u))
                         && clear
                     {
@@ -1237,7 +1148,8 @@ impl Router<'_> {
             }
             // Each diagonal takes the place of its square route when it crosses no more edges
             // than that route.
-            // An edge of a decision is a diagonal only when every edge of the decision is one.
+            // An edge of a decision is a diagonal only when every edge of the decision is one, or
+            // straight.
             let count = |path: &[Seg], e: usize, edges: &[Vec<Seg>]| -> usize {
                 let mine = polylines(path);
                 edges
@@ -1256,27 +1168,124 @@ impl Router<'_> {
                     })
                     .sum()
             };
+            // The other edges count as they would be drawn: as their diagonals when they have
+            // one.
+            let mut likely = edges.clone();
+            for (f, line, _) in &diagonals {
+                likely[*f] = line.clone();
+            }
             let mut taken: Vec<(usize, Vec<Seg>, Option<P>)> = std::mem::take(&mut diagonals)
                 .into_iter()
-                // A diagonal off the multiples of 15 degrees crosses no edge.
                 .filter(|(e, line, _)| {
-                    let crossed = count(line, *e, &edges);
+                    let crossed = count(line, *e, &edges).min(count(line, *e, &likely));
                     crossed <= count(&edges[*e], *e, &edges)
-                        && (crossed == 0 || off_step(line) < 0.5)
                 })
                 .collect();
+            // The label of a diagonal that meets another label or a node at the middle, or that
+            // another diagonal passes nearer than half an edge gap, slides along its diagonal to
+            // the nearest place where it is clear.
+            // A label that slides may free the place another one needs: the labels slide again
+            // until none moves.
+            for _ in 0..taken.len() {
+                let mut moved = false;
+                for k in 0..taken.len() {
+                    let e = taken[k].0;
+                    let (Some(mid), Some((a, l))) = (taken[k].2, input.edges[e].label) else {
+                        continue;
+                    };
+                    if back[e] || edge_items[e].len() != 3 {
+                        continue;
+                    }
+                    let points: Vec<P> = polylines(&taken[k].1).concat();
+                    let (Some(&start), Some(&end)) = (points.first(), points.last()) else {
+                        continue;
+                    };
+                    let others: Vec<[f64; 4]> = (0..edges.len())
+                        .filter(|&f| f != e)
+                        .filter_map(|f| {
+                            let c = taken.iter().find(|t| t.0 == f).map_or(labels[f], |t| t.2)?;
+                            let (fa, fl) = input.edges[f].label?;
+                            Some([
+                                c.0 - fa / 2.0,
+                                c.1 - fl / 2.0,
+                                c.0 + fa / 2.0,
+                                c.1 + fl / 2.0,
+                            ])
+                        })
+                        .collect();
+                    let lines: Vec<Vec<P>> = taken
+                        .iter()
+                        .filter(|t| t.0 != e)
+                        .flat_map(|t| polylines(&t.1))
+                        .collect();
+                    let clear = |c: P| {
+                        let r = [c.0 - a / 2.0, c.1 - l / 2.0, c.0 + a / 2.0, c.1 + l / 2.0];
+                        let pad = input.spacing.edge / 2.0;
+                        let off_lines = lines.iter().all(|run| {
+                            run.windows(2).all(|w| {
+                                (0..=12).all(|k| {
+                                    let t = f64::from(k) / 12.0;
+                                    let p = (
+                                        w[0].0 + (w[1].0 - w[0].0) * t,
+                                        w[0].1 + (w[1].1 - w[0].1) * t,
+                                    );
+                                    p.0 <= r[0] - pad
+                                        || p.0 >= r[2] + pad
+                                        || p.1 <= r[1] - pad
+                                        || p.1 >= r[3] + pad
+                                })
+                            })
+                        });
+                        let apart = |q: [f64; 4]| {
+                            r[2] <= q[0] || q[2] <= r[0] || r[3] <= q[1] || q[3] <= r[1]
+                        };
+                        let off_nodes = (0..input.nodes.len()).all(|w| {
+                            let (c, node) = (nodes[w], &input.nodes[w]);
+                            apart([
+                                c.0 - node.lo,
+                                c.1 - along_of[w] / 2.0,
+                                c.0 + node.hi,
+                                c.1 + along_of[w] / 2.0,
+                            ])
+                        });
+                        others.iter().all(|&q| apart(q)) && off_nodes && off_lines
+                    };
+                    if clear(mid) {
+                        continue;
+                    }
+                    let (dx, dy) = (end.0 - start.0, end.1 - start.1);
+                    let len = (dx * dx + dy * dy).sqrt().max(1e-9);
+                    let item = &lay.items[edge_items[e][1]];
+                    let cut = pill_reach((item.lo, item.along / 2.0), (dx / len, dy / len)) / len;
+                    let slid = (1..=8)
+                        .flat_map(|j| {
+                            let f = f64::from(j) * 0.025;
+                            [0.5 - f, 0.5 + f]
+                        })
+                        .filter(|&f| f - cut > 0.1 && f + cut < 0.9)
+                        .map(|f| (f, (start.0 + dx * f, start.1 + dy * f)))
+                        .find(|&(_, c)| clear(c));
+                    if let Some((f, c)) = slid {
+                        taken[k].1 = clean(vec![
+                            Seg::Move(start),
+                            Seg::Line((start.0 + dx * (f - cut), start.1 + dy * (f - cut))),
+                            Seg::Move((start.0 + dx * (f + cut), start.1 + dy * (f + cut))),
+                            Seg::Line(end),
+                        ]);
+                        taken[k].2 = Some(c);
+                        moved = true;
+                    }
+                }
+                if !moved {
+                    break;
+                }
+            }
             loop {
                 let decision = |w: usize| input.nodes[w].outline == Outline::Diamond;
                 let kept: Vec<usize> = taken.iter().map(|t| t.0).collect();
-                let square = |w: usize| {
-                    (0..edge_items.len()).any(|f| {
-                        let (a, b) = oriented[f];
-                        (a == w || b == w) && !kept.contains(&f)
-                    })
-                };
                 let before = taken.len();
-                // A fan that leaves a node is drawn with diagonals only when all of its edges
-                // are diagonals.
+                // A fan that leaves a node is drawn with diagonals only when all of its edges to
+                // the next rank of nodes are diagonals or straight.
                 let straight = |f: usize| {
                     let ends: Vec<f64> = edges[f]
                         .iter()
@@ -1288,27 +1297,26 @@ impl Router<'_> {
                     edges[f].iter().all(|s| !matches!(s, Seg::Curve(..)))
                         && ends.iter().all(|&a| (a - ends[0]).abs() < 0.05)
                 };
+                // A side branch leaves a decision free to take diagonals, and so does a straight
+                // edge when its sources stand around it.
+                let square = |w: usize| {
+                    (0..edge_items.len()).any(|f| {
+                        let (a, b) = oriented[f];
+                        (a == w || b == w)
+                            && !kept.contains(&f)
+                            && flat[f].is_none()
+                            && !(straight(f) && !lay.decision_fan(node_item[w]).is_empty())
+                    })
+                };
                 let fan_square = |w: usize| {
                     lay.merges(node_item[w], false)
                         && (0..edge_items.len()).any(|f| {
-                            oriented[f].0 == w && !back[f] && !kept.contains(&f) && !straight(f)
+                            oriented[f].0 == w
+                                && !back[f]
+                                && edge_items[f].len() == 3
+                                && !kept.contains(&f)
+                                && !straight(f)
                         })
-                };
-                // In a drawing with square turns, a fan into a node with a straight arrival draws
-                // its other arrivals square too.
-                // Edges with labels never merge: their arrivals are no such fan.
-                let squared = (0..edges.len()).any(|f| {
-                    !kept.contains(&f)
-                        && !straight(f)
-                        && edges[f].iter().any(|s| matches!(s, Seg::Curve(..)))
-                });
-                let fan_straight = |w: usize| {
-                    squared
-                        && lay.merges(node_item[w], true)
-                        && (0..edge_items.len())
-                            .all(|f| oriented[f].1 != w || !lay.items[edge_items[f][1]].label)
-                        && (0..edge_items.len())
-                            .any(|f| oriented[f].1 == w && !back[f] && straight(f))
                 };
                 // The box of the label of each edge, with `pad` around it: on its diagonal when
                 // the edge is one of `set`, else where its square route puts it.
@@ -1380,28 +1388,32 @@ impl Router<'_> {
                         .collect()
                 };
                 // Of the diagonals that meet a label, the one whose square route leaves the
-                // fewest others meeting a label gives way first, then the one furthest from a
-                // multiple of 15 degrees, then the later edge.
+                // fewest others meeting a label gives way first, then the later edge.
                 let all: Vec<usize> = taken.iter().map(|t| t.0).collect();
                 let blocked: Vec<usize> = meeting(&all)
                     .into_iter()
                     .map(|b| {
                         let rest: Vec<usize> = all.iter().copied().filter(|&f| f != b).collect();
-                        let line = &taken
-                            .iter()
-                            .find(|t| t.0 == b)
-                            .map_or(Vec::new(), |t| t.1.clone());
-                        (meeting(&rest).len(), off_step(line), b)
+                        (meeting(&rest).len(), b)
                     })
-                    .min_by(|x, y| x.0.cmp(&y.0).then(y.1.total_cmp(&x.1)).then(y.2.cmp(&x.2)))
-                    .map(|t| t.2)
+                    .min_by(|x, y| x.0.cmp(&y.0).then(y.1.cmp(&x.1)))
+                    .map(|t| t.1)
                     .into_iter()
                     .collect();
+                if pass == 1 {
+                    let mut cramped = cramped.borrow_mut();
+                    for &b in &blocked {
+                        let v = oriented[b].1;
+                        if !back[b] && input.edges[b].label.is_some() && !cramped.contains(&v) {
+                            cramped.push(v);
+                        }
+                    }
+                }
                 taken.retain(|(e, _, _)| {
                     let (a, b) = oriented[*e];
                     !(decision(a) && square(a)
                         || decision(b) && square(b)
-                        || !back[*e] && (fan_square(a) || fan_straight(b))
+                        || !back[*e] && fan_square(a)
                         || blocked.contains(e))
                 });
                 if taken.len() == before {
@@ -1748,16 +1760,19 @@ fn turns_of(segs: &[Seg]) -> usize {
     count
 }
 
-/// How far the line from the first to the last point of `line` lies from a multiple of 15
-/// degrees, in degrees.
-fn off_step(line: &[Seg]) -> f64 {
-    let point = |s: &Seg| match *s {
-        Seg::Move(p) | Seg::Line(p) | Seg::Curve(_, _, p) => p,
-    };
-    let (Some(a), Some(b)) = (line.first(), line.last()) else {
-        return 0.0;
-    };
-    let (a, b) = (point(a), point(b));
-    let degrees = (b.0 - a.0).abs().atan2((b.1 - a.1).abs()).to_degrees();
-    (degrees - (degrees / 15.0).round() * 15.0).abs()
+/// The steepest angle from the flow, in radians, of a diagonal that crosses `across` and,
+/// with a rounded corner of radius `CORNER` above it, fits in `room` along the flow.
+/// `None` when even a diagonal at `FLATTEST` does not fit.
+///
+/// With `t` the tangent of half the angle, the corner and the diagonal take
+/// `across * (1 - t * t) / (2 * t) + CORNER * t` along the flow.
+/// The steepest angle is the smallest root of that length equal to `room`.
+fn steepest_turn(across: f64, room: f64) -> Option<f64> {
+    let a = 2.0 * CORNER - across;
+    let disc = room * room - a * across;
+    if room <= 0.0 || disc < 0.0 {
+        return None;
+    }
+    let angle = 2.0 * (across / (room + disc.sqrt())).atan();
+    (angle <= FLATTEST.to_radians() + 1e-9).then_some(angle)
 }
