@@ -18,3 +18,5 @@ The theme `embed` writes none of these files.
 
 The links of `llms.txt` are full addresses when `base_url` has a host.  
 A partial build with `--only` does not write the files.
+
+To run dkt from a coding agent, see [Use dkt from an agent](../01-commands/12-agents.md).
