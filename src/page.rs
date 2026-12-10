@@ -200,6 +200,8 @@ pub struct Hooks<'a> {
     pub clip: Option<crate::narration::ClipHook<'a>>,
     /// Says what becomes of a link to a page that has conditions or that is removed.
     pub fate: Option<Fate<'a>>,
+    /// The levels that a table of contents tag lists, the defaults of `dkt toc` when none.
+    pub toc: Option<&'a crate::toc::TocOptions>,
 }
 
 /// Plain text of the events of an inline run, with breaks as spaces.
@@ -454,8 +456,10 @@ fn heading_links<'a>(events: &[Event<'a>], hooks: &Hooks<'_>) -> Vec<Event<'a>> 
 /// Renders `md` as a page, with the changes the hooks ask for.
 pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
     let rewrite = hooks.rewrite;
+    let defaults = crate::toc::TocOptions::default();
+    let md = crate::toc::expand(md, hooks.toc.unwrap_or(&defaults));
     let events: Vec<Event<'_>> =
-        Parser::new_ext(md, parser_options() | Options::ENABLE_MATH).collect();
+        Parser::new_ext(&md, parser_options() | Options::ENABLE_MATH).collect();
     let mut page = Page {
         widgets: inventory(&events),
         ..Page::default()
@@ -1092,6 +1096,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_table_of_contents_tag_becomes_a_list_of_links() {
+        let page = render("# T\n\n[TOC]\n\n## One\n\n### Deep\n", None);
+        assert!(page.content.contains("<li><a href=\"#one\">One</a>"));
+        assert!(page.content.contains("<li><a href=\"#deep\">Deep</a></li>"));
+        assert!(!page.content.contains("[TOC]"));
+    }
+
+    #[test]
     fn a_folder_holds_its_title_its_comments_and_its_metadata_only() {
         let folder =
             "---\nkey: v\n---\n<!-- site: page folder -->\n<!-- a note -->\n\n# Poc & *Design*\n";
@@ -1320,6 +1332,7 @@ mod tests {
                 rewrite: None,
                 clip: Some(&clip),
                 fate: None,
+                toc: None,
             },
         );
         let html = &page.content;

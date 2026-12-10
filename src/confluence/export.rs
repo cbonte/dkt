@@ -356,6 +356,7 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
     let mut layout = site::layout(config, render)?;
     let settings = super::settings::pages(config)?;
     let renamed = &settings.titles;
+    let toc = crate::toc::TocOptions::of(&crate::project::read(config)?.toc);
     let sentence = banner_sentence(&layout.language);
     for source in &mut layout.sources {
         if let Some(title) = renamed.get(&source.src) {
@@ -457,6 +458,7 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
             conditions: render.is_some(),
             headings: Some(&headings),
             tables: (settings.kind == Kind::Cloud).then_some(width.unwrap_or(Width::Fixed)),
+            toc: Some(&toc),
         };
         let mut rendered = render_in(&source.markdown, Some(&context));
         let mut top = String::new();
@@ -484,9 +486,6 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
             if let Some(body) = body {
                 top.push_str(&super::note(title.as_deref(), &body));
             }
-        }
-        if settings.toc && rendered.headings >= 2 {
-            top.push_str(super::TOC);
         }
         rendered.body = top + &rendered.body;
         for target in &rendered.unresolved {

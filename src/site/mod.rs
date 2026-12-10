@@ -1647,6 +1647,7 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
     refuse_unknown_keys(&text, &opts.config)?;
     let cfg: Config = toml::from_str(&text)
         .with_context(|| format!("cannot read the properties in {}", opts.config.display()))?;
+    let toc = crate::toc::TocOptions::of(&crate::project::read(&opts.config)?.toc);
     let root = opts
         .config
         .parent()
@@ -2481,6 +2482,7 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
                 rewrite: Some(&rewrite),
                 clip: Some(&clip),
                 fate: Some(&fate),
+                toc: Some(&toc),
             },
         );
         if let Some(problem) = page.problems.first() {
@@ -2706,6 +2708,7 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
                             rewrite: Some(&rewrite),
                             clip: Some(&clip),
                             fate: Some(&fate),
+                            toc: Some(&toc),
                         },
                     );
                     home_cited.extend(std::mem::take(&mut doc.citations).into_iter().map(

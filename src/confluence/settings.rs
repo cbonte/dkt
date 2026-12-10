@@ -77,9 +77,6 @@ pub struct Pages {
     /// The labels of every page.
     #[serde(default)]
     pub labels: Vec<String>,
-    /// Whether a page with 2 headings or more below its title starts with a table of contents.
-    #[serde(default)]
-    pub toc: bool,
     /// The address of the source of a page, where `{path}` stands for the path of its file.
     pub source: Option<String>,
     /// The title of the banner of a page, with its marks.
@@ -159,21 +156,20 @@ mod tests {
     }
 
     #[test]
-    fn the_pages_take_labels_a_table_of_contents_and_a_source() {
+    fn the_pages_take_labels_and_a_source() {
         let pages: Pages = toml::from_str::<Loose>(
-            "[confluence]\nlabels = [\"a\", \"b\"]\ntoc = true\nsource = \"https://e.org/{path}\"\n",
+            "[confluence]\nlabels = [\"a\", \"b\"]\nsource = \"https://e.org/{path}\"\n",
         )
         .unwrap()
         .confluence
         .unwrap();
         assert_eq!(pages.labels, ["a", "b"]);
-        assert!(pages.toc);
         assert_eq!(pages.source.as_deref(), Some("https://e.org/{path}"));
         let none: Pages = toml::from_str::<Loose>("[site]\ntitle = \"T\"\n")
             .unwrap()
             .confluence
             .unwrap_or_default();
-        assert!(none.labels.is_empty() && !none.toc && none.source.is_none());
+        assert!(none.labels.is_empty() && none.source.is_none());
         assert!(none.width.is_none());
     }
 

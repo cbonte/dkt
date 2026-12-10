@@ -27,7 +27,6 @@ The `[confluence]` table of the properties file says where the pages go.
 | `parent` | the identifier of the page or the folder the pages go under     |
 | `kind`   | `cloud`, or `datacenter` for Confluence Data Center             |
 | `labels` | the labels of every page                                        |
-| `toc`    | `true` puts a table of contents at the top of a page            |
 | `source` | the address of the source of a page, with `{path}` for its file |
 | `width`  | `full` or `fixed`, the width of every page on Confluence Cloud  |
 
@@ -139,10 +138,12 @@ A change of the widths changes the hash of the page.
 
 ### Top of a page
 
-| Order | Block                      | When                                                     |
-| ----- | -------------------------- | -------------------------------------------------------- |
-| 1     | a `note` macro, the banner | `source` or `banner` is set                              |
-| 2     | a `toc` macro              | `toc = true` and the page has 2 headings below its title |
+| Block                      | When                         |
+| -------------------------- | ---------------------------- |
+| a `note` macro, the banner | `source` or `banner` is set  |
+
+A `toc` macro stands where the document writes `[[_TOC_]]` or `[TOC]`, as [toc](09-toc.md#the-gitlab-tag) tells.  
+It lists the levels that `[toc]` sets.
 
 The banner says that the page comes from a file and that the file is the one to change.  
 Its sentence is in the language of the site, the first one of `languages`.  
@@ -153,7 +154,6 @@ A page read from an address has no banner.
 
 ```
 [confluence]
-toc = true
 source = "https://example.org/repo/-/blob/main/{path}"
 ```
 

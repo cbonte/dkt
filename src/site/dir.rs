@@ -134,7 +134,8 @@ fn lede(path: &Path) -> Option<String> {
     }
     let mut words = vec![first.trim()];
     words.extend(lines.take_while(|l| !l.trim().is_empty()).map(str::trim));
-    Some(words.join(" "))
+    let text = words.join(" ");
+    (!crate::toc::is_tag(&text)).then_some(text)
 }
 
 /// The name of a document without its extension, as it is written.
@@ -521,6 +522,17 @@ mod tests {
     fn a_name_is_kept_as_written() {
         assert_eq!(stem("02-Get-Started.md"), "02-Get-Started");
         assert_eq!(stem("under_the_crust"), "under_the_crust");
+    }
+
+    #[test]
+    fn a_table_of_contents_tag_is_no_description() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/dir-lede-toc");
+        std::fs::create_dir_all(&root).unwrap();
+        let file = root.join("index.md");
+        std::fs::write(&file, "# Home\n\n[[_TOC_]]\n\n## One\n").unwrap();
+        assert_eq!(lede(&file), None);
+        std::fs::write(&file, "# Home\n\nThe guide.\n").unwrap();
+        assert_eq!(lede(&file).as_deref(), Some("The guide."));
     }
 
     #[test]

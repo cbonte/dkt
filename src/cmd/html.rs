@@ -83,7 +83,14 @@ pub fn render(args: &Args, text: &str) -> Result<String> {
         source,
         args.render.as_deref(),
     )?;
-    let page = page::render(&markdown, None);
+    let toc = crate::toc::TocOptions::of(&crate::project::of(source)?.toc);
+    let page = page::render_with(
+        &markdown,
+        &page::Hooks {
+            toc: Some(&toc),
+            ..page::Hooks::default()
+        },
+    );
     let Some(template) = &args.template else {
         if !args.set.is_empty() {
             bail!("--set needs --template");

@@ -65,7 +65,8 @@ fn render_one(
         source,
         cli.render.as_deref(),
     )?;
-    let doc = crate::document(&text, opts);
+    let toc = crate::toc::TocOptions::of(&crate::project::of(source)?.toc);
+    let doc = crate::document(&crate::toc::expand(&text, &toc), opts);
     if cli.toc {
         return crate::render_outline(&doc, cli.toc_depth, opts, out);
     }

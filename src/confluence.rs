@@ -38,6 +38,8 @@ pub struct Context<'a> {
     /// The width of the page, which sets the widths of the columns of its tables.
     /// None writes the tables without widths.
     pub tables: Option<settings::Width>,
+    /// The levels that a table of contents tag lists, the defaults of `dkt toc` when none.
+    pub toc: Option<&'a crate::toc::TocOptions>,
 }
 
 /// The text of each heading of the Markdown `md`, by the anchor that GitHub gives it.
@@ -69,8 +71,19 @@ pub fn heading_texts(md: &str) -> HashMap<String, String> {
 /// The end of a macro with a rich text body.
 pub const MACRO_CLOSE: &str = "</ac:rich-text-body></ac:structured-macro>\n";
 
-/// The table of contents of a page.
-pub const TOC: &str = "<ac:structured-macro ac:name=\"toc\" />\n";
+/// The comment that stands for a table of contents tag while the page is rendered.
+const TOC_MARK: &str = "<!-- dkt toc -->";
+
+/// The `toc` macro, over the levels of `opts`.
+fn toc(opts: &crate::toc::TocOptions) -> String {
+    format!(
+        "<ac:structured-macro ac:name=\"toc\">\
+         <ac:parameter ac:name=\"minLevel\">{}</ac:parameter>\
+         <ac:parameter ac:name=\"maxLevel\">{}</ac:parameter>\
+         </ac:structured-macro>\n",
+        opts.min_depth, opts.max_depth,
+    )
+}
 
 /// The number of hexadecimal digits of the SHA-256 of a diagram in the name of its attachment.
 const DIAGRAM_HASH: usize = 12;
@@ -113,8 +126,6 @@ pub struct Rendered {
     pub unresolved: Vec<String>,
     /// The diagrams drawn as SVG files, each with the name of its attachment, in their order.
     pub diagrams: Vec<(String, String)>,
-    /// The number of headings below the title of the page.
-    pub headings: usize,
 }
 
 /// The storage format of the Markdown `md`.
@@ -132,6 +143,8 @@ pub fn render_in(md: &str, context: Option<&Context>) -> Rendered {
         public = crate::conditions::public(md);
         public.as_str()
     };
+    let md = crate::toc::replace_tags(md, TOC_MARK);
+    let md = md.as_ref();
     let events: Vec<Event> = Parser::new_ext(md, parser_options()).collect();
     let (events, alerts) = crate::alert::split(events);
     let mut w = Writer {
@@ -148,7 +161,6 @@ pub fn render_in(md: &str, context: Option<&Context>) -> Rendered {
         images: w.images,
         unresolved: w.unresolved,
         diagrams: w.diagrams,
-        headings: w.headings,
     }
 }
 
@@ -250,8 +262,6 @@ struct Writer<'a> {
     alerts: HashMap<usize, String>,
     /// The diagrams drawn, with the name of their attachment, each name once.
     diagrams: Vec<(String, String)>,
-    /// The number of headings, the first one left out when it is of level 1.
-    headings: usize,
     /// Whether a heading was met.
     headed: bool,
     /// Whether the open heading is the title of a page of a site, which the body leaves out.
@@ -416,6 +426,10 @@ impl Writer<'_> {
                 }
             }
             Event::Html(h) if self.widget(h) => {}
+            Event::Html(h) if h.trim() == TOC_MARK => {
+                let defaults = crate::toc::TocOptions::default();
+                self.push(&toc(self.context.and_then(|c| c.toc).unwrap_or(&defaults)));
+            }
             Event::InlineHtml(h) if !self.comment && is_br(h) => self.push("<br />"),
             Event::Html(h) | Event::InlineHtml(h) => {
                 let opens = h.trim_start().starts_with("<!--");
@@ -527,9 +541,6 @@ impl Writer<'_> {
                 Open::Plain("</p>\n")
             }
             Tag::Heading { level, .. } => {
-                if self.headed || *level != HeadingLevel::H1 {
-                    self.headings += 1;
-                }
                 // A page of a site takes its first heading of level 1 as its title.
                 self.title = self.context.is_some() && !self.headed && *level == HeadingLevel::H1;
                 self.headed = true;
@@ -783,6 +794,38 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_table_of_contents_tag_becomes_the_toc_macro() {
+        let out = render("# T\n\n[[_TOC_]]\n\n## A\n\nRead [TOC] here.\n");
+        assert!(out.starts_with("<h1>T</h1>\n<ac:structured-macro ac:name=\"toc\">"));
+        assert!(out.contains("<p>Read [TOC] here.</p>"));
+        assert_eq!(out.matches("ac:name=\"toc\"").count(), 1);
+        assert!(!render("# T\n\n## A\n").contains("ac:name=\"toc\""));
+    }
+
+    #[test]
+    fn the_toc_macro_lists_the_levels_of_the_options() {
+        let titles = HashMap::new();
+        let opts = crate::toc::TocOptions {
+            min_depth: 1,
+            max_depth: 3,
+            ..crate::toc::TocOptions::default()
+        };
+        let context = Context {
+            from: "a.md",
+            titles: &titles,
+            conditions: true,
+            headings: None,
+            tables: None,
+            toc: Some(&opts),
+        };
+        let out = render_in("[TOC]\n\n## A\n", Some(&context)).body;
+        assert!(
+            out.contains("<ac:parameter ac:name=\"minLevel\">1</ac:parameter><ac:parameter ac:name=\"maxLevel\">3</ac:parameter>"),
+            "{out}"
+        );
+    }
+
+    #[test]
     fn a_heading_takes_no_anchor_macro() {
         let out = render("# A b\n\n## C `d`\n");
         assert_eq!(out, "<h1>A b</h1>\n<h2>C <code>d</code></h2>\n");
@@ -817,6 +860,7 @@ mod tests {
             conditions: false,
             headings: Some(&headings),
             tables: None,
+            toc: None,
         };
         let out = render_in("[x](b.md#set-it-up) [y](b.md#gone)\n", Some(&context)).body;
         assert!(
@@ -914,6 +958,7 @@ mod tests {
             conditions: false,
             headings: None,
             tables: Some(settings::Width::Full),
+            toc: None,
         };
         let md = "| a | b |\n|---|---|\n| 1 | 2 |\n";
         let out = render_in(md, Some(&context)).body;
@@ -996,6 +1041,7 @@ mod tests {
             conditions: false,
             headings: None,
             tables: None,
+            toc: None,
         };
         let out = render_in("[x](b.md) [y](c.md)\n", Some(&context)).body;
         assert!(out.contains("<ri:page ri:content-title=\"Bee\" /><ac:link-body>x</ac:link-body>"));
@@ -1012,6 +1058,7 @@ mod tests {
             conditions: false,
             headings: None,
             tables: None,
+            toc: None,
         };
         let out = render_in("[y](c.md) [z](https://e.org) [y](c.md)\n", Some(&context));
         assert_eq!(out.body, "<p>y <a href=\"https://e.org\">z</a> y</p>\n");
@@ -1027,6 +1074,7 @@ mod tests {
             conditions,
             headings: None,
             tables: None,
+            toc: None,
         };
         let md =
             "Open\n\n<!-- site: if admin beta -->\n\nSecret\n\n<!-- site: end if -->\n\nAfter\n";
@@ -1050,6 +1098,7 @@ mod tests {
             conditions: false,
             headings: None,
             tables: None,
+            toc: None,
         };
         let md = "```mermaid\nflowchart LR\n  A --> B\n```\n\n```mermaid\nnot a diagram\n```\n\n```dot\ndigraph { a -> b }\n```\n";
         let out = render_in(md, Some(&context));
@@ -1082,6 +1131,7 @@ mod tests {
             conditions: false,
             headings: None,
             tables: None,
+            toc: None,
         };
         let flow = "```mermaid\nflowchart LR\n  A --> B\n```\n";
         let names = |md: &str, from| {
@@ -1109,6 +1159,7 @@ mod tests {
             conditions: false,
             headings: None,
             tables: None,
+            toc: None,
         };
         let md = "# T\n\nText.\n\n# U\n";
         let page = render_in(md, Some(&context)).body;
@@ -1130,14 +1181,6 @@ mod tests {
         let out = render("| A |\n|---|\n| <b>x</b><br>y<BR/>z |\n");
         assert!(out.contains("y<br />z"), "{out}");
         assert!(out.contains("<br />y"), "{out}");
-    }
-
-    #[test]
-    fn the_headings_below_the_title_are_counted() {
-        assert_eq!(render_in("# T\n\n## A\n\n## B\n", None).headings, 2);
-        assert_eq!(render_in("# T\n\n## A\n", None).headings, 1);
-        assert_eq!(render_in("## A\n\n## B\n", None).headings, 2);
-        assert_eq!(render_in("# A\n\n# B\n", None).headings, 1);
     }
 
     #[test]

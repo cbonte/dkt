@@ -213,12 +213,12 @@ fn a_page_holds_its_labels_its_diagrams_and_a_top_in_order() {
     site(&dir);
     let config = CONFIG.replace(
         "[site]\ntitle = \"T\"\n",
-        "[site]\ntitle = \"T\"\nlanguages = [\"fr\"]\n\n[reader]\nrole = [\"staff\"]\n\n[conditions]\nadmin = { if = \"role = staff\" }\n\n[render.ui]\nconditions = [\"*\"]\n\n[confluence]\nlabels = [\"Doc\"]\ntoc = true\nsource = \"https://git.example.org/-/blob/main/{path}\"\n",
+        "[site]\ntitle = \"T\"\nlanguages = [\"fr\"]\n\n[reader]\nrole = [\"staff\"]\n\n[conditions]\nadmin = { if = \"role = staff\" }\n\n[render.ui]\nconditions = [\"*\"]\n\n[confluence]\nlabels = [\"Doc\"]\nsource = \"https://git.example.org/-/blob/main/{path}\"\n",
     );
     dir.file("dkt.toml", config.as_bytes());
     dir.file(
         "docs/alone.md",
-        b"<!-- site: page if=admin labels=\"pastry\" -->\n# Alone\n\n## Flow\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\n## Graph\n\n```dot\ndigraph { a -> b }\n```\n",
+        b"<!-- site: page if=admin labels=\"pastry\" -->\n# Alone\n\n[[_TOC_]]\n\n## Flow\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\n## Graph\n\n```dot\ndigraph { a -> b }\n```\n",
     );
     let out = dir.path("out");
     let run = Command::new(env!("CARGO_BIN_EXE_dkt"))
@@ -259,7 +259,7 @@ fn a_page_holds_its_labels_its_diagrams_and_a_top_in_order() {
     assert!(svg.starts_with("<svg") && svg.contains("svg:root"), "{svg}");
     let body = std::fs::read_to_string(out.join(alone["body_file"].as_str().unwrap())).unwrap();
     let expected = "<ac:structured-macro ac:name=\"note\"><ac:rich-text-body><p>Page générée depuis <a href=\"https://git.example.org/-/blob/main/docs/alone.md\">docs/alone.md</a>. Modifier la source, pas cette page.</p></ac:rich-text-body></ac:structured-macro>\n\
-<ac:structured-macro ac:name=\"toc\" />\n";
+<ac:structured-macro ac:name=\"toc\"><ac:parameter ac:name=\"minLevel\">2</ac:parameter><ac:parameter ac:name=\"maxLevel\">4</ac:parameter></ac:structured-macro>\n";
     assert!(body.starts_with(expected), "{body}");
     assert!(!body.contains("ac:name=\"panel\""), "{body}");
     let start = &manifest["pages"][1];

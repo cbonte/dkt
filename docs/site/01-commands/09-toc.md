@@ -39,3 +39,25 @@ marker = "contents"
 
 Anchors are the ones GitHub computes, duplicates numbered the same way, so the links work on GitHub
 and with `dkt cat --section`.
+
+## The GitLab tag
+
+A paragraph that holds only `[[_TOC_]]` or `[TOC]` shows the table at its place.  
+GitLab reads the same tag, in any case.  
+The tag inside a quote, a list or a sentence stays text.
+
+| Command                  | What the tag becomes                                          |
+| ------------------------ | ------------------------------------------------------------- |
+| `dkt cat`                | the table in the terminal                                     |
+| `dkt html`, `dkt site`   | the table as a list of links                                  |
+| `dkt confluence`         | a `toc` macro                                                 |
+
+The table lists the levels that `[toc]` sets, the defaults of the options without it.
+
+```
+# Guide
+
+[[_TOC_]]
+
+## Install
+```

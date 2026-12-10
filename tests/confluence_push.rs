@@ -492,14 +492,14 @@ fn a_page_starts_with_its_banner_and_its_table_of_contents() {
     site(&dir, &fake);
     with_confluence(
         &dir,
-        "toc = true\nsource = \"https://git.example.org/doc/-/blob/main/{path}\"\n",
+        "source = \"https://git.example.org/doc/-/blob/main/{path}\"\n",
     );
-    dir.file("docs/alone.md", b"# Alone\n\n## One\n\n## Two\n");
+    dir.file("docs/alone.md", b"# Alone\n\n[TOC]\n\n## One\n\n## Two\n");
     ok(&dkt(&dir, &["push"], TOKEN));
     let alone = fake.page("Alone").unwrap();
     assert!(
         alone.body.starts_with(
-            "<ac:structured-macro ac:name=\"note\"><ac:rich-text-body><p>Page generated from <a href=\"https://git.example.org/doc/-/blob/main/docs/alone.md\">docs/alone.md</a>. Edit the source, not this page.</p></ac:rich-text-body></ac:structured-macro>\n<ac:structured-macro ac:name=\"toc\" />\n"
+            "<ac:structured-macro ac:name=\"note\"><ac:rich-text-body><p>Page generated from <a href=\"https://git.example.org/doc/-/blob/main/docs/alone.md\">docs/alone.md</a>. Edit the source, not this page.</p></ac:rich-text-body></ac:structured-macro>\n<ac:structured-macro ac:name=\"toc\"><ac:parameter ac:name=\"minLevel\">2</ac:parameter><ac:parameter ac:name=\"maxLevel\">4</ac:parameter></ac:structured-macro>\n"
         ),
         "{}",
         alone.body

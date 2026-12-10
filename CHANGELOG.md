@@ -1,3 +1,13 @@
+# Unreleased
+
+## Added
+
+- toc: show a table of contents where a document writes [[_TOC_]] or [TOC].
+
+## Removed
+
+- confluence: drop the toc key, which the [[_TOC_]] tag replaces.
+
 # 0.4.0 - 2026-12-02
 
 ## Added
