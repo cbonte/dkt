@@ -4,6 +4,10 @@
 
 - toc: show a table of contents where a document writes [[_TOC_]] or [TOC].
 
+## Changed
+
+- confluence: stop on a key that [confluence] does not have.
+
 ## Removed
 
 - confluence: drop the toc key, which the [[_TOC_]] tag replaces.

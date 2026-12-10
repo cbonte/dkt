@@ -1106,7 +1106,12 @@ fn check_folder(cfg: &Config, origin: &str, src: &str, markdown: &str) -> Result
 }
 
 /// Stops on a key that a table of the properties does not have, naming the keys it has.
-fn refuse_unknown(table: &toml::Table, name: &str, keys: &[&str], config: &Path) -> Result<()> {
+pub(crate) fn refuse_unknown(
+    table: &toml::Table,
+    name: &str,
+    keys: &[&str],
+    config: &Path,
+) -> Result<()> {
     for key in table.keys() {
         if !keys.contains(&key.as_str()) {
             let near = keys

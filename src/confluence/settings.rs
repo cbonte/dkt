@@ -68,6 +68,38 @@ struct Loose {
     confluence: Option<Pages>,
 }
 
+/// The keys of `[confluence]`.
+const KEYS: [&str; 10] = [
+    "url",
+    "space",
+    "parent",
+    "kind",
+    "titles",
+    "labels",
+    "source",
+    "banner_title",
+    "banner",
+    "width",
+];
+
+/// Stops on a key that `[confluence]` does not have.
+/// A properties file that still gives `toc` is refused with what replaces it.
+fn refuse_unknown(text: &str, config: &Path) -> Result<()> {
+    let Ok(table) = text.parse::<toml::Table>() else {
+        return Ok(());
+    };
+    let Some(confluence) = table.get("confluence").and_then(toml::Value::as_table) else {
+        return Ok(());
+    };
+    if confluence.contains_key("toc") {
+        bail!(
+            "{}: `toc` is no longer an option of [confluence]: write [[_TOC_]] where a page shows its table of contents",
+            config.display()
+        );
+    }
+    crate::site::refuse_unknown(confluence, "[confluence]", &KEYS, config)
+}
+
 /// What the `[confluence]` table says of the pages, which an export reads without an address or a space.
 #[derive(Debug, Default, Deserialize)]
 pub struct Pages {
@@ -96,6 +128,7 @@ pub struct Pages {
 pub fn pages(config: &Path) -> Result<Pages> {
     let text = std::fs::read_to_string(config)
         .with_context(|| format!("cannot read {}", config.display()))?;
+    refuse_unknown(&text, config)?;
     let file: Loose = toml::from_str(&text)
         .with_context(|| format!("cannot read the properties in {}", config.display()))?;
     let pages = file.confluence.unwrap_or_default();
@@ -115,6 +148,7 @@ pub const PATH: &str = "{path}";
 pub fn read(config: &Path) -> Result<Settings> {
     let text = std::fs::read_to_string(config)
         .with_context(|| format!("cannot read {}", config.display()))?;
+    refuse_unknown(&text, config)?;
     let file: File = toml::from_str(&text)
         .with_context(|| format!("cannot read the properties in {}", config.display()))?;
     let Some(settings) = file.confluence else {
@@ -142,6 +176,20 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_key_that_the_table_does_not_have_is_refused() {
+        let config = Path::new("dkt.toml");
+        assert!(refuse_unknown("[confluence]\nspace = \"X\"\nlabels = [\"a\"]\n", config).is_ok());
+        assert!(refuse_unknown("[site]\ntitle = \"T\"\n", config).is_ok());
+        let error = refuse_unknown("[confluence]\nspaces = \"X\"\n", config).unwrap_err();
+        assert!(
+            error.to_string().contains("did you mean `space`?"),
+            "{error}"
+        );
+        let error = refuse_unknown("[confluence]\ntoc = true\n", config).unwrap_err();
+        assert!(error.to_string().contains("[[_TOC_]]"), "{error}");
+    }
 
     fn parse(text: &str) -> Settings {
         toml::from_str::<File>(text).unwrap().confluence.unwrap()

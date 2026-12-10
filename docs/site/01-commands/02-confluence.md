@@ -30,6 +30,8 @@ The `[confluence]` table of the properties file says where the pages go.
 | `source` | the address of the source of a page, with `{path}` for its file |
 | `width`  | `full` or `fixed`, the width of every page on Confluence Cloud  |
 
+A key that `[confluence]` does not have stops the command.
+
 Without `parent`, the pages of the site go to the root of the space.  
 The order of the pages at the root of a space is not set.
 
