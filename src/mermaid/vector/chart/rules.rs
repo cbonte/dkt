@@ -58,7 +58,7 @@ enum Take {
     Dropped,
 }
 
-/// Every rule of the page in its order, and how the report takes it.
+/// Every rule of the layout in DEVELOPMENT.md in its order, and how the report takes it.
 fn rule_list() -> Vec<(&'static str, Take)> {
     use Take::{Check, Count, Dropped, Not};
     vec![
