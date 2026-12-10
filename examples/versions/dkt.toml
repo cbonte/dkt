@@ -29,7 +29,6 @@ sidebar = true
 [[page]]
 glob = "doc:guide/*.md"
 section = "guide"
-order = ["install", "configure", "upgrade"]
 
 [[nav]]
 name = "Guide"

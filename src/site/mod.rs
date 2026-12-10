@@ -714,12 +714,19 @@ fn entries(cfg: &Config, root: &Path, base: &str) -> Result<Vec<Entry>> {
                 });
             }
             (None, Some(glob)) => {
-                let found = expand(root, glob)?
+                // The documents of a glob come in the order of the folder that holds them.
+                let mut found: Vec<String> = expand(root, glob)?
                     .into_iter()
-                    .filter(|src| !lang::is_twin(src, &cfg.site.languages));
-                for (i, src) in found.enumerate() {
+                    .filter(|src| !lang::is_twin(src, &cfg.site.languages))
+                    .collect();
+                let folder = glob.rsplit_once('/').map_or(".", |(dir, _)| dir);
+                let links = dir::linked_in(&root.join(folder));
+                found.sort_by_key(|src| {
+                    let file = src.rsplit('/').next().unwrap_or(src);
+                    links.iter().position(|l| l == file).unwrap_or(usize::MAX)
+                });
+                for src in found {
                     let name = stem(&src);
-                    let place = page.order.iter().position(|o| *o == name);
                     let url = match &section {
                         Some(s) => format!("{base}/{s}/{name}/"),
                         None => format!("{base}/{name}/"),
@@ -736,7 +743,7 @@ fn entries(cfg: &Config, root: &Path, base: &str) -> Result<Vec<Entry>> {
                         url,
                         section: section.clone(),
                         template: page.template.clone(),
-                        order: place.unwrap_or(page.order.len() + i) as i64,
+                        order: out.len() as i64,
                     });
                 }
             }
@@ -1188,8 +1195,8 @@ const SECTION_KEYS: [&str; 9] = [
 ];
 
 /// The keys of each `[[page]]`.
-const PAGE_KEYS: [&str; 8] = [
-    "src", "glob", "url", "section", "order", "title", "format", "template",
+const PAGE_KEYS: [&str; 7] = [
+    "src", "glob", "url", "section", "title", "format", "template",
 ];
 
 /// The keys of `[site]`, so that a key written wrong stops the build instead of being dropped.

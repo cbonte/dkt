@@ -61,7 +61,6 @@ url = "/tour/"
 [[page]]
 glob = "docs/guides/*.md"
 section = "guides"
-order = ["b", "a"]
 
 [[asset]]
 src = "docs/img"
@@ -152,13 +151,17 @@ fn builds_the_pages_with_their_links() {
 fn a_section_lists_its_pages_in_order_with_their_menu_titles() {
     let dir = TempDir::new("section");
     site(&dir);
+    dir.file(
+        "docs/guides/index.md",
+        "# Guides\n\n- [B](b.md)\n- [A](a.md)\n",
+    );
     assert!(build(&dir, &[]).status.success());
     let index = dir.read("public/guides/index.html");
     let b = index.find(">B<").expect("b is listed");
     let a = index
         .find(">Alpha<")
         .expect("a is listed by its menu title");
-    assert!(b < a, "the order of the properties holds: {index}");
+    assert!(b < a, "the index of the folder of the glob holds: {index}");
     assert!(!index.contains("Secret"), "{index}");
 }
 

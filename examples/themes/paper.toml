@@ -14,9 +14,12 @@ description = "Two pages."
 sidebar = true
 
 [[page]]
-glob = "pages/*.md"
+src = "pages/welcome.md"
 section = "guide"
-order = ["welcome", "tour"]
+
+[[page]]
+src = "pages/tour.md"
+section = "guide"
 
 [[nav]]
 name = "Home"

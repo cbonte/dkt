@@ -82,6 +82,25 @@ pub(crate) fn linked(index: &Path) -> Vec<String> {
     names
 }
 
+/// The names of the entries of the folder `dir` that its index document links, in the order of
+/// the links, none without an index document.
+pub(crate) fn linked_in(dir: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut indexes: Vec<PathBuf> = entries
+        .filter_map(|e| e.ok())
+        .filter(|e| is_index(&e.file_name().to_string_lossy()))
+        .map(|e| e.path())
+        .filter(|p| p.is_file())
+        .collect();
+    indexes.sort_by_key(|p| p.file_name().map(|n| n.to_string_lossy().to_lowercase()));
+    indexes
+        .first()
+        .map(|index| linked(index))
+        .unwrap_or_default()
+}
+
 /// The entries of a folder, as (name, path): the ones that its index document links, in the order
 /// of the links, then the others by name.
 fn list(dir: &Path) -> Result<Vec<(String, PathBuf)>> {
@@ -92,14 +111,8 @@ fn list(dir: &Path) -> Result<Vec<(String, PathBuf)>> {
         .filter(|(name, _)| !name.starts_with('.'))
         .collect();
     out.sort_by_key(|(name, _)| name.to_lowercase());
-    let index = out
-        .iter()
-        .find(|(name, path)| is_index(name) && path.is_file())
-        .map(|(_, path)| path.clone());
-    if let Some(index) = index {
-        let links = linked(&index);
-        out.sort_by_key(|(name, _)| links.iter().position(|l| l == name).unwrap_or(usize::MAX));
-    }
+    let links = linked_in(dir);
+    out.sort_by_key(|(name, _)| links.iter().position(|l| l == name).unwrap_or(usize::MAX));
     Ok(out)
 }
 

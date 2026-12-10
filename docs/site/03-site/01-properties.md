@@ -279,7 +279,8 @@ It is a TOML file.
 
 A key that `[site]`, a `[[section]]` or a `[[page]]` does not have stops the build, and the message lists the keys of the table.
 
-For a `glob`, `section` puts the pages in a section and in its address, and `order` lists the file stems that come first.  
+For a `glob`, `section` puts the pages in a section and in its address.  
+The pages of a `glob` come in the [order of their folder](#the-order-of-a-folder), whose index document matches the pattern and is a page too.  
 The pages of a `src` come in the order they are written.  
 
 The address of a page is its `url`, or the section and the name of its file.  
@@ -311,7 +312,6 @@ sidebar = true
 [[page]]
 glob = "docs/guides/*.md"
 section = "guides"
-order = ["using", "safety"]
 ```
 
 The path of `base_url` prefixes every address of the site, so a site published under a project name works, and `--base-url` replaces it to look at a build elsewhere.
