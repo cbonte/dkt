@@ -8,6 +8,8 @@
 
 - confluence: stop on a key that [confluence] does not have.
 - site: order the pages of a folder by the links of its index, not by their numbers.
+- site: draw no list of pages on a section whose index links them.
+- confluence: end a section with its children only when its index does not link them.
 
 ## Removed
 

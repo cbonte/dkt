@@ -1981,6 +1981,29 @@ fn the_links_of_an_index_order_its_folder() {
 }
 
 #[test]
+fn a_section_whose_index_links_its_pages_draws_no_list_of_its_own() {
+    let dir = TempDir::new("listed");
+    folder_site(&dir, "docs");
+    let out = build(&dir, &[]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(
+        dir.read("public/guides/index.html")
+            .contains("<div class=\"cards\">")
+    );
+    dir.file("site/guides/index.md", "# Guides\n\n- [The A page](a.md)\n");
+    let out = build(&dir, &[]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let guides = dir.read("public/guides/index.html");
+    assert!(!guides.contains("class=\"cards\""), "{guides}");
+    assert!(guides.contains(">The A page</a>"), "{guides}");
+    assert!(
+        dir.read("public/poc/index.html")
+            .contains("<div class=\"cards\">"),
+        "a folder shows no text and keeps its list"
+    );
+}
+
+#[test]
 fn a_folder_that_holds_more_than_its_title_stops_the_build() {
     let dir = TempDir::new("folder-content");
     folder_site(&dir, "docs");

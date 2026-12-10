@@ -8,7 +8,7 @@ pub(crate) mod cited;
 pub mod config;
 mod contrast;
 mod data;
-mod dir;
+pub(crate) mod dir;
 pub(crate) mod embed;
 pub mod exclude;
 pub(crate) mod fresh;
@@ -498,6 +498,9 @@ struct SectionView {
     cond: Vec<String>,
     /// The place of the section among the sections of the site, first at 0.
     order: usize,
+    /// Whether the index document of the section links its pages, so that its page lists them
+    /// already and the template leaves out the list it would draw.
+    listed: bool,
 }
 
 /// Whether the document `src` is named by `pattern`, an exact path or one with a single `*`.
@@ -2213,6 +2216,7 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
                 if_attr: String::new(),
                 cond: Vec::new(),
                 order,
+                listed: false,
             },
         );
     }
@@ -2229,6 +2233,13 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
                     folder_sections.insert(view.name.clone());
                 }
             }
+        }
+    }
+    // A folder shows no text, so its section keeps the list that the template draws.
+    for s in &cfg.section {
+        if let (Some(index), Some(view)) = (&s.index, sections.get_mut(&s.name)) {
+            view.listed =
+                !folder_sections.contains(&s.name) && !dir::linked(&root.join(index)).is_empty();
         }
     }
     // The addresses of the pages above each page of a section and its own, by its address.

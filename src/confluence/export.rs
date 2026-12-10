@@ -219,11 +219,12 @@ fn banner_sentence(code: &str) -> String {
 }
 
 /// The page of each section with an index document takes the body, the attachments and the
-/// labels of that document, followed by the list of its children.
+/// labels of that document, followed by the list of its children unless the document links its
+/// pages.
 /// The page of a section whose index document is a folder is a folder, and takes nothing.
 ///
 /// The document then makes no page of its own, so the section and its index never share a title.
-fn merge_indexes(pages: &mut Vec<Page>, sections: &[site::SectionInfo]) {
+fn merge_indexes(pages: &mut Vec<Page>, sections: &[site::SectionInfo], root: &Path) {
     for section in sections {
         let Some(index) = &section.index else {
             continue;
@@ -252,7 +253,11 @@ fn merge_indexes(pages: &mut Vec<Page>, sections: &[site::SectionInfo]) {
             };
             continue;
         }
-        page.body = format!("{}<ac:structured-macro ac:name=\"children\" />\n", doc.body);
+        page.body = if site::dir::linked(&root.join(index)).is_empty() {
+            format!("{}<ac:structured-macro ac:name=\"children\" />\n", doc.body)
+        } else {
+            doc.body
+        };
         page.attachments = doc.attachments;
         page.width = doc.width;
         let mut labels = std::mem::take(&mut page.labels);
@@ -530,7 +535,7 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
             attachments,
         });
     }
-    merge_indexes(&mut pages, &layout.sections);
+    merge_indexes(&mut pages, &layout.sections, root);
     let known: Vec<String> = pages.iter().map(|p| p.id.clone()).collect();
     for page in &mut pages {
         if let Some(parent) = &page.parent

@@ -287,7 +287,7 @@ update    width  Start (page:docs/start.md)
 update    body, width  Pies (page:docs/pies.md)
 ```
 
-A section is a page that lists its children.  
+A section is a page that lists its children, unless its `index.md` links its pages already.  
 A page is written under the page above it in the [tree of its section](../03-site/01-properties.md#the-tree-of-a-section).  
 A top page of a section is written under the page of its section.  
 The page of a subfolder is the body of its `index.md`, with no list of its children.  
@@ -449,6 +449,7 @@ It makes no request.
 | In the site                                    | In Confluence                        |
 | ---------------------------------------------- | ------------------------------------ |
 | a section                                      | a page with a list of its children   |
+| a section whose `index.md` links its pages     | a page with that `index.md`          |
 | a folder, or a section whose `index.md` is one | a folder                             |
 | a top page of a section                        | a child of the page of the section   |
 | a page below another page                      | a child of that page                 |

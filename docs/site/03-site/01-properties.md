@@ -213,6 +213,10 @@ The `index.md` of the folder of the site orders the pages and the sections of th
 A number at the start of a name sets no order and stays in the address.  
 The menu, the pager, the search, the manifest of an embed build and Confluence follow that order.
 
+An `index.md` that links its pages lists them already.  
+The page of its section then shows no list of its own, on the site and on Confluence.  
+A folder shows no text, so its section keeps the list that dkt draws.
+
 ## Folders
 
 The flag `folder` of a `page` annotation makes the `index.md` of a folder a folder.  

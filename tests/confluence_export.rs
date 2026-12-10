@@ -352,6 +352,19 @@ section = "guide"
     );
     let start = body(&out, &pages[1]);
     assert!(start.contains("ri:content-title=\"Guide\""), "{start}");
+    dir.file("docs/guide/index.md", b"# Guide\n\n- [Start](start.md)\n");
+    let tree = crate::tree(&dir, None);
+    let section = &tree.pages[0];
+    assert!(
+        section.body.contains("Start</ac:link-body>"),
+        "{}",
+        section.body
+    );
+    assert!(
+        !section.body.contains("ac:name=\"children\""),
+        "{}",
+        section.body
+    );
 }
 
 #[test]
