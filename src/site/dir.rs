@@ -3,43 +3,24 @@
 //! The key `dir` of `[site]` names the folder of a site: its `index.md` is the home page,
 //! and each subfolder is a section.
 //! The key `dir` of a `[[section]]` names a folder of documents.
-//! Its documents are the pages of the section, in the order of their names.
+//! Its documents are the pages of the section.
 //! A subfolder with an index document is a page, at any depth, and its documents are the pages below it.
 //! A subfolder with documents and no index document stops the build.
 //! The address of a page is its path from the folder of the section, below the address of the section.
-//! A number and a hyphen in front of a name set the order and are left out of the address.
 //! The section has a side menu and a pager unless it says otherwise.
+//!
+//! The entries of a folder come in the order of the links of its index document.
+//! The entries it does not link follow, in the order of their names.
 
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
+use pulldown_cmark::{Event, Parser, Tag};
 
 use super::lang;
 
 /// The names of the index document of a folder: the index page of a section, or the page of a subfolder.
 const INDEX: [&str; 2] = ["index.md", "readme.md"];
-
-/// A name without the number and the hyphen that order it.
-/// It serves the order only: addresses and titles keep the whole name.
-fn clean(name: &str) -> &str {
-    let digits = name.chars().take_while(char::is_ascii_digit).count();
-    match name[digits..].strip_prefix('-') {
-        Some(rest) if digits > 0 && !rest.is_empty() => rest,
-        _ => name,
-    }
-}
-
-/// The order of a name: the numbered ones first, by number, then the others by name.
-fn order(name: &str) -> (u64, String) {
-    let digits: String = name.chars().take_while(char::is_ascii_digit).collect();
-    let numbered = clean(name).len() != name.len();
-    let number = if numbered {
-        digits.parse().unwrap_or(u64::MAX)
-    } else {
-        u64::MAX
-    };
-    (number, name.to_lowercase())
-}
 
 fn is_index(name: &str) -> bool {
     INDEX.contains(&name.to_lowercase().as_str())
@@ -60,7 +41,49 @@ pub(crate) fn is_folder_index<'a>(mut dirs: impl Iterator<Item = &'a str>, src: 
     dirs.any(|dir| parent.starts_with(Path::new(dir.trim_end_matches('/'))))
 }
 
-/// The entries of a folder, as (name, path), in order.
+/// The entry of the folder of an index document that a link of the document names: a document
+/// or a subfolder of that folder, by its name.
+/// A link to a subfolder may name the folder or its index document.
+/// A link with a scheme, an absolute path, an anchor alone or a deeper path names none.
+fn linked_name(target: &str) -> Option<String> {
+    let path = target.split(['#', '?']).next().unwrap_or(target);
+    if path.is_empty() || path.starts_with('/') || path.contains("://") || path.contains(':') {
+        return None;
+    }
+    let path = path.trim_start_matches("./").trim_end_matches('/');
+    let parts: Vec<&str> = path.split('/').collect();
+    match parts.as_slice() {
+        [name] if !name.is_empty() && *name != "." && *name != ".." => Some(name.to_string()),
+        [name, index] if is_index(index) && *name != ".." => Some(name.to_string()),
+        _ => None,
+    }
+}
+
+/// The names of the entries of the folder of `index` that the links of `index` name, in the order
+/// of their first link.
+/// Only the entries that exist are named, and the index document itself is not.
+pub(crate) fn linked(index: &Path) -> Vec<String> {
+    let Ok(text) = std::fs::read_to_string(index) else {
+        return Vec::new();
+    };
+    let dir = index.parent().unwrap_or(Path::new("."));
+    let own = index.file_name().map(|n| n.to_string_lossy().into_owned());
+    let mut names: Vec<String> = Vec::new();
+    for event in Parser::new_ext(&text, crate::parse::parser_options()) {
+        if let Event::Start(Tag::Link { dest_url, .. }) = event
+            && let Some(name) = linked_name(&dest_url)
+            && Some(&name) != own.as_ref()
+            && !names.contains(&name)
+            && dir.join(&name).exists()
+        {
+            names.push(name);
+        }
+    }
+    names
+}
+
+/// The entries of a folder, as (name, path): the ones that its index document links, in the order
+/// of the links, then the others by name.
 fn list(dir: &Path) -> Result<Vec<(String, PathBuf)>> {
     let mut out: Vec<(String, PathBuf)> = std::fs::read_dir(dir)
         .with_context(|| format!("cannot read {}", dir.display()))?
@@ -68,7 +91,15 @@ fn list(dir: &Path) -> Result<Vec<(String, PathBuf)>> {
         .map(|e| (e.file_name().to_string_lossy().into_owned(), e.path()))
         .filter(|(name, _)| !name.starts_with('.'))
         .collect();
-    out.sort_by_key(|(name, _)| order(name));
+    out.sort_by_key(|(name, _)| name.to_lowercase());
+    let index = out
+        .iter()
+        .find(|(name, path)| is_index(name) && path.is_file())
+        .map(|(_, path)| path.clone());
+    if let Some(index) = index {
+        let links = linked(&index);
+        out.sort_by_key(|(name, _)| links.iter().position(|l| l == name).unwrap_or(usize::MAX));
+    }
     Ok(out)
 }
 
@@ -160,7 +191,7 @@ fn holds_md(dir: &Path) -> Result<bool> {
 }
 
 /// The pages of the folder `here`, written `src` in the properties, at the path `at` below the
-/// address of the section, in the order of their names.
+/// address of the section, in the order of the folder.
 /// A subfolder with an index document is a page, and the pages below it follow it.
 /// A subfolder with documents and no index document stops the build.
 fn pages_of(
@@ -341,6 +372,16 @@ fn site(doc: &mut toml::Table, dir: &str, root: &Path, codes: &[String]) -> Resu
             doc.insert("section".into(), added.into());
         }
     }
+    // The sections of the subfolders come in the order of the folder, the others after them.
+    if let Some(toml::Value::Array(list)) = doc.get_mut("section") {
+        let place = |s: &toml::Value| {
+            let name = s.get("name").and_then(toml::Value::as_str);
+            top.iter()
+                .position(|t| matches!(t, Top::Section(n) if Some(n.as_str()) == name))
+                .unwrap_or(usize::MAX)
+        };
+        list.sort_by_key(place);
+    }
     Ok(top)
 }
 
@@ -507,15 +548,47 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_number_and_a_hyphen_order_a_name() {
-        assert_eq!(clean("01-start"), "start");
-        assert_eq!(clean("10-a-b"), "a-b");
-        assert_eq!(clean("2024"), "2024");
-        assert_eq!(clean("-x"), "-x");
-        assert_eq!(clean("01-"), "01-");
-        let mut names = vec!["b", "10-z", "2-y", "a"];
-        names.sort_by_key(|n| order(n));
-        assert_eq!(names, ["2-y", "10-z", "a", "b"]);
+    fn a_link_names_an_entry_of_the_folder_of_the_index() {
+        assert_eq!(linked_name("install.md").as_deref(), Some("install.md"));
+        assert_eq!(
+            linked_name("./install.md#run").as_deref(),
+            Some("install.md")
+        );
+        assert_eq!(linked_name("apis/").as_deref(), Some("apis"));
+        assert_eq!(linked_name("apis/README.md").as_deref(), Some("apis"));
+        for none in [
+            "#run",
+            "/apis/",
+            "https://e.org/a.md",
+            "mailto:a@e.org",
+            "apis/x.md",
+            "../a.md",
+            "",
+        ] {
+            assert_eq!(linked_name(none), None, "{none}");
+        }
+    }
+
+    #[test]
+    fn the_links_of_the_index_order_the_folder_and_the_rest_follows_by_name() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/dir-order-links");
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("apis")).unwrap();
+        std::fs::write(
+            root.join("index.md"),
+            "# Guide\n\n- [Start](start.md)\n- [APIs](apis/)\n- [Start again](./start.md#x)\n- [Out](https://e.org/)\n- [Gone](gone.md)\n\n```\n[b](b.md)\n```\n",
+        )
+        .unwrap();
+        for name in ["start.md", "b.md", "a.md", "10-z.md", "2-y.md"] {
+            std::fs::write(root.join(name), "# X\n").unwrap();
+        }
+        let names: Vec<String> = list(&root).unwrap().into_iter().map(|(n, _)| n).collect();
+        assert_eq!(
+            names,
+            [
+                "start.md", "apis", "10-z.md", "2-y.md", "a.md", "b.md", "index.md"
+            ]
+        );
     }
 
     #[test]
@@ -602,7 +675,11 @@ mod tests {
             .iter()
             .map(|s| s["name"].as_str().unwrap())
             .collect();
-        assert_eq!(names, ["media", "guide"], "a declared section stays");
+        assert_eq!(
+            names,
+            ["guide", "media"],
+            "a declared section stays, in the order of the folder"
+        );
         let navs: Vec<&str> = out["nav"]
             .as_array()
             .unwrap()

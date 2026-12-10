@@ -7,6 +7,7 @@
 ## Changed
 
 - confluence: stop on a key that [confluence] does not have.
+- site: order the pages of a folder by the links of its index, not by their numbers.
 
 ## Removed
 

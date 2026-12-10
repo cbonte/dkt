@@ -1037,13 +1037,16 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
     page
 }
 
-/// Whether a document holds nothing besides its first heading of level 1, its comments and its
-/// metadata block.
+/// Whether a document holds nothing besides its first heading of level 1, its comments, its
+/// metadata block and links.
 /// A comment holds the annotations, which a reader does not see.
-pub fn only_title(markdown: &str) -> bool {
+/// The links order the entries of the folder, alone or in a list, with nothing but spaces around
+/// their text.
+pub fn only_title_and_links(markdown: &str) -> bool {
     let mut titled = false;
     let mut inside = false;
     let mut metadata = false;
+    let mut link = 0usize;
     for event in Parser::new_ext(markdown, parser_options()) {
         match event {
             Event::Start(Tag::MetadataBlock(_)) => metadata = true,
@@ -1060,6 +1063,13 @@ pub fn only_title(markdown: &str) -> bool {
                 inside = false
             }
             _ if inside => {}
+            Event::Start(Tag::Link { .. }) => link += 1,
+            Event::End(TagEnd::Link) => link = link.saturating_sub(1),
+            _ if link > 0 => {}
+            Event::Start(Tag::List(_) | Tag::Item | Tag::Paragraph)
+            | Event::End(TagEnd::List(_) | TagEnd::Item | TagEnd::Paragraph)
+            | Event::SoftBreak => {}
+            Event::Text(text) if text.trim().is_empty() => {}
             Event::Start(Tag::HtmlBlock) | Event::End(TagEnd::HtmlBlock) => {}
             Event::Html(html) | Event::InlineHtml(html)
                 if html.trim().is_empty() || annotation::comment(&html).is_some() => {}
@@ -1104,15 +1114,21 @@ mod tests {
     }
 
     #[test]
-    fn a_folder_holds_its_title_its_comments_and_its_metadata_only() {
+    fn a_folder_holds_its_title_its_comments_its_metadata_and_links_only() {
         let folder =
             "---\nkey: v\n---\n<!-- site: page folder -->\n<!-- a note -->\n\n# Poc & *Design*\n";
-        assert!(only_title(folder));
+        assert!(only_title_and_links(folder));
         assert!(render(folder, None).folder);
-        assert!(!only_title("<!-- site: page folder -->\n# T\n\nText.\n"));
-        assert!(!only_title("# T\n\n# Again\n"));
-        assert!(!only_title("# T\n\n<div>shown</div>\n"));
-        assert!(!only_title("# T\n\n- item\n"));
+        assert!(only_title_and_links(
+            "# T\n\n- [2026](2026/)\n- [The *API*](api.md)\n\n[Old](old/)\n"
+        ));
+        assert!(!only_title_and_links(
+            "<!-- site: page folder -->\n# T\n\nText.\n"
+        ));
+        assert!(!only_title_and_links("# T\n\n# Again\n"));
+        assert!(!only_title_and_links("# T\n\n<div>shown</div>\n"));
+        assert!(!only_title_and_links("# T\n\n- item\n"));
+        assert!(!only_title_and_links("# T\n\n- [a](a.md), then b\n"));
         assert!(!render("# T\n", None).folder);
     }
 

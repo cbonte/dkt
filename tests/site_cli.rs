@@ -1946,6 +1946,41 @@ fn the_flag_folder_stops_the_build_outside_the_index_of_a_folder() {
 }
 
 #[test]
+fn the_links_of_an_index_order_its_folder() {
+    let dir = TempDir::new("order-links");
+    folder_site(&dir, "docs");
+    dir.file(
+        "site/index.md",
+        "# Sample\n\nThe lede.\n\n- [Poc](poc/)\n- [Guides](guides/index.md)\n",
+    );
+    dir.file(
+        "site/poc/index.md",
+        "<!-- site: page folder -->\n# Poc & Design\n\n- [2026](2026/)\n- [Intro](01-intro.md)\n",
+    );
+    let out = build(&dir, &[]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let page = dir.read("public/guides/a/index.html");
+    let at = |text: &str, what: &str| {
+        text.find(what)
+            .unwrap_or_else(|| panic!("no {what} in {text}"))
+    };
+    assert!(
+        at(&page, "href=\"/t/poc/\"") < at(&page, "href=\"/t/guides/\""),
+        "{page}"
+    );
+    let poc = dir.read("public/poc/index.html");
+    assert!(
+        at(&poc, "<b>2026</b>") < at(&poc, "href=\"/t/poc/01-intro/\""),
+        "{poc}"
+    );
+    let home = dir.read("public/index.html");
+    assert!(
+        at(&home, "<h2>Poc &amp; Design</h2>") < at(&home, "<h2>Guides</h2>"),
+        "{home}"
+    );
+}
+
+#[test]
 fn a_folder_that_holds_more_than_its_title_stops_the_build() {
     let dir = TempDir::new("folder-content");
     folder_site(&dir, "docs");

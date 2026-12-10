@@ -459,7 +459,7 @@ fn a_page_sits_under_the_page_of_its_folder() {
 }
 
 #[test]
-fn the_sections_keep_the_order_of_their_folders() {
+fn the_sections_keep_the_order_of_their_folders_or_of_the_links_of_the_index() {
     let dir = TempDir::new("order");
     dir.file(
         "dkt.toml",
@@ -474,6 +474,13 @@ fn the_sections_keep_the_order_of_their_folders() {
     let weight = |id: &str| find(&tree, id).weight;
     assert!(weight("section:01-zeta") < weight("section:02-alpha"));
     assert!(weight("section:02-alpha") < weight("page:docs/index.md"));
+    dir.file(
+        "docs/index.md",
+        b"# Home\n\n- [Alpha](02-alpha/)\n- [Zeta](01-zeta/)\n",
+    );
+    let tree = crate::tree(&dir, None);
+    let weight = |id: &str| find(&tree, id).weight;
+    assert!(weight("section:02-alpha") < weight("section:01-zeta"));
 }
 
 #[test]

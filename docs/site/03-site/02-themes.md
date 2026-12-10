@@ -88,7 +88,7 @@ It can extend and include the others.
 | Name        | Value                                                                                                                                  |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `site`      | `title`, `description`, `base_url`, `base_path`, `root_path`, `lang`, `search`, `nav` and `sections`                                   |
-| `sections`  | by name: `title`, `description`, `url`, `sidebar`, `pager`, `pages` in depth-first order, and `tree`, the top pages                    |
+| `sections`  | by name: `title`, `description`, `url`, `sidebar`, `pager`, `order`, `pages` in depth-first order, and `tree`, the top pages           |
 | `nav`       | the menu for the page being drawn, each entry with `name`, `url` and `current`                                                         |
 | `page`      | `title`, `description`, `content`, `rest`, `headings`, `path`, `url`, `section`, `trail`, `nav_title`, `weight`, `updated`, `reviewed` |
 | `section`   | on an index page, the section it lists                                                                                                 |
@@ -98,6 +98,7 @@ It can extend and include the others.
 
 Each entry of `pages` has `title`, `nav_title`, `description`, `url`, `weight` and `section`.  
 Each entry of `tree` has them too, with `children`, the pages below it.  
+`order` is the place of a section in the order of the site, so `site.sections | items | sort(attribute="1.order")` lists them in that order.  
 An entry of `tree` with `folder` true is a [folder](01-properties.md#folders), which has no page, and `pages` leaves it out.  
 `page.trail` lists the addresses of the pages above the page and its own, as [The tree of a section](01-properties.md#the-tree-of-a-section) tells.  
 The content is HTML already, so it is not escaped.  

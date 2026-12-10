@@ -496,6 +496,8 @@ struct SectionView {
     if_attr: String,
     #[serde(skip)]
     cond: Vec<String>,
+    /// The place of the section among the sections of the site, first at 0.
+    order: usize,
 }
 
 /// Whether the document `src` is named by `pattern`, an exact path or one with a single `*`.
@@ -1097,9 +1099,9 @@ fn check_folder(cfg: &Config, origin: &str, src: &str, markdown: &str) -> Result
             "{src}: only the index.md of the folder of a section, or of a folder below it, can be a folder"
         );
     }
-    if !page::only_title(markdown) {
+    if !page::only_title_and_links(markdown) {
         bail!(
-            "{src}: a folder shows only its title, and this one holds more: move the rest to a page below it"
+            "{src}: a folder shows only its title and the links that order it, and this one holds more: move the rest to a page below it"
         );
     }
     Ok(())
@@ -2191,7 +2193,7 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
 
     let mut sections: BTreeMap<String, SectionView> = BTreeMap::new();
     // A section whose index document is removed at build is removed with it, title included.
-    for s in cfg.section.iter().filter(|s| {
+    for (order, s) in cfg.section.iter().enumerate().filter(|(_, s)| {
         s.index
             .as_ref()
             .is_none_or(|src| !removed_srcs.contains(src))
@@ -2210,6 +2212,7 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
                 tree: Vec::new(),
                 if_attr: String::new(),
                 cond: Vec::new(),
+                order,
             },
         );
     }

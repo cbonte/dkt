@@ -35,7 +35,7 @@ A cited file is a local file that a page points at.
 The site serves each cited file alone, with no `[[asset]]` entry.  
 The folder of the site is the `dir` of `[site]`, or the folder of the properties file for a site with a list of pages.  
 A cited file is written at its path from that folder, below the root of the output.  
-Its path keeps the numbers that order the folders.  
+Its path keeps the names of the folders as they are written.  
 The link of the page becomes the address of the file, so the same link works on GitHub and on the site.
 
 | In the folder `docs` of the site | Served at                          |
@@ -88,7 +88,6 @@ The key `dir` of `[site]` names the folder of the site.
 | `index.md`                         | the home page, with the title and the description of the site      |
 | another `.md` document             | a page outside any section, in the menu at its place in the folder |
 | a subfolder that holds a document  | a section of the name of the subfolder, titled by its `index.md`   |
-| a number and a hyphen, as in `01-` | the order of the name, kept in the address                         |
 | any other file                     | a [cited file](#cited-files) when a page cites it                  |
 
 A subfolder holds a document when a `.md` file lies in it or in a folder below it.  
@@ -118,11 +117,9 @@ The key `dir` of a `[[section]]` names a folder of documents.
 | a `.md` document of that subfolder            | a page below the page of the subfolder                            |
 | a subfolder with documents and no index       | an error that names the subfolder, and the build stops            |
 | a subfolder with no `.md` file in it or below | nothing, its files are [cited files](#cited-files)                |
-| a number and a hyphen, as in `01-`            | the order of the name, kept in the address                        |
 
 A subfolder is read with the same rules at any depth.  
-The pages of a folder come in the order of their numbers, then of their names.  
-A subfolder and a document of the same folder share that order.  
+The pages of a folder come in the [order of the folder](#the-order-of-a-folder).  
 A name that starts with a dot is left out.
 
 The address of a page is its path in the folder, below the address of the section, as it is written.  
@@ -192,6 +189,30 @@ It reads `site.sections.NAME.pages`, the pages in depth-first order.
 An entry of the menu is marked as the current one on its own page and on every page whose address starts with its address.  
 The label of a page in the menu is its `nav-title`, or its title.
 
+## The order of a folder
+
+The links of the `index.md` or `README.md` of a folder set the order of its documents and of its subfolders.
+
+```
+# Guide
+
+- [Install](install.md)
+- [The APIs](apis/)
+- [Get started](start.md)
+```
+
+| Link of the index                          | Effect                                                      |
+| ------------------------------------------ | ----------------------------------------------------------- |
+| `install.md`, `./install.md#run`           | places the document                                         |
+| `apis/`, `apis/index.md`, `apis/README.md` | places the subfolder, whose own `index.md` orders its pages |
+| an anchor alone, an address, a deeper path | nothing                                                     |
+
+The first link to an entry places it.  
+The entries that the index does not link follow, in the order of their names.  
+The `index.md` of the folder of the site orders the pages and the sections of the top.  
+A number at the start of a name sets no order and stays in the address.  
+The menu, the pager, the search, the manifest of an embed build and Confluence follow that order.
+
 ## Folders
 
 The flag `folder` of a `page` annotation makes the `index.md` of a folder a folder.  
@@ -206,12 +227,12 @@ A folder has a title and the pages below it, and no page of its own.
 | ------- | ------------------------------------------------------------------ |
 | where   | the `index.md` of the folder of a section, or of a folder below it |
 | title   | the first heading of level 1 of the `index.md`                     |
-| content | the heading, annotations and comments only                         |
+| content | the heading, annotations, comments and the links that order it     |
 | address | none, and the pages below it keep the addresses of their paths     |
 | order   | its place in its folder, or the `weight` of its annotation         |
 
 The flag on any other document stops the build and names the document.  
-An `index.md` with the flag and any other content stops the build and names the file.  
+An `index.md` with the flag and any other content than links stops the build and names the file.  
 A link to the `index.md` of a folder is a link to a file that the site does not serve.
 
 | Theme or export   | Shows a folder                                                                       |
