@@ -298,14 +298,22 @@ fn only_a_page_and_the_pages_above_it_are_written() {
 }
 
 #[test]
-fn the_siblings_follow_their_weights() {
+fn the_siblings_follow_the_order_of_the_site() {
     let fake = Fake::start(TOKEN);
     let dir = TempDir::new("order");
     site(&dir, &fake);
     ok(&dkt(&dir, &["push"], TOKEN));
+    let config = std::fs::read_to_string(dir.config()).unwrap();
+    let start = "[[page]]\nsrc = \"docs/start.md\"\nsection = \"guide\"\n\n";
     dir.file(
-        "docs/start.md",
-        b"<!-- site: page weight=50 -->\n# Start\n\nSee [next](next.md) and ![shot](img/shot.png).\n",
+        "dkt.toml",
+        config
+            .replace(start, "")
+            .replace(
+                "[[page]]\nsrc = \"docs/alone.md\"",
+                &format!("{start}[[page]]\nsrc = \"docs/alone.md\""),
+            )
+            .as_bytes(),
     );
     ok(&dkt(&dir, &["push"], TOKEN));
     assert_eq!(fake.children(Some("Guide")), ["Next", "Start"]);
@@ -580,23 +588,28 @@ fn an_update_under_a_folder_goes_through_v2_and_keeps_the_folder() {
 }
 
 #[test]
-fn the_root_pages_under_a_folder_follow_their_weights() {
+fn the_root_pages_under_a_folder_follow_the_order_of_the_site() {
     let fake = Fake::start(TOKEN);
     let folder = fake.add_other("folder", "2026");
     let dir = TempDir::new("folderorder");
     site(&dir, &fake);
     on_cloud_under(&dir, &folder);
+    dir.file("docs/other.md", b"# Other\n\nText.\n");
+    let config = std::fs::read_to_string(dir.config()).unwrap();
+    let alone = "[[page]]\nsrc = \"docs/alone.md\"\n";
+    let other = "[[page]]\nsrc = \"docs/other.md\"\n";
+    dir.file("dkt.toml", format!("{config}\n{other}").as_bytes());
     ok(&dkt_cloud(&dir, &["push"]));
-    assert_eq!(fake.children(Some("2026")), ["Guide", "Alone"]);
+    assert_eq!(fake.children(Some("2026")), ["Guide", "Alone", "Other"]);
     dir.file(
-        "docs/alone.md",
-        b"<!-- site: page weight=-50 -->\n# Alone\n\nText.\n",
+        "dkt.toml",
+        format!("{}\n{alone}", config.replace(alone, other)).as_bytes(),
     );
     fake.clear_log();
     ok(&dkt_cloud(&dir, &["push"]));
-    assert_eq!(fake.children(Some("2026")), ["Alone", "Guide"]);
+    assert_eq!(fake.children(Some("2026")), ["Guide", "Other", "Alone"]);
     assert!(
-        writes(&fake).iter().any(|l| l.contains("/move/before/")),
+        writes(&fake).iter().any(|l| l.contains("/move/after/")),
         "{:?}",
         writes(&fake)
     );
@@ -964,8 +977,8 @@ fn a_push_on_cloud_adopts_a_folder_of_the_same_title_and_leaves_the_rest_in_plac
         );
     }
     dir.file(
-        "site/poc/2026/index.md",
-        b"<!-- site: page folder weight=-50 -->\n# 2026\n",
+        "site/poc/index.md",
+        b"<!-- site: page folder -->\n# Poc & Design\n\n- [2026](2026/)\n- [Intro](01-intro.md)\n",
     );
     fake.clear_log();
     ok(&dkt_cloud(&dir, &["push"]));

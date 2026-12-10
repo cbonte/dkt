@@ -15,6 +15,7 @@
 
 - confluence: drop the toc key, which the [[_TOC_]] tag replaces.
 - confluence: stop writing manifest.json in the export folder.
+- site: drop the weight key of the page annotation, which the links of the index replace.
 
 # 0.4.0 - 2026-12-02
 

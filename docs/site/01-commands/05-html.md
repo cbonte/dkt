@@ -51,7 +51,6 @@ The content is HTML already, so it is not escaped, and everything else is.
 | `page.content`     | the body                                                   |
 | `page.headings`    | each heading, as `level`, `id` and `text`                  |
 | `page.nav_title`   | the short title from a `page` annotation, or nothing       |
-| `page.weight`      | the position from a `page` annotation, or nothing          |
 | `page.hidden`      | true when a `page` annotation says `hide`                  |
 | `page.path`        | the path the document was read from, empty for stdin       |
 | `vars.KEY`         | the value given with `--set KEY=VALUE`                     |
@@ -271,7 +270,7 @@ The kind sets what it applies to.
 
 | Kind               | Applies to                       | Keys and flags                                                                                                                                                      |
 | ------------------ | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `page`             | the page, wherever it is written | `title`, `description`, `nav-title`, `weight`, `template`, `data-NAME`, `if`, `labels` and `width` for Confluence, flags `hide`, `no-search`, `slides` and `folder` |
+| `page`             | the page, wherever it is written | `title`, `description`, `nav-title`, `template`, `data-NAME`, `if`, `labels` and `width` for Confluence, flags `hide`, `no-search`, `slides` and `folder`           |
 | `figure`           | the place where it is written    | `src`, `dark`, `alt`, `caption`, `title`                                                                                                                            |
 | `replace` to `end` | the blocks between them          | the keys of `figure`, and the blocks give way to its figure                                                                                                         |
 | `alias`            | the section it is written in     | `words`, the words that find the section in a search                                                                                                                |
@@ -280,7 +279,7 @@ The kind sets what it applies to.
 | `if` to `end if`   | the blocks between them          | the names of the [conditions](../03-site/09-conditions.md) a reader needs to see them                                                                               |
 
 ```
-<!-- site: page title="The tour" nav-title="Tour" weight=2 -->
+<!-- site: page title="The tour" nav-title="Tour" -->
 
 <!-- site: figure src=img/a-light.png dark=img/a-dark.png alt="A screen" caption="A screen" -->
 
@@ -295,5 +294,5 @@ A `page` annotation wins over what the text gives: the title is the first level 
 A value with spaces goes in double quotes.  
 The flag `folder` makes the `index.md` of a folder a [folder](../03-site/01-properties.md#folders), which has a title and no page.
 
-`dkt lint` reports an annotation that does not hold: an unknown kind, widget or key, a missing `src`, an `alias` with no words, a weight that is not a number, an `end` with no `replace`, a `replace` never closed, a `light` outside a scene, a condition that does not hold.  
+`dkt lint` reports an annotation that does not hold: an unknown kind, widget or key, a missing `src`, an `alias` with no words, an `end` with no `replace`, a `replace` never closed, a `light` outside a scene, a condition that does not hold.  
 A comment that does not start with `site:` is left alone.

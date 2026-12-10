@@ -233,7 +233,7 @@ A folder has a title and the pages below it, and no page of its own.
 | title   | the first heading of level 1 of the `index.md`                     |
 | content | the heading, annotations, comments and the links that order it     |
 | address | none, and the pages below it keep the addresses of their paths     |
-| order   | its place in its folder, or the `weight` of its annotation         |
+| order   | its place in the [order of its folder](#the-order-of-a-folder)     |
 
 The flag on any other document stops the build and names the document.  
 An `index.md` with the flag and any other content than links stops the build and names the file.  
@@ -281,7 +281,6 @@ A key that `[site]`, a `[[section]]` or a `[[page]]` does not have stops the bui
 
 For a `glob`, `section` puts the pages in a section and in its address, and `order` lists the file stems that come first.  
 The pages of a `src` come in the order they are written.  
-A `page` annotation with a `weight` wins over that order.
 
 The address of a page is its `url`, or the section and the name of its file.  
 2 pages with the same address stop the build, and the `url` of one of them tells them apart.

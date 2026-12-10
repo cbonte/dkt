@@ -850,7 +850,7 @@ fn write(
     }
 }
 
-/// Puts the pages and the folders of the site in the order of their weights, under each page or folder.
+/// Puts the pages and the folders of the site in the order of the site, under each page or folder.
 /// The contents of the space that the site does not write keep their places.
 /// `folders` names the contents of the space that are folders of the site.
 fn order(
@@ -878,7 +878,7 @@ fn order(
         groups.entry(parent).or_default().push(page);
     }
     for (parent, mut pages) in groups {
-        pages.sort_by(|a, b| (a.weight, &a.title).cmp(&(b.weight, &b.title)));
+        pages.sort_by(|a, b| (a.order, &a.title).cmp(&(b.order, &b.title)));
         let wanted: Vec<&String> = pages.iter().filter_map(|p| ids.get(&p.id)).collect();
         let mut current: Vec<String> = api
             .children(&parent, folders.contains(&parent))?
@@ -1014,7 +1014,7 @@ mod tests {
             id: id.into(),
             title: title.into(),
             parent: None,
-            weight: 0,
+            order: 0,
             folder: false,
             body_file: String::new(),
             body: String::new(),

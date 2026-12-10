@@ -83,13 +83,12 @@ fn a_rewrite_sees_links_and_images() {
 #[test]
 fn a_page_annotation_wins_over_the_text() {
     let page = page::render(
-        "# Long title\n\nThe text.\n\n<!-- site: page title=Short description=\"About it\" nav-title=S weight=3 hide -->\n",
+        "# Long title\n\nThe text.\n\n<!-- site: page title=Short description=\"About it\" nav-title=S hide -->\n",
         None,
     );
     assert_eq!(page.title.as_deref(), Some("Short"));
     assert_eq!(page.description.as_deref(), Some("About it"));
     assert_eq!(page.nav_title.as_deref(), Some("S"));
-    assert_eq!(page.weight, Some(3));
     assert!(page.hidden);
     assert!(!page.content.contains("site:"), "{}", page.content);
 }
@@ -99,7 +98,6 @@ fn without_an_annotation_the_text_gives_the_title() {
     let page = page::render("# From the text\n\nIts lede.\n", None);
     assert_eq!(page.title.as_deref(), Some("From the text"));
     assert_eq!(page.description.as_deref(), Some("Its lede."));
-    assert_eq!(page.weight, None);
     assert!(!page.hidden);
 }
 

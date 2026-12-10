@@ -38,7 +38,7 @@ pub struct Page {
     /// The page it sits under, none for the pages under the root.
     pub parent: Option<String>,
     /// The place among its siblings, lower first.
-    pub weight: i64,
+    pub order: i64,
     /// Whether it is a folder: a title and the pages below it, with no body, attachment, width or label.
     /// On Confluence Data Center, which has no folders, it is a page with no body.
     pub folder: bool,
@@ -248,7 +248,7 @@ fn merge_indexes(pages: &mut Vec<Page>, sections: &[site::SectionInfo], root: &P
                 id: page.id.clone(),
                 title: page.title.clone(),
                 parent: page.parent.clone(),
-                weight: page.weight,
+                order: page.order,
                 ..doc
             };
             continue;
@@ -274,14 +274,14 @@ fn folder(
     id: String,
     title: String,
     parent: Option<String>,
-    weight: i64,
+    order: i64,
     labels: Vec<String>,
 ) -> Page {
     Page {
         id,
         title,
         parent,
-        weight,
+        order,
         folder: true,
         body_file: String::new(),
         body: String::new(),
@@ -395,7 +395,7 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
         {
             continue;
         }
-        let weight = first + place as i64;
+        let order = first + place as i64;
         let mut body = String::new();
         if !section.description.is_empty() {
             body.push_str(&format!(
@@ -411,7 +411,7 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
             id,
             title: section.title.clone(),
             parent: None,
-            weight,
+            order,
             folder: false,
             body_file: String::new(),
             hash: String::new(),
@@ -438,7 +438,7 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
                 id,
                 source.title.clone(),
                 parent,
-                source.weight,
+                source.order,
                 labels,
             ));
             continue;
@@ -526,7 +526,7 @@ pub fn build(config: &Path, render: Option<&str>) -> Result<Tree> {
             id,
             title: source.title.clone(),
             parent,
-            weight: source.weight,
+            order: source.order,
             folder: false,
             body_file: String::new(),
             hash: String::new(),
@@ -723,7 +723,7 @@ mod tests {
             id: id.to_string(),
             title: id.to_string(),
             parent: parent.map(str::to_string),
-            weight: 0,
+            order: 0,
             folder: false,
             body_file: String::new(),
             body: String::new(),

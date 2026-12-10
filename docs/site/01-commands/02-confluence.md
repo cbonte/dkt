@@ -292,7 +292,7 @@ A page is written under the page above it in the [tree of its section](../03-sit
 A top page of a section is written under the page of its section.  
 The page of a subfolder is the body of its `index.md`, with no list of its children.  
 A subfolder whose `index.md` is a [folder](#folders) is a folder of Confluence Cloud.  
-Siblings follow their `weight`, then their title.  
+Siblings follow the [order of the site](../03-site/01-properties.md#the-order-of-a-folder).  
 On Confluence Cloud, `push` reads the siblings with the REST API v2, folders included.  
 A page or a folder that the site does not write keeps its place among them.  
 The sections come before the top pages, in the order of the site: the order of their folders, or of their `[[section]]` tables.

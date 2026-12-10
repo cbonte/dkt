@@ -459,7 +459,9 @@ struct PageLink {
     nav_title: String,
     description: String,
     url: String,
-    weight: i64,
+    /// The place of the page in the order of the site.
+    #[serde(skip)]
+    order: i64,
     section: Option<String>,
     /// The names a reader needs to see the page, space separated, empty without conditions.
     #[serde(rename = "if")]
@@ -987,7 +989,7 @@ struct Meta {
     title: String,
     nav_title: String,
     description: String,
-    weight: i64,
+    order: i64,
     hidden: bool,
     /// Whether the document is a folder, which has no page of its own.
     folder: bool,
@@ -1000,7 +1002,7 @@ fn meta(entry: &Entry, page: &Page) -> Meta {
     Meta {
         nav_title: page.nav_title.clone().unwrap_or_else(|| title.clone()),
         description: page.description.clone().unwrap_or_default(),
-        weight: page.weight.unwrap_or(entry.order),
+        order: entry.order,
         hidden: page.hidden,
         folder: page.folder,
         template: page.template.clone(),
@@ -1217,7 +1219,7 @@ pub struct Source {
     pub title: String,
     pub description: String,
     /// The place among its siblings, lower first.
-    pub weight: i64,
+    pub order: i64,
     /// The Markdown, without the blocks that the render does not admit.
     pub markdown: String,
     /// The names of the conditions of the page, its own then those of the folders above it.
@@ -1321,7 +1323,7 @@ pub(crate) fn documents(
     Ok((cfg, root, out))
 }
 
-/// The documents of the site that a reader sees, in the order of their weight.
+/// The documents of the site that a reader sees, in the order of the site.
 /// A page or a block that the render does not admit is left out.
 pub fn layout(config: &Path, render: Option<&str>) -> Result<Layout> {
     let text =
@@ -1394,7 +1396,7 @@ pub fn layout(config: &Path, render: Option<&str>) -> Result<Layout> {
             parent: None,
             title: meta.title,
             description: meta.description,
-            weight: meta.weight,
+            order: meta.order,
             markdown,
             cond,
             folder: meta.folder,
@@ -1405,7 +1407,7 @@ pub fn layout(config: &Path, render: Option<&str>) -> Result<Layout> {
         data.extend(own_data.remove(&source.src).unwrap_or_default());
         source.data = page_data_table(&cfg.data, &data);
     }
-    sources.sort_by(|a, b| (a.weight, &a.title).cmp(&(b.weight, &b.title)));
+    sources.sort_by(|a, b| (a.order, &a.title).cmp(&(b.order, &b.title)));
     // The index document of a section is the page of its section, which is no parent.
     let indexes: HashSet<&str> = cfg
         .section
@@ -2028,7 +2030,7 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
                 nav_title: meta.nav_title.clone(),
                 description: meta.description.clone(),
                 url: entry.url.clone(),
-                weight: meta.weight,
+                order: meta.order,
                 section: entry.section.clone(),
                 if_attr: gate::attr(&cond),
                 cond: cond.clone(),
@@ -2176,7 +2178,7 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
             nav_title: meta.nav_title.clone(),
             description: meta.description.clone(),
             url: entry.url.clone(),
-            weight: meta.weight,
+            order: meta.order,
             section: entry.section.clone(),
             if_attr: gate::attr(cond),
             cond: cond.clone(),
@@ -2246,7 +2248,7 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
     let mut trails: HashMap<String, Vec<String>> = HashMap::new();
     for view in sections.values_mut() {
         view.pages
-            .sort_by(|a, b| (a.weight, &a.title).cmp(&(b.weight, &b.title)));
+            .sort_by(|a, b| (a.order, &a.title).cmp(&(b.order, &b.title)));
         let tree = page_tree(&view.pages);
         view.pages = tree.flat;
         view.tree = tree.tops;
@@ -2574,7 +2576,6 @@ fn build_in(opts: &Options, other: Option<&Other>) -> Result<Report> {
             section => &entry.section,
             trail => trails.get(&entry.url).cloned().unwrap_or_default(),
             nav_title => &link.nav_title,
-            weight => link.weight,
             updated => &page.updated,
             reviewed => &page.reviewed,
         };
@@ -3100,7 +3101,7 @@ mod tests {
             nav_title: url.to_string(),
             description: String::new(),
             url: url.to_string(),
-            weight: 0,
+            order: 0,
             section: Some("s".to_string()),
             if_attr: String::new(),
             cond: Vec::new(),
@@ -3136,7 +3137,7 @@ mod tests {
             nav_title: url.to_string(),
             description: String::new(),
             url: url.to_string(),
-            weight: 0,
+            order: 0,
             section: Some("s".to_string()),
             if_attr: String::new(),
             cond: Vec::new(),

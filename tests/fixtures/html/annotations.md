@@ -1,6 +1,6 @@
 # The tour
 
-<!-- site: page nav-title="Tour" weight=2 -->
+<!-- site: page nav-title="Tour" -->
 
 The lede of the page.
 

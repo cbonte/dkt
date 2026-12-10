@@ -33,8 +33,6 @@ pub struct Page {
     pub template: Option<String>,
     /// The data that a `page` annotation gives the template, by the name written after `data-`, a hyphen standing for a dot.
     pub data: std::collections::BTreeMap<String, String>,
-    /// Position among its siblings, from a `page` annotation.
-    pub weight: Option<i64>,
     /// The day the page was last changed, from a `page` annotation.
     pub updated: Option<String>,
     /// The day the page was last read end to end, from a `page` annotation.
@@ -965,9 +963,6 @@ pub fn render_with(md: &str, hooks: &Hooks<'_>) -> Page {
             if let Some(name) = key.strip_prefix("data-") {
                 page.data.insert(name.replace('-', "."), value.clone());
             }
-        }
-        if let Some(weight) = note.get("weight") {
-            page.weight = weight.parse().ok();
         }
         if let Some(updated) = note.get("updated") {
             page.updated = Some(updated.to_string());

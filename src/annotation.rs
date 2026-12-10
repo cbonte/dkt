@@ -149,7 +149,6 @@ impl Kind {
                 "title",
                 "description",
                 "nav-title",
-                "weight",
                 "updated",
                 "reviewed",
                 "template",
@@ -559,11 +558,6 @@ fn parse_annotation(rest: &str) -> Result<Annotation, String> {
             return Err(format!("{key} '{date}' is not a date such as 2026-01-31"));
         }
     }
-    if let Some(weight) = annotation.get("weight")
-        && weight.parse::<i64>().is_err()
-    {
-        return Err(format!("weight '{weight}' is not a number"));
-    }
     if let Some(names) = annotation.get("if") {
         let names = crate::conditions::names_of(names)?;
         annotation.args.insert("if".to_string(), names.join(" "));
@@ -585,10 +579,10 @@ mod tests {
 
     #[test]
     fn a_page_annotation_has_keys_and_flags() {
-        let a = parsed(r#" site: page title="The tour" weight=3 hide "#);
+        let a = parsed(r#" site: page title="The tour" nav-title=Tour hide "#);
         assert_eq!(a.kind, Kind::Page);
         assert_eq!(a.get("title"), Some("The tour"));
-        assert_eq!(a.get("weight"), Some("3"));
+        assert_eq!(a.get("nav-title"), Some("Tour"));
         assert!(a.has("hide"));
         assert!(parsed(" site: page folder ").has("folder"));
         assert!(refused(" site: page folder=yes ").contains("does not take 'folder'"));
@@ -688,7 +682,7 @@ mod tests {
         assert!(refused(" site: page color=red").contains("does not take 'color'"));
         assert!(refused(" site: page shout").contains("does not take 'shout'"));
         assert!(refused(" site: figure alt=x").contains("needs a src"));
-        assert!(refused(" site: page weight=heavy").contains("not a number"));
+        assert!(refused(" site: page weight=3").contains("does not take 'weight'"));
         assert!(refused(" site: page updated=2026-02-30").contains("not a date"));
         assert!(
             parsed(" site: page updated=2026-02-28 reviewed=2026-03-01")

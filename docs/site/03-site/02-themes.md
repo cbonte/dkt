@@ -90,13 +90,13 @@ It can extend and include the others.
 | `site`      | `title`, `description`, `base_url`, `base_path`, `root_path`, `lang`, `search`, `nav` and `sections`                                   |
 | `sections`  | by name: `title`, `description`, `url`, `sidebar`, `pager`, `order`, `listed`, `pages` in depth-first order, and `tree`, the top pages |
 | `nav`       | the menu for the page being drawn, each entry with `name`, `url` and `current`                                                         |
-| `page`      | `title`, `description`, `content`, `rest`, `headings`, `path`, `url`, `section`, `trail`, `nav_title`, `weight`, `updated`, `reviewed` |
+| `page`      | `title`, `description`, `content`, `rest`, `headings`, `path`, `url`, `section`, `trail`, `nav_title`, `updated`, `reviewed`           |
 | `section`   | on an index page, the section it lists                                                                                                 |
 | `data`      | the `[data]` table                                                                                                                     |
 | `languages` | the same page in each language of the site, each with `code`, `name`, `url`, `current` and `missing`, none with 1 language             |
 | `t`         | a function: `t("Next")` gives the word in the language of the page, or the English text without one                                    |
 
-Each entry of `pages` has `title`, `nav_title`, `description`, `url`, `weight` and `section`.  
+Each entry of `pages` has `title`, `nav_title`, `description`, `url` and `section`.  
 Each entry of `tree` has them too, with `children`, the pages below it.  
 `order` is the place of a section in the order of the site, so `site.sections | items | sort(attribute="1.order")` lists them in that order.  
 `listed` is true when the index document of a section links its pages, and the built-in themes then draw no list of them.  

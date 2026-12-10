@@ -484,16 +484,16 @@ fn the_sections_keep_the_order_of_their_folders_or_of_the_links_of_the_index() {
     dir.file("docs/02-alpha/index.md", b"# Alpha\n");
     dir.file("docs/02-alpha/b.md", b"# B\n");
     let tree = tree(&dir, None);
-    let weight = |id: &str| find(&tree, id).weight;
-    assert!(weight("section:01-zeta") < weight("section:02-alpha"));
-    assert!(weight("section:02-alpha") < weight("page:docs/index.md"));
+    let place = |id: &str| find(&tree, id).order;
+    assert!(place("section:01-zeta") < place("section:02-alpha"));
+    assert!(place("section:02-alpha") < place("page:docs/index.md"));
     dir.file(
         "docs/index.md",
         b"# Home\n\n- [Alpha](02-alpha/)\n- [Zeta](01-zeta/)\n",
     );
     let tree = crate::tree(&dir, None);
-    let weight = |id: &str| find(&tree, id).weight;
-    assert!(weight("section:02-alpha") < weight("section:01-zeta"));
+    let place = |id: &str| find(&tree, id).order;
+    assert!(place("section:02-alpha") < place("section:01-zeta"));
 }
 
 #[test]
