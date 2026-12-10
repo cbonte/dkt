@@ -21,7 +21,7 @@ pub struct Args {
 
 #[derive(Subcommand, Debug)]
 enum Command {
-    /// Write the pages of a site, their attachments and a manifest to a directory.
+    /// Write the pages of a site and their attachments to a directory.
     Export(ExportArgs),
     /// Check the account, the space and the permissions before a push.
     Check(Connect),

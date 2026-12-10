@@ -7,6 +7,7 @@
 ## Removed
 
 - confluence: drop the toc key, which the [[_TOC_]] tag replaces.
+- confluence: stop writing manifest.json in the export folder.
 
 # 0.4.0 - 2026-12-02
 

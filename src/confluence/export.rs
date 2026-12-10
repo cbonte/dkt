@@ -1,11 +1,10 @@
-//! The pages of a site in the storage format, with their attachments and a manifest.
+//! The pages of a site in the storage format, with their attachments.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
-use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use super::settings::{Kind, Width};
@@ -16,15 +15,13 @@ use crate::site;
 const MARKER: &str = ".dkt-confluence";
 
 /// A file that a page shows: an image of the tree of the site, or a diagram that dkt draws.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone)]
 pub struct Attachment {
     /// The name the page gives it.
     pub name: String,
     /// The file in the tree of the site, empty for a diagram.
-    #[serde(skip)]
     pub path: PathBuf,
     /// The SVG file of a diagram.
-    #[serde(skip)]
     pub drawn: Option<String>,
     /// The path of the file in the export.
     pub file: String,
@@ -32,7 +29,7 @@ pub struct Attachment {
 }
 
 /// A page to create in Confluence.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone)]
 pub struct Page {
     /// The name of the page in the export and in the plan: `page:SRC` or `section:NAME`.
     /// A push finds the page of the space by the title.
@@ -44,24 +41,18 @@ pub struct Page {
     pub weight: i64,
     /// Whether it is a folder: a title and the pages below it, with no body, attachment, width or label.
     /// On Confluence Data Center, which has no folders, it is a page with no body.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub folder: bool,
     /// The path of its storage format in the export, empty for a folder.
-    #[serde(skip_serializing_if = "String::is_empty")]
     pub body_file: String,
-    #[serde(skip)]
     pub body: String,
     /// Changes when the body, an attachment or a label changes, empty for a folder.
-    #[serde(skip_serializing_if = "String::is_empty")]
     pub hash: String,
     /// Changes when the body or an attachment changes, and not with the labels.
-    #[serde(skip)]
     pub content: String,
     /// The labels of the page, sorted, each once.
     pub labels: Vec<String>,
     /// The width of the page on Confluence Cloud: the one of its `page` annotation, else the one of the settings.
     /// None leaves the width of the page as the space has it.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub width: Option<Width>,
     pub attachments: Vec<Attachment>,
 }
@@ -79,16 +70,14 @@ impl Attachment {
 }
 
 /// The pages of a site.
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 pub struct Tree {
     pub site: String,
     pub pages: Vec<Page>,
     /// What the export could not carry over.
-    #[serde(skip)]
     pub warnings: Vec<String>,
     /// The path of the index document of each section, with the identity of its section.
     /// The index document makes no page of its own, so its path names its section.
-    #[serde(skip)]
     pub indexes: Vec<(String, String)>,
 }
 
@@ -609,7 +598,7 @@ fn with_labels(content: &str, labels: &[String]) -> String {
     hash.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Writes the pages, their attachments and the manifest to `out`.
+/// Writes the pages and their attachments to `out`.
 /// The directory is cleared first, if this module made it.
 pub fn write(tree: &Tree, out: &Path) -> Result<()> {
     if out.exists() {
@@ -643,8 +632,6 @@ pub fn write(tree: &Tree, out: &Path) -> Result<()> {
             }
         }
     }
-    let manifest = serde_json::to_string_pretty(tree)?;
-    fs::write(out.join("manifest.json"), manifest + "\n")?;
     Ok(())
 }
 

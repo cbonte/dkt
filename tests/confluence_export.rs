@@ -3,6 +3,8 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use dkt::confluence::export::{self, Page, Tree};
+
 struct TempDir(PathBuf);
 
 impl TempDir {
@@ -78,13 +80,25 @@ fn export(dir: &TempDir, out: &Path) -> Output {
         .expect("run dkt")
 }
 
-fn manifest(out: &Path) -> serde_json::Value {
-    let text = std::fs::read_to_string(out.join("manifest.json")).expect("manifest");
-    serde_json::from_str(&text).expect("json")
+/// The pages that an export of the site of `dir` writes, with `render` as `--render`.
+fn tree(dir: &TempDir, render: Option<&str>) -> Tree {
+    export::build(&dir.path("dkt.toml"), render).expect("the pages of the site")
+}
+
+fn find<'a>(tree: &'a Tree, id: &str) -> &'a Page {
+    tree.pages
+        .iter()
+        .find(|p| p.id == id)
+        .unwrap_or_else(|| panic!("no page {id}"))
+}
+
+/// The body that the export wrote for `page`.
+fn body(out: &Path, page: &Page) -> String {
+    std::fs::read_to_string(out.join(&page.body_file)).expect("a body file")
 }
 
 #[test]
-fn the_pages_come_with_a_section_and_a_manifest() {
+fn the_pages_come_with_a_section_and_no_manifest() {
     let dir = TempDir::new("pages");
     site(&dir);
     let out = dir.path("out");
@@ -94,9 +108,10 @@ fn the_pages_come_with_a_section_and_a_manifest() {
         "{}",
         String::from_utf8_lossy(&run.stderr)
     );
-    let manifest = manifest(&out);
-    let pages = manifest["pages"].as_array().expect("pages");
-    let ids: Vec<&str> = pages.iter().map(|p| p["id"].as_str().unwrap()).collect();
+    assert!(!out.join("manifest.json").exists());
+    let tree = tree(&dir, None);
+    let pages = &tree.pages;
+    let ids: Vec<&str> = pages.iter().map(|p| p.id.as_str()).collect();
     assert_eq!(
         ids,
         [
@@ -106,10 +121,9 @@ fn the_pages_come_with_a_section_and_a_manifest() {
             "page:docs/alone.md"
         ]
     );
-    assert_eq!(pages[1]["parent"], "section:guide");
-    assert!(pages[3]["parent"].is_null());
-    let section =
-        std::fs::read_to_string(out.join(pages[0]["body_file"].as_str().unwrap())).unwrap();
+    assert_eq!(pages[1].parent.as_deref(), Some("section:guide"));
+    assert!(pages[3].parent.is_none());
+    let section = body(&out, &pages[0]);
     assert!(section.contains("<p>How to use it.</p>"));
     assert!(section.contains("ac:name=\"children\""));
 }
@@ -120,16 +134,16 @@ fn a_link_between_documents_names_the_page_and_an_image_is_an_attachment() {
     site(&dir);
     let out = dir.path("out");
     assert!(export(&dir, &out).status.success());
-    let manifest = manifest(&out);
-    let start = &manifest["pages"][1];
-    let body = std::fs::read_to_string(out.join(start["body_file"].as_str().unwrap())).unwrap();
+    let tree = tree(&dir, None);
+    let start = &tree.pages[1];
+    let body = body(&out, start);
     assert!(body.contains(
         "<ac:link ac:anchor=\"More\"><ri:page ri:content-title=\"Next\" /><ac:link-body>next</ac:link-body></ac:link>"
     ));
     assert!(body.contains("<ri:attachment ri:filename=\"shot.png\" />"));
-    let attachment = &start["attachments"][0];
-    assert_eq!(attachment["name"], "shot.png");
-    let copy = std::fs::read(out.join(attachment["file"].as_str().unwrap())).unwrap();
+    let attachment = &start.attachments[0];
+    assert_eq!(attachment.name, "shot.png");
+    let copy = std::fs::read(out.join(&attachment.file)).unwrap();
     assert_eq!(copy, b"png bytes");
 }
 
@@ -137,12 +151,9 @@ fn a_link_between_documents_names_the_page_and_an_image_is_an_attachment() {
 fn the_hash_of_a_page_changes_with_its_image() {
     let dir = TempDir::new("hash");
     site(&dir);
-    let out = dir.path("out");
-    assert!(export(&dir, &out).status.success());
-    let before = manifest(&out)["pages"][1]["hash"].clone();
+    let before = tree(&dir, None).pages[1].hash.clone();
     dir.file("docs/img/shot.png", b"other bytes");
-    assert!(export(&dir, &out).status.success());
-    assert_ne!(manifest(&out)["pages"][1]["hash"], before);
+    assert_ne!(tree(&dir, None).pages[1].hash, before);
 }
 
 #[test]
@@ -182,13 +193,8 @@ fn a_title_given_in_the_settings_replaces_the_one_of_the_page() {
         "{}",
         String::from_utf8_lossy(&run.stderr)
     );
-    let manifest = manifest(&out);
-    let titles: Vec<&str> = manifest["pages"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|p| p["title"].as_str().unwrap())
-        .collect();
+    let tree = tree(&dir, None);
+    let titles: Vec<&str> = tree.pages.iter().map(|p| p.title.as_str()).collect();
     assert_eq!(titles, ["The guide", "Start", "Next", "Alone"]);
 }
 
@@ -233,16 +239,11 @@ fn a_page_holds_its_labels_its_diagrams_and_a_top_in_order() {
         "{}",
         String::from_utf8_lossy(&run.stderr)
     );
-    let manifest = manifest(&out);
-    let alone = &manifest["pages"][3];
-    assert_eq!(alone["labels"], serde_json::json!(["doc", "pastry"]));
-    assert_eq!(manifest["pages"][0]["labels"], serde_json::json!(["doc"]));
-    let names: Vec<&str> = alone["attachments"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|a| a["name"].as_str().unwrap())
-        .collect();
+    let tree = tree(&dir, Some("ui"));
+    let alone = &tree.pages[3];
+    assert_eq!(alone.labels, ["doc", "pastry"]);
+    assert_eq!(tree.pages[0].labels, ["doc"]);
+    let names: Vec<&str> = alone.attachments.iter().map(|a| a.name.as_str()).collect();
     let drawn = |text: &str| {
         let hash = dkt::confluence::export::sha256(text.as_bytes());
         format!("diagram-{}.svg", &hash[..12])
@@ -254,17 +255,15 @@ fn a_page_holds_its_labels_its_diagrams_and_a_top_in_order() {
             drawn("dot\ndigraph { a -> b }\n"),
         ]
     );
-    let svg = std::fs::read_to_string(out.join(alone["attachments"][1]["file"].as_str().unwrap()))
-        .unwrap();
+    let svg = std::fs::read_to_string(out.join(&alone.attachments[1].file)).unwrap();
     assert!(svg.starts_with("<svg") && svg.contains("svg:root"), "{svg}");
-    let body = std::fs::read_to_string(out.join(alone["body_file"].as_str().unwrap())).unwrap();
+    let page = body(&out, alone);
     let expected = "<ac:structured-macro ac:name=\"note\"><ac:rich-text-body><p>Page générée depuis <a href=\"https://git.example.org/-/blob/main/docs/alone.md\">docs/alone.md</a>. Modifier la source, pas cette page.</p></ac:rich-text-body></ac:structured-macro>\n\
 <ac:structured-macro ac:name=\"toc\"><ac:parameter ac:name=\"minLevel\">2</ac:parameter><ac:parameter ac:name=\"maxLevel\">4</ac:parameter></ac:structured-macro>\n";
-    assert!(body.starts_with(expected), "{body}");
-    assert!(!body.contains("ac:name=\"panel\""), "{body}");
-    let start = &manifest["pages"][1];
-    let body = std::fs::read_to_string(out.join(start["body_file"].as_str().unwrap())).unwrap();
-    assert!(!body.contains("ac:name=\"toc\""), "{body}");
+    assert!(page.starts_with(expected), "{page}");
+    assert!(!page.contains("ac:name=\"panel\""), "{page}");
+    let start = body(&out, &tree.pages[1]);
+    assert!(!start.contains("ac:name=\"toc\""), "{start}");
 }
 
 #[test]
@@ -275,22 +274,18 @@ fn the_hash_of_a_page_changes_with_its_labels_and_its_diagrams() {
         "docs/alone.md",
         b"# Alone\n\n```dot\ndigraph { a -> b }\n```\n",
     );
-    let out = dir.path("out");
-    assert!(export(&dir, &out).status.success());
-    let first = manifest(&out)["pages"][3]["hash"].clone();
+    let first = tree(&dir, None).pages[3].hash.clone();
     dir.file(
         "docs/alone.md",
         b"<!-- site: page labels=x -->\n# Alone\n\n```dot\ndigraph { a -> b }\n```\n",
     );
-    assert!(export(&dir, &out).status.success());
-    let labelled = manifest(&out)["pages"][3]["hash"].clone();
+    let labelled = tree(&dir, None).pages[3].hash.clone();
     assert_ne!(labelled, first);
     dir.file(
         "docs/alone.md",
         b"<!-- site: page labels=x -->\n# Alone\n\n```dot\ndigraph { a -> c }\n```\n",
     );
-    assert!(export(&dir, &out).status.success());
-    assert_ne!(manifest(&out)["pages"][3]["hash"], labelled);
+    assert_ne!(tree(&dir, None).pages[3].hash, labelled);
 }
 
 #[test]
@@ -341,28 +336,28 @@ section = "guide"
         "{}",
         String::from_utf8_lossy(&run.stderr)
     );
-    let manifest = manifest(&out);
-    let pages = manifest["pages"].as_array().expect("pages");
-    let ids: Vec<&str> = pages.iter().map(|p| p["id"].as_str().unwrap()).collect();
+    let tree = tree(&dir, None);
+    let pages = &tree.pages;
+    let ids: Vec<&str> = pages.iter().map(|p| p.id.as_str()).collect();
     assert_eq!(ids, ["section:guide", "page:docs/guide/start.md"]);
     let section = &pages[0];
-    assert_eq!(section["title"], "Guide");
-    assert_eq!(section["labels"], serde_json::json!(["intro"]));
-    assert_eq!(section["attachments"][0]["name"], "map.png");
-    let body = std::fs::read_to_string(out.join(section["body_file"].as_str().unwrap())).unwrap();
-    assert!(body.contains("The guide, with"), "{body}");
+    assert_eq!(section.title, "Guide");
+    assert_eq!(section.labels, ["intro"]);
+    assert_eq!(section.attachments[0].name, "map.png");
+    let text = body(&out, section);
+    assert!(text.contains("The guide, with"), "{text}");
     assert!(
-        body.ends_with("<ac:structured-macro ac:name=\"children\" />\n"),
-        "{body}"
+        text.ends_with("<ac:structured-macro ac:name=\"children\" />\n"),
+        "{text}"
     );
-    let start = std::fs::read_to_string(out.join(pages[1]["body_file"].as_str().unwrap())).unwrap();
+    let start = body(&out, &pages[1]);
     assert!(start.contains("ri:content-title=\"Guide\""), "{start}");
 }
 
 #[test]
 fn a_table_takes_the_widths_of_its_columns_on_confluence_cloud_only() {
     let table = "| Id | Requirement |\n|---|---|\n| P1 | The page lists every requirement. |\n";
-    let body = |extra: &str, page: &str| {
+    let table_of = |extra: &str, page: &str| {
         let dir = TempDir::new(&format!("table-{}", extra.len() + page.len()));
         site(&dir);
         dir.file(
@@ -380,11 +375,9 @@ fn a_table_takes_the_widths_of_its_columns_on_confluence_cloud_only() {
             "{}",
             String::from_utf8_lossy(&run.stderr)
         );
-        let manifest = manifest(&out);
-        std::fs::read_to_string(out.join(manifest["pages"][3]["body_file"].as_str().unwrap()))
-            .unwrap()
+        body(&out, &tree(&dir, None).pages[3])
     };
-    let fixed = body("", "");
+    let fixed = table_of("", "");
     assert!(
         fixed.contains("<table data-layout=\"center\" data-table-width=\"760\">"),
         "{fixed}"
@@ -393,17 +386,17 @@ fn a_table_takes_the_widths_of_its_columns_on_confluence_cloud_only() {
         fixed.contains("\"760\"><colgroup><col style=\"width: "),
         "{fixed}"
     );
-    let full = body("width = \"full\"", "");
+    let full = table_of("width = \"full\"", "");
     assert!(
         full.contains("<table data-layout=\"center\" data-table-width=\"1800\">"),
         "{full}"
     );
-    let own = body(
+    let own = table_of(
         "width = \"full\"",
         "<!-- site: page width=\"fixed\" -->\n\n",
     );
     assert!(own.contains("data-table-width=\"760\""), "{own}");
-    let datacenter = body("kind = \"datacenter\"", "");
+    let datacenter = table_of("kind = \"datacenter\"", "");
     assert!(datacenter.contains("<table><tbody>\n"), "{datacenter}");
 }
 
@@ -433,15 +426,9 @@ fn a_page_sits_under_the_page_of_its_folder() {
         "{}",
         String::from_utf8_lossy(&run.stderr)
     );
-    let manifest = manifest(&out);
-    let pages = manifest["pages"].as_array().expect("pages");
-    let parent = |id: &str| {
-        pages
-            .iter()
-            .find(|p| p["id"] == id)
-            .unwrap_or_else(|| panic!("no page {id}"))["parent"]
-            .clone()
-    };
+    let tree = tree(&dir, None);
+    let pages = &tree.pages;
+    let parent = |id: &str| find(&tree, id).parent.clone().unwrap_or_default();
     assert_eq!(parent("page:docs/01-start.md"), "section:guide");
     assert_eq!(parent("page:docs/02-apis/index.md"), "section:guide");
     assert_eq!(
@@ -456,27 +443,19 @@ fn a_page_sits_under_the_page_of_its_folder() {
         parent("page:docs/02-apis/03-disponibilite.md"),
         "page:docs/02-apis/index.md"
     );
-    let ids: Vec<&str> = pages.iter().map(|p| p["id"].as_str().unwrap()).collect();
+    let ids: Vec<&str> = pages.iter().map(|p| p.id.as_str()).collect();
     for page in pages {
-        if let Some(up) = page["parent"].as_str() {
-            let at = ids.iter().position(|id| *id == up).expect("a parent");
-            let me = ids.iter().position(|id| *id == page["id"]).unwrap();
-            assert!(at < me, "{} comes after its parent: {ids:?}", page["id"]);
+        if let Some(up) = &page.parent {
+            let at = ids.iter().position(|id| id == up).expect("a parent");
+            let me = ids.iter().position(|id| *id == page.id).unwrap();
+            assert!(at < me, "{} comes after its parent: {ids:?}", page.id);
         }
     }
-    let apis = pages
-        .iter()
-        .find(|p| p["id"] == "page:docs/02-apis/index.md")
-        .unwrap();
-    assert_eq!(apis["title"], "APIs");
-    assert!(
-        apis["attachments"][0]["name"]
-            .as_str()
-            .is_some_and(|n| n.ends_with(".svg")),
-        "{apis}"
-    );
-    let body = dir.read(&format!("out/{}", apis["body_file"].as_str().unwrap()));
-    assert!(!body.contains("ac:name=\"children\""), "{body}");
+    let apis = find(&tree, "page:docs/02-apis/index.md");
+    assert_eq!(apis.title, "APIs");
+    assert!(apis.attachments[0].name.ends_with(".svg"), "{apis:?}");
+    let text = dir.read(&format!("out/{}", apis.body_file));
+    assert!(!text.contains("ac:name=\"children\""), "{text}");
 }
 
 #[test]
@@ -491,19 +470,8 @@ fn the_sections_keep_the_order_of_their_folders() {
     dir.file("docs/01-zeta/a.md", b"# A\n");
     dir.file("docs/02-alpha/index.md", b"# Alpha\n");
     dir.file("docs/02-alpha/b.md", b"# B\n");
-    let out = dir.path("out");
-    let run = export(&dir, &out);
-    assert!(
-        run.status.success(),
-        "{}",
-        String::from_utf8_lossy(&run.stderr)
-    );
-    let pages = manifest(&out)["pages"].as_array().unwrap().clone();
-    let weight = |id: &str| {
-        pages.iter().find(|p| p["id"] == id).unwrap()["weight"]
-            .as_i64()
-            .unwrap()
-    };
+    let tree = tree(&dir, None);
+    let weight = |id: &str| find(&tree, id).weight;
     assert!(weight("section:01-zeta") < weight("section:02-alpha"));
     assert!(weight("section:02-alpha") < weight("page:docs/index.md"));
 }
@@ -529,26 +497,21 @@ fn the_banner_fills_its_marks_with_the_page_and_its_data() {
         "{}",
         String::from_utf8_lossy(&run.stderr)
     );
-    let pages = manifest(&out)["pages"].as_array().unwrap().clone();
-    let page = pages
-        .iter()
-        .find(|p| p["id"] == "page:docs/01-guide/a.md")
-        .unwrap();
-    let body = std::fs::read_to_string(out.join(page["body_file"].as_str().unwrap())).unwrap();
+    let text = body(&out, find(&tree(&dir, None), "page:docs/01-guide/a.md"));
     assert!(
-        body.contains("<ac:parameter ac:name=\"title\">Made from docs</ac:parameter>"),
-        "{body}"
+        text.contains("<ac:parameter ac:name=\"title\">Made from docs</ac:parameter>"),
+        "{text}"
     );
     assert!(
-        body.contains(
+        text.contains(
             "Keep out. Bakers: <a href=\"https://e.org/docs/01-guide/a.md\">Source</a>, A."
         ),
-        "{body}"
+        "{text}"
     );
 }
 
 #[test]
-fn a_folder_is_marked_in_the_manifest_with_no_body_file() {
+fn a_folder_is_marked_with_no_body_file() {
     let dir = TempDir::new("folders");
     dir.file(
         "dkt.toml",
@@ -580,36 +543,27 @@ fn a_folder_is_marked_in_the_manifest_with_no_body_file() {
         stderr.contains("the link to ../poc/2026/index.md"),
         "{stderr}"
     );
-    let manifest = manifest(&out);
-    let pages = manifest["pages"].as_array().expect("pages");
-    let find = |id: &str| {
-        pages
-            .iter()
-            .find(|p| p["id"] == id)
-            .unwrap_or_else(|| panic!("no {id}: {pages:?}"))
-    };
-    let section = find("section:poc");
-    assert_eq!(section["folder"], true);
-    assert_eq!(section["title"], "Poc & Design");
-    assert!(section["parent"].is_null());
-    assert!(section["weight"].is_i64());
-    let year = find("page:site/poc/2026/index.md");
-    assert_eq!(year["folder"], true);
-    assert_eq!(year["title"], "2026");
-    assert_eq!(year["parent"], "section:poc");
-    assert!(year["weight"].is_i64());
+    let tree = tree(&dir, None);
+    let section = find(&tree, "section:poc");
+    assert!(section.folder);
+    assert_eq!(section.title, "Poc & Design");
+    assert!(section.parent.is_none());
+    let year = find(&tree, "page:site/poc/2026/index.md");
+    assert!(year.folder);
+    assert_eq!(year.title, "2026");
+    assert_eq!(year.parent.as_deref(), Some("section:poc"));
     for folder in [section, year] {
-        assert!(folder.get("body_file").is_none(), "{folder}");
-        assert!(folder.get("hash").is_none(), "{folder}");
-        assert!(folder.get("width").is_none(), "{folder}");
-        assert_eq!(folder["labels"], serde_json::json!([]));
-        assert_eq!(folder["attachments"], serde_json::json!([]));
+        assert!(folder.body_file.is_empty(), "{folder:?}");
+        assert!(folder.hash.is_empty(), "{folder:?}");
+        assert!(folder.width.is_none(), "{folder:?}");
+        assert!(folder.labels.is_empty(), "{folder:?}");
+        assert!(folder.attachments.is_empty(), "{folder:?}");
     }
-    let page = find("page:site/poc/2026/credentials-api.md");
-    assert_eq!(page["parent"], "page:site/poc/2026/index.md");
-    assert!(page.get("folder").is_none());
-    assert_eq!(page["labels"], serde_json::json!(["doc"]));
-    assert!(find("section:guide").get("folder").is_none());
+    let page = find(&tree, "page:site/poc/2026/credentials-api.md");
+    assert_eq!(page.parent.as_deref(), Some("page:site/poc/2026/index.md"));
+    assert!(!page.folder);
+    assert_eq!(page.labels, ["doc"]);
+    assert!(!find(&tree, "section:guide").folder);
     let files: Vec<String> = std::fs::read_dir(out.join("pages"))
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())

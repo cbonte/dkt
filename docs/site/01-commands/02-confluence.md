@@ -437,11 +437,10 @@ The path of the `index.md` of a section names that section.
 `export` reads the site as `dkt site` does and writes the pages to a directory.  
 It makes no request.
 
-| Path            | Holds                                                                   |
-| --------------- | ----------------------------------------------------------------------- |
-| `manifest.json` | the pages and the folders, their parents, their labels and their hashes |
-| `pages/`        | the storage format of each page                                         |
-| `attachments/`  | the images and the diagrams of each page                                |
+| Path           | Holds                                    |
+| -------------- | ---------------------------------------- |
+| `pages/`       | the storage format of each page          |
+| `attachments/` | the images and the diagrams of each page |
 
 `dkt confluence export` clears the directory first, if it made it.
 
@@ -474,9 +473,7 @@ An alert without such a line has a macro without title.
 The title of a page is unique in a space.  
 `export` stops when 2 pages have the same title, and `[confluence.titles]` sets the one to change.
 
-Each page has a `hash` in the manifest.  
-It changes when the body, an attachment or a label changes.  
-A folder has `folder` set to `true`, its `title`, its `parent` and its `weight`, and no `body_file` and no `hash`.
+A folder has no file in `pages/`.
 
 ### Diagrams
 
